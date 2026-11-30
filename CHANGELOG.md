@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.73] – 2026-11-30
+
 ### Fixed
 
 - Formatting: a size or allocation unit that does not fit the file system (too many clusters for FAT32, an exFAT cluster smaller than a sector, FAT32 on more than 2 TiB …) is now rejected before anything is written. Until now the old partition table was already deleted when the error appeared – on the PS5 and in the PC programs' partition editor.
@@ -939,7 +941,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.72...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.73...HEAD
+[2.6.73]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.73
 [2.6.72]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.72
 [2.6.71]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.71
 [2.6.70]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.70

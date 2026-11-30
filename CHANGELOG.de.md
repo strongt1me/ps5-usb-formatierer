@@ -6,6 +6,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+## [2.6.73] – 2026-11-30
+
 ### Behoben
 
 - Formatieren: Eine Größe oder Zuordnungseinheit, die nicht zum Dateisystem passt (zu viele Cluster für FAT32, exFAT-Cluster kleiner als ein Sektor, FAT32 auf mehr als 2 TiB …), wird jetzt abgelehnt, bevor etwas geschrieben wird. Bisher war die alte Partitionstabelle schon gelöscht, wenn die Meldung kam – auf der PS5 und im Partitions-Editor der PC-Programme.
@@ -939,7 +941,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 - App-Starter baut die Sandbox sauber ab.
 
-[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.72...HEAD
+[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.73...HEAD
+[2.6.73]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.73
 [2.6.72]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.72
 [2.6.71]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.71
 [2.6.70]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.70
