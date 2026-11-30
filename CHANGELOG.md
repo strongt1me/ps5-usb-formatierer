@@ -19,6 +19,7 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 - "Cancel" now applies only to the job it was pressed for: the web interface and the PC programs send its number, and a job that has already finished is no longer cancelled in its place – not the next one from the copy queue or another browser.
 - Copying or moving to a USB drive is refused if a different stick has been plugged in under the same name since the list was loaded.
 - Old saves that an import had to keep next to the current one now appear in "Clean up" for the internal storage and can be deleted there.
+- "Re-register tile" also works right after the app folder was copied anew: if ShadowMountPlus does not list the app yet, it starts a scan instead of refusing.
 - An unnamed HFS+ volume or GPT partition gets its default name in the chosen language instead of always in German.
 
 ## [2.6.72] – 2026-11-20

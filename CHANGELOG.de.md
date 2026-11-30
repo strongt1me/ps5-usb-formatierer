@@ -19,6 +19,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 - „Abbrechen“ gilt nur noch dem Auftrag, für den es gedrückt wurde: Weboberfläche und PC-Programme schicken seine Nummer mit, und ein schon beendeter Auftrag wird nicht mehr stellvertretend abgebrochen – nicht der nächste aus der Kopier-Warteschlange oder einem anderen Browser.
 - Kopieren oder Verschieben auf ein USB-Laufwerk wird abgelehnt, wenn seit dem Laden der Liste unter demselben Namen ein anderer Stick steckt.
 - Alte Spielstände, die ein Einspielen neben dem jetzigen aufheben musste, erscheinen jetzt unter „Aufräumen“ beim internen Speicher und lassen sich dort löschen.
+- „Kachel neu anmelden“ klappt auch direkt nach dem neuen Kopieren des App-Ordners: Führt ShadowMountPlus die App noch nicht, löst es einen Suchlauf aus, statt abzulehnen.
 - Ein unbenanntes HFS+-Laufwerk bzw. eine GPT-Partition bekommt den Standardnamen in der gewählten Sprache statt immer auf Deutsch.
 
 ## [2.6.72] – 2026-11-20

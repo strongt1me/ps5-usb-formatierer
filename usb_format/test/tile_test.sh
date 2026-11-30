@@ -87,11 +87,19 @@ code=$(curl -s -o "$W/body" -w '%{http_code}' -H "$J" -d '{"unmount":"PPSA18089"
 curl -s "$U/api/mounted" >"$W/m"
 [ "$(q 'len(d["mounted"])' <"$W/m")" = 0 ] && ok "/api/mounted: danach nichts mehr eingehängt" || bad "/api/mounted danach" "$(cat "$W/m")"
 
-# ---------------------------------------------------------------- nicht in der Liste
+# ---------------------------------------------------------------- Ordner frisch angelegt (noch nicht in der Liste)
+smp "[{\"title_id\":\"PPSA86920\",\"path\":\"$A\",\"version\":\"02.005.007\",\"new\":true}]"
+curl -s "$U/api/tile" >"$W/t"
+[ "$(q '(d["found"], d["installed"])' <"$W/t")" = "(False, False)" ] && ok "frischer Ordner: noch nicht gefunden" || bad "frisch: Zustand" "$(cat "$W/t")"
+code=$(curl -s -o "$W/body" -w '%{http_code}' -H "$J" -d '{}' "$U/api/tile")
+[ "$code" = 202 ] && wait_job && grep -q '"ok":true' "$W/st" && [ "$(tr '\n' '|' <"$W/smp.log")" = "scan reset_attempts=true|" ] \
+    && ok "frischer Ordner: Suchlauf statt Ablehnung, nichts abgemeldet, danach angemeldet" || bad "frischer Ordner" "$code $(cat "$W/st") $(cat "$W/smp.log")"
+
+# ---------------------------------------------------------------- nicht in der Liste (auch nach dem Suchlauf nicht)
 smp "[]"
 code=$(curl -s -o "$W/body" -w '%{http_code}' -H "$J" -d '{}' "$U/api/tile")
-[ "$code" = 202 ] && wait_job && grep -q '"ok":false' "$W/st" && grep -q 'PPSA86920' "$W/st" \
-    && ok "App unbekannt: verständliche Meldung" || bad "App unbekannt" "$code $(cat "$W/st")"
+[ "$code" = 202 ] && wait_job 60 && grep -q '"ok":false' "$W/st" && grep -q 'PPSA86920' "$W/st" && grep -q scan "$W/smp.log" \
+    && ok "App unbekannt: nach dem Suchlauf verständliche Meldung" || bad "App unbekannt" "$code $(cat "$W/st") $(cat "$W/smp.log")"
 
 [ $fails -eq 0 ] && echo "Alle Kachel-Tests bestanden." || echo "$fails Test(s) fehlgeschlagen."
 exit $((fails > 0))

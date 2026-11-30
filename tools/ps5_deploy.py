@@ -326,6 +326,10 @@ def cmd_update(host, dry_run, ignore_running, resend, backup, wait_loader=300, t
             with open(dst, "wb") as fh:
                 fh.write(remote)
     done = []
+    try:   # fehlt der App-Ordner (etwa von Hand gelöscht), legt ihn erst das Hochladen wieder an
+        f.mkd(APP_REMOTE)
+    except ftplib.error_perm:
+        pass   # schon da
     for rel, data, _remote in diff:
         try:
             sub = os.path.dirname(rel)
@@ -401,11 +405,11 @@ def cmd_update(host, dry_run, ignore_running, resend, backup, wait_loader=300, t
         say("Kernel-Log: unauffällig")
     tile = api(host, "/api/tile")
     tile_bad = False
-    if tile and tile.get("registered") and tile.get("registered") != tile.get("folder"):
+    if tile and tile.get("smp") and (not tile.get("registered") or tile.get("registered") != tile.get("folder")):
         if tile_too:
             tile_bad = not cmd_tile(host, True, unmount)
         else:
-            say(f"Kachel: angemeldet {tile['registered']}, App-Ordner {tile['folder']} - "
+            say(f"Kachel: angemeldet {tile['registered'] or 'nicht'}, App-Ordner {tile['folder'] or '?'} - "
                 "neu anmelden mit: python tools/ps5_deploy.py tile (oder update --tile)")
     elif tile and tile.get("registered"):
         say(f"Kachel: {tile['registered']} - aktuell")
@@ -487,8 +491,8 @@ def cmd_tile(host, yes, unmount):
     if not tile or "registered" not in tile:
         say("FEHLER: der Formatierer antwortet nicht oder kennt keine Kachel (ShadowMountPlus?)")
         return False
-    say(f"Kachel: angemeldet {tile.get('registered')}, App-Ordner {tile.get('folder')}")
-    if tile.get("registered") == tile.get("folder"):
+    say(f"Kachel: angemeldet {tile.get('registered') or 'nicht'}, App-Ordner {tile.get('folder') or '?'}")
+    if tile.get("registered") and tile.get("registered") == tile.get("folder"):
         say("schon aktuell - nichts zu tun")
         return True
     if not yes and input("Kachel jetzt neu anmelden? Sie steht danach womöglich an anderer Stelle [j/N] ").strip().lower() \

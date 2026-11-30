@@ -10,7 +10,8 @@ SMP_MOCK_NOVERSION=1: /api/v1/version fehlt (frühe 1.7-Fassungen).
 SMP_MOCK_GARBAGE=1: jede zweite Antwort ist kaputt (abgeschnitten, falsche Typen, riesig, kein JSON, falsche Länge) -
 für test/api_fuzz.sh.
 "version" ist die angemeldete contentVersion, "rescan_version" die nach einem neuen Anmelden (scan nach uninstall);
-"noreg": true - scan meldet diesen Titel nicht wieder an.
+"noreg": true - scan meldet diesen Titel nicht wieder an. "new": true - der Ordner ist frisch angelegt: erst ein scan
+nimmt ihn in die Liste auf (und meldet ihn an).
 delete löscht den Pfad wirklich (wie ShadowMountPlus) und meldet über storage/status erst "deleting", dann
 "completed". Jeder Aufruf landet als Zeile "<route> <title_id>" im Protokoll."""
 import http.server
@@ -24,7 +25,7 @@ PORT, GAMES, LOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 games = json.load(open(GAMES))
 mounts = json.load(open(sys.argv[4])) if len(sys.argv) > 4 else []
 ICON = b"\x89PNG\r\n\x1a\n" + b"\0" * 24   # genügt dem Formatierer (er prüft nur die Signatur)
-installed = {g["title_id"] for g in games}   # Kacheln: bleiben nach dem Löschen der Quelle, bis deinstalliert
+installed = {g["title_id"] for g in games if not g.get("new")}   # Kacheln: bleiben nach dem Löschen der Quelle, bis deinstalliert
 jobs = {}
 ejects = {}   # Auftrag -> Einbindung (Auswerfen)
 
@@ -140,13 +141,15 @@ class H(http.server.BaseHTTPRequestHandler):
                     return self.reply(404, {"status": 2, "error": "content not found"})
             return self.reply(200, {"status": 0})
         if self.path == "/api/v1/games":
-            return self.reply(200, {"status": 0, "count": len(games), "games": [
+            known = [x for x in games if not x.get("new")]
+            return self.reply(200, {"status": 0, "count": len(known), "games": [
                 {"title_id": x["title_id"], "path": x["path"], "title_name": x.get("name", x["title_id"]),
                  "version": x.get("version", "") if x["title_id"] in installed else "",
-                 "installed": x["title_id"] in installed, "mounted": bool(x.get("mounted"))} for x in games]})
+                 "installed": x["title_id"] in installed, "mounted": bool(x.get("mounted"))} for x in known]})
         if self.path == "/api/v1/scan":   # wie ShadowMountPlus: Fehlendes anmelden, Angemeldetes in Ruhe lassen
             log(f"scan reset_attempts={str(req.get('reset_attempts', False)).lower()}")
             for x in games:
+                x.pop("new", None)   # jetzt gefunden
                 if x["title_id"] not in installed and not x.get("noreg"):
                     installed.add(x["title_id"])
                     x["version"] = x.get("rescan_version", x.get("version", ""))

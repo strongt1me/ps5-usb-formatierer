@@ -3979,12 +3979,8 @@ static void *tile_worker(void *arg) {
     on_progress("Kachel abmelden", 5);
     tile_state(&t);
     if (!t.smp) { sb_add(&msg, "%s", T("ShadowMountPlus nicht erreichbar")); goto out; }
-    if (!t.found) {
-        sb_tr(&msg, "ShadowMountPlus führt die App „USB-Formatierer“ (%s) nicht – liegt ihr Ordner in /data/homebrew?",
-              APP_TITLE);
-        goto out;
-    }
-    if (t.installed) {
+    const int fresh = !t.found;   /* noch nicht in seiner Liste (Ordner frisch angelegt): nur suchen lassen, nichts abmelden */
+    if (t.found && t.installed) {
         char *r = plat_smp_post("/api/v1/games/uninstall", "{\"title_id\":\"" APP_TITLE "\"}", &http, &len);
         if (!r || (http != 200 && http != 404)) {
             char reason[32] = "", id[16] = "", name[160] = "";
@@ -4025,8 +4021,13 @@ static void *tile_worker(void *arg) {
     int scanned = r && http == 200;
     free(r);
     set_flags(1, 0);   /* Warten auf die Neuanmeldung darf abgebrochen werden - sie kommt dann von selbst */
-    const int waited = scanned ? tile_wait(1, t.folder, "Kachel anmelden", 50, 98, 90) : -1;
+    const int waited = scanned ? tile_wait(1, t.folder, "Kachel anmelden", 50, 98, fresh ? 30 : 90) : -1;
     set_flags(0, 0);
+    if (waited && fresh) {   /* auch nach dem Suchlauf nicht gefunden */
+        sb_tr(&msg, "ShadowMountPlus führt die App „USB-Formatierer“ (%s) nicht – liegt ihr Ordner in /data/homebrew?",
+              APP_TITLE);
+        goto out;
+    }
     if (waited == 1) {
         sb_add(&msg, "%s", T("Abgebrochen – ShadowMountPlus meldet die Kachel beim nächsten Suchlauf selbst wieder an."));
         goto out;
