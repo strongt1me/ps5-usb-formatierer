@@ -6,6 +6,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+## [2.6.74] – 2026-12-01
+
 ### Behoben
 
 - PC-Programm: „Abbrechen“ während einer Image-Sicherung auf die PS5 und „Fortsetzen …“ einer Teilsicherung zeigten nur „Unerwarteter Fehler“ – die Sicherung ließ sich vom PC aus weder abbrechen noch fortsetzen. Beides geht wieder.
@@ -960,7 +962,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 - App-Starter baut die Sandbox sauber ab.
 
-[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.73...HEAD
+[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.74...HEAD
+[2.6.74]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.74
 [2.6.73]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.73
 [2.6.72]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.72
 [2.6.71]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.71

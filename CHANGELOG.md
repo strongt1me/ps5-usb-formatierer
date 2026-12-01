@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.74] – 2026-12-01
+
 ### Fixed
 
 - PC program: "Cancel" during an image backup to the PS5 and "Resume …" for a partial backup only showed "Unexpected error" – the backup could not be cancelled or resumed from the PC. Both work again.
@@ -960,7 +962,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.73...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.74...HEAD
+[2.6.74]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.74
 [2.6.73]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.73
 [2.6.72]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.72
 [2.6.71]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.71
