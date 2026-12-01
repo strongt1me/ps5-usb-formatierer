@@ -126,6 +126,35 @@ def ftp_get(f, path):
     return buf.getvalue()
 
 
+UPLOAD_SUFFIX = ".usbfmt-neu"   # Zweitname beim Hochladen: die bisherige Datei bleibt heil, bis die neue vollständig da ist
+
+
+def ftp_delete(f, path):
+    try:
+        f.delete(path)
+    except ftplib.all_errors:
+        pass
+
+
+def ftp_put(f, path, data):
+    """Datei ersetzen: erst unter <name>.usbfmt-neu hochladen, zurücklesen und vergleichen, dann per RNFR/RNTO an den
+    Zielnamen - bricht das Hochladen ab, liegt keine halbe Datei (etwa eboot.bin) unter dem echten Namen. Lehnt der
+    FTP-Server das Umbenennen ab, wird wie früher direkt auf den Zielnamen geschrieben und der Zweitname aufgeräumt.
+    Rückgabe: True, wenn das Ziel zurückgelesen gleich ist; Verbindungsfehler: FtpTrouble bzw. ftplib-/OSError."""
+    tmp = path + UPLOAD_SUFFIX
+    f.storbinary(f"STOR {tmp}", io.BytesIO(data), blocksize=1 << 20)
+    if ftp_get(f, tmp) != data:
+        ftp_delete(f, tmp)
+        return False
+    try:
+        f.rename(tmp, path)
+    except (ftplib.error_perm, ftplib.error_temp, ftplib.error_reply) as e:   # Fehlerantwort: kein Umbenennen hier
+        say(f"  {path}: Umbenennen abgelehnt ({str(e).strip()}) - direkt schreiben")
+        ftp_delete(f, tmp)
+        f.storbinary(f"STOR {path}", io.BytesIO(data), blocksize=1 << 20)
+    return ftp_get(f, path) == data
+
+
 def running_titles(f):
     """Titel-IDs laufender Spiele/Apps (Sandboxen PPSA…/CUSA…, außer dem eigenen) - die PS5 spiegelt eingebundene
     USB-Laufwerke in ihre Sandbox; währenddessen nichts umstellen"""
@@ -338,8 +367,7 @@ def cmd_update(host, dry_run, ignore_running, resend, backup, wait_loader=300, t
                     f.mkd(f"{APP_REMOTE}/{sub}")
                 except ftplib.error_perm:
                     pass
-            f.storbinary(f"STOR {APP_REMOTE}/{rel}", io.BytesIO(data), blocksize=1 << 20)
-            same = ftp_get(f, f"{APP_REMOTE}/{rel}") == data
+            same = ftp_put(f, f"{APP_REMOTE}/{rel}", data)
         except (FtpTrouble, *ftplib.all_errors) as e:
             same, err = None, e
         if not same:
@@ -349,7 +377,8 @@ def cmd_update(host, dry_run, ignore_running, resend, backup, wait_loader=300, t
                 pass
             klog.finish(0)
             why = f"FTP-Fehler: {err}" if same is None else "zurückgelesen anders als gesendet"
-            fail(f"{rel}: {why}. Schon ersetzt: {', '.join(done) or 'nichts'}; {rel} ist womöglich unvollständig. "
+            fail(f"{rel}: {why}. Schon ersetzt: {', '.join(done) or 'nichts'}; {rel} selbst ist normalerweise unverändert "
+                 f"(hochgeladen wird erst als {rel}{UPLOAD_SUFFIX}), ohne Umbenennen auf der PS5 womöglich unvollständig. "
                  f"Die bisherigen Dateien liegen in {os.path.join(backup, 'PPSA86920')} - erneut versuchen oder per "
                  "FTP zurückspielen. Der Formatierer wurde nicht angefasst.")
         done.append(rel)

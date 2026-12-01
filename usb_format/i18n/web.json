@@ -1637,12 +1637,6 @@
   "es": "No se encontraron partidas.",
   "fr": "Aucune sauvegarde trouvée."
  },
- "Ein vorhandener Spielstand mit gleichem Namen wird ersetzt. Das lässt sich nicht rückgängig machen.": {
-  "en": "An existing save game with the same name will be replaced. This cannot be undone.",
-  "it": "Un salvataggio esistente con lo stesso nome verrà sostituito. L'operazione non può essere annullata.",
-  "es": "Se sustituirá una partida guardada existente con el mismo nombre. Esto no se puede deshacer.",
-  "fr": "Une sauvegarde existante du même nom sera remplacée. Cette action est irréversible."
- },
  "Spielstand wiederhergestellt": {
   "en": "Save game restored",
   "it": "Salvataggio ripristinato",
@@ -3244,5 +3238,35 @@
   "it": "vecchio salvataggio, conservato da un ripristino",
   "es": "partida antigua, conservada por una restauración",
   "fr": "ancienne sauvegarde, conservée par une restauration"
+ },
+ "Ein vorhandener Spielstand mit gleichem Namen wird ersetzt – der bisherige Stand wird vorher bei den Sicherungen auf der PS5 abgelegt.": {
+  "en": "An existing save with the same name will be replaced – its current state is stored with the backups on the PS5 first.",
+  "it": "Un salvataggio esistente con lo stesso nome verrà sostituito: lo stato attuale viene prima conservato tra i backup sulla PS5.",
+  "es": "Una partida existente con el mismo nombre se reemplazará: su estado actual se guarda antes con las copias de seguridad en la PS5.",
+  "fr": "Une sauvegarde existante du même nom sera remplacée – son état actuel est d'abord conservé avec les sauvegardes sur la PS5."
+ },
+ "Diese Reste auf {dev} gehören zu keinem gefundenen Spiel oder sind alte Spielstände, die ein Einspielen aufgehoben hat. Anhaken, was gelöscht werden soll:": {
+  "en": "These leftovers on {dev} belong to no game that was found, or are old saves kept by a restore. Tick what should be deleted:",
+  "it": "Questi resti su {dev} non appartengono a nessun gioco trovato oppure sono vecchi salvataggi conservati da un ripristino. Seleziona cosa eliminare:",
+  "es": "Estos restos en {dev} no pertenecen a ningún juego encontrado o son partidas antiguas que una restauración conservó. Marca lo que se debe eliminar:",
+  "fr": "Ces restes sur {dev} n'appartiennent à aucun jeu trouvé ou sont d'anciennes sauvegardes conservées par une restauration. Cochez ce qui doit être supprimé :"
+ },
+ "Diese alten Spielstände auf {dev} hat ein Einspielen aufgehoben. Anhaken, was gelöscht werden soll:": {
+  "en": "These old saves on {dev} were kept by a restore. Tick what should be deleted:",
+  "it": "Questi vecchi salvataggi su {dev} sono stati conservati da un ripristino. Seleziona cosa eliminare:",
+  "es": "Estas partidas antiguas en {dev} las conservó una restauración. Marca lo que se debe eliminar:",
+  "fr": "Ces anciennes sauvegardes sur {dev} ont été conservées par une restauration. Cochez ce qui doit être supprimé :"
+ },
+ "Nichts ist vorgewählt.": {
+  "en": "Nothing is preselected.",
+  "it": "Nulla è preselezionato.",
+  "es": "No hay nada preseleccionado.",
+  "fr": "Rien n'est présélectionné."
+ },
+ "Alte Spielstände erst löschen, wenn der eingespielte Spielstand im Spiel funktioniert.": {
+  "en": "Only delete old saves once the restored save works in the game.",
+  "it": "Elimina i vecchi salvataggi solo quando il salvataggio ripristinato funziona nel gioco.",
+  "es": "Elimina las partidas antiguas solo cuando la partida restaurada funcione en el juego.",
+  "fr": "Ne supprimez les anciennes sauvegardes que lorsque la sauvegarde restaurée fonctionne dans le jeu."
  }
 }

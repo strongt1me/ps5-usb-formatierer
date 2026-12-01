@@ -19,9 +19,12 @@ int i18n_get(void) { return current; }
 static pthread_key_t key;
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 static void make_key(void) { pthread_key_create(&key, NULL); }
-static int fallback = LANG_DE;   /* Threads ohne eigene Sprache; einmal beim Start gesetzt (i18n_default) */
+static int fallback = LANG_DE;   /* Threads ohne eigene Sprache (i18n_default) */
 
-void i18n_default(int lang) { fallback = lang >= 0 && lang < LANG_COUNT ? lang : LANG_EN; }
+/* atomar: die Einstellung "Sprache" setzt die Vorgabe aus einem Verbindungs-Thread, andere Threads lesen sie */
+void i18n_default(int lang) {
+    __atomic_store_n(&fallback, lang >= 0 && lang < LANG_COUNT ? lang : LANG_EN, __ATOMIC_RELAXED);
+}
 
 void i18n_set(int lang) {
     pthread_once(&once, make_key);
@@ -31,7 +34,7 @@ void i18n_set(int lang) {
 int i18n_get(void) {
     pthread_once(&once, make_key);
     intptr_t v = (intptr_t)pthread_getspecific(key);
-    return v > 0 && v <= LANG_COUNT ? (int)v - 1 : fallback;   /* nie gesetzt: die Vorgabe */
+    return v > 0 && v <= LANG_COUNT ? (int)v - 1 : __atomic_load_n(&fallback, __ATOMIC_RELAXED);   /* nie gesetzt: die Vorgabe */
 }
 #endif
 

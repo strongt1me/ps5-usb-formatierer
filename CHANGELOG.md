@@ -6,6 +6,25 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Fixed
+
+- PC program: "Cancel" during an image backup to the PS5 and "Resume …" for a partial backup only showed "Unexpected error" – the backup could not be cancelled or resumed from the PC. Both work again.
+- Authenticity check: on fake sticks whose address wraps around at a power of two but that hold even less memory, the reported "real" size was too large and included an area that swallows data. The real size now never reaches beyond the first lost spot (quick and full check). If the address wraps around at an unusual boundary (not a power of two), the quick check now finds it exactly instead of reporting a multiple of it.
+- "Repair" (exFAT) often fixes errors by removing damaged entries – a folder then disappears with everything in it. The result now says so instead of only "errors found and fixed"; the guide mentions it too.
+- Restoring an image: if it is cancelled or fails part-way, the beginning of the target is erased, so neither the PS5 nor the PC mounts a half-overwritten drive with broken content. Cancelling during the final read-back says that the image was written completely (before: "only partially written").
+- PS5: before a stick is unplugged by software, pending writes are flushed to it first.
+- Renaming FAT32 with a damaged boot sector: if the entry would lie outside the partition, really nothing is changed now (before, the label in the boot sector was already rewritten).
+- PS5 formatter: it could end in the middle of a save job when a browser or the PC program disconnected at the wrong moment. A save download no longer starts once quitting has been accepted, and the history entry is written before a job reports "done".
+- Web interface: read requests to the formatter coming from other websites are rejected as well (so far only changing ones), and its responses can no longer be embedded in other pages.
+- Web interface: "Clean up …" is also offered when no game is left on the drive (leftover checksums, backport folders, old saves). The dialog names old saves correctly, and restoring an uploaded save no longer claims it cannot be undone – the previous state is stored with the backups first.
+- PC programs: closing the window now says truthfully that a cancellable job (check, speed, image backup/restore) is cancelled; before it claimed the job would continue. A failed "Cancel" (e.g. Wi-Fi dropout) can be repeated, and the copy queue is only cleared once the PS5 has accepted it.
+- PC programs: if a queued copy cannot start for a general reason (a game is running, connection lost), the queue stops and keeps its entries. A lost connection and a game list that could not be loaded are shown instead of "Connected" / "searching …". A rejected image upload shows the PS5's reason instead of "[WinError 10054]"; a failed backup download shows the PS5's message.
+- PC programs: very large slow drives are no longer taken for "not responding" after 30 minutes on the same percent. Image files on mapped network or subst drives work (the path is resolved before the administrator prompt); a temp folder behind a link no longer ends in "helper ended unexpectedly". Rename and back up now say beforehand that the drive is disconnected for it.
+- PC programs: responses from the PS5 are limited in size, redirects are not followed, game pictures are checked before display and suggested file names are cleaned. The AppImage only replaces itself when GitHub supplies a SHA-256 checksum; otherwise it offers the download.
+- Windows helper: if the Windows drive cannot be determined, no drive is offered at all; between repeated ext4 attempts the drive is checked again; a redirected output file is removed through its handle.
+- Guide and README: licences of SQLite, cJSON, libdeflate and the QR code added; "Update now" of the AppImage, the collected ZIP when downloading several saves, old saves in "Clean up", the saves tab, managing images (check, delete, keep or discard a partial backup) and what can be cancelled are described correctly; button names match the interface.
+- Release tooling: a release now requires green CI runs for the commit, the layout test really runs in CI, and the PS5 update uploads under a temporary name first.
+
 ## [2.6.73] – 2026-11-30
 
 ### Fixed

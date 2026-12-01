@@ -997,6 +997,7 @@ static int run_image(ib_reader_t *rd, int fd, int vfd, uint32_t ss, uint64_t dev
         goto out;
     }
     (void)fsync(fd);
+    r->written_all = 1;
 
     /* Nachlesen: steht auf dem Datenträger, was geschrieben wurde? */
     sha256_t sv;
@@ -1031,6 +1032,11 @@ out:
     ZSTD_freeDCtx(dc);
     free(page);
     return rc;
+}
+
+const char *ib_scrubbed_note(void) {
+    return T("Sein Anfang wurde gelöscht, damit ihn nichts mit kaputtem Inhalt einbindet – bitte erneut wiederherstellen "
+             "oder neu formatieren.");
 }
 
 int ib_restore(ib_reader_t *rd, int fd, int vfd, uint32_t ss, uint64_t devsize, ib_progress_fn progress,

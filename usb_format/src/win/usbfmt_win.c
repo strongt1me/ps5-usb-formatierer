@@ -229,10 +229,15 @@ static int disk_volumes(int n, volinfo_t *v, int max) {
 /* Datenträger, auf dem Windows liegt - wird nie angeboten */
 static int system_disk(int n) {
     WCHAR win[MAX_PATH], vol[8];
-    if (!GetWindowsDirectoryW(win, MAX_PATH)) return 0;
+    if (!GetWindowsDirectoryW(win, MAX_PATH)) return 1;   /* nicht feststellbar: nie anbieten */
     swprintf(vol, 8, L"\\\\.\\%c:", win[0]);
+    /* lässt sich das Windows-Volume nicht einmal öffnen, weiß niemand, auf welchem Datenträger es liegt: volume_disks
+     * meldete dann 0 Datenträger - und jeder USB-Datenträger gälte als "nicht Windows" (Windows To Go, USB-Systemplatte) */
+    HANDLE h = CreateFileW(vol, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) return 1;
+    CloseHandle(h);
     int disks[8], nd = volume_disks(vol, disks, 8);
-    if (nd < 0) return 1;   /* nicht feststellbar: nie anbieten */
+    if (nd < 0) return 1;
     for (int i = 0; i < nd; i++) if (disks[i] == n) return 1;
     return 0;
 }
@@ -713,11 +718,15 @@ static int file_sha256(HANDLE f, char hex[65]) {
 
 /* ext2/3/4 mit mke2fs.exe (neben dem Helfer, vorher per Prüfsumme kontrolliert) in den Bereich offset..offset+bytes
  * von dev schreiben (\\.\PhysicalDriveN bzw. im Test eine Abbild-Datei). Fortschritt lo..hi. */
+typedef struct { const diskinfo_t *di; int index; uint64_t start, count; } mk_guard_t;
+static int mk_guard_ok(const mk_guard_t *g);
+
 static int run_mke2fs(const WCHAR *dev, uint64_t offset, uint64_t bytes, const char *type, uint32_t block,
-                      const char *label, int lo, int hi, char *summary, size_t sn, char *err, size_t n) {
+                      const char *label, int lo, int hi, const mk_guard_t *guard, char *summary, size_t sn, char *err,
+                      size_t n) {
 #ifndef MKE2FS_SHA256
     (void)dev; (void)offset; (void)bytes; (void)type; (void)block; (void)label; (void)lo; (void)hi; (void)summary;
-    (void)sn;
+    (void)sn; (void)guard;
     snprintf(err, n, "%s", T("Diese Fassung kann kein ext2/ext3/ext4 (mke2fs.exe fehlt)."));
     return -1;
 #else
@@ -755,6 +764,19 @@ static int run_mke2fs(const WCHAR *dev, uint64_t offset, uint64_t bytes, const c
     size_t olen = 0;
     int ok = 0;
     for (int attempt = 0; attempt < 5 && !ok; attempt++) {
+        /* zwischen den Versuchen liegen Sekunden: Steckt inzwischen ein anderer Datenträger unter dieser Nummer, darf
+         * mke2fs dort nicht an die alte Stelle schreiben */
+        if (attempt && guard) {
+            /* Windows liest die neue Tabelle womöglich gerade ein (deshalb der neue Versuch): nicht beim ersten
+             * Fehlschlag aufgeben */
+            int same = 0;
+            for (int k = 0; k < 3 && !(same = mk_guard_ok(guard)); k++) Sleep(1000);
+            if (!same) {
+                CloseHandle(f);
+                snprintf(err, n, T("Datenträger %d hat sich geändert – bitte die Liste aktualisieren."), guard->di->num);
+                return -1;
+            }
+        }
         SECURITY_ATTRIBUTES sa = {sizeof(sa), NULL, TRUE};
         HANDLE rd = NULL, wr = NULL;
         if (!CreatePipe(&rd, &wr, &sa, 0)) { CloseHandle(f); win_error(err, n, "Pipe"); return -1; }
@@ -892,9 +914,19 @@ static int part_matches(int disk, uint32_t ss, int index, uint64_t start, uint64
     return ok;
 }
 
+/* Steckt unter der Nummer noch derselbe USB-Datenträger mit genau dieser Partition? */
+static int mk_guard_ok(const mk_guard_t *g) {
+    const diskinfo_t *di = g->di;
+    diskinfo_t now;
+    return !disk_info(di->num, &now) && usb_bus(now.bus) && !system_disk(di->num) && now.size == di->size
+           && !strcmp(now.model, di->model) && !strcmp(now.serial, di->serial)
+           && part_matches(di->num, di->ss, g->index, g->start, g->count);
+}
+
 int plat_mke2fs(const diskinfo_t *di, int index, uint64_t start, uint64_t count, const char *type, uint32_t block,
                 const char *label, int lo, int hi, char *summary, size_t sn, char *err, size_t n) {
     WCHAR dev[MAX_PATH];
+    const mk_guard_t guard = {di, index, start, count}, *pg = NULL;   /* im Test (Abbild-Datei) ohne Prüfung */
 #ifdef USBFMT_TEST
     if (image_path) { wcsncpy(dev, image_path, MAX_PATH - 1); dev[MAX_PATH - 1] = 0; }
     else
@@ -902,16 +934,14 @@ int plat_mke2fs(const diskinfo_t *di, int index, uint64_t start, uint64_t count,
     {
         /* mke2fs schreibt nach dem Freigeben an eine feste Stelle von \\.\PhysicalDriveN: vorher sicherstellen, dass dort
          * noch derselbe Datenträger mit der eben angelegten Partition steckt */
-        diskinfo_t now;
-        if (disk_info(di->num, &now) || !usb_bus(now.bus) || system_disk(di->num) || now.size != di->size
-            || strcmp(now.model, di->model) || strcmp(now.serial, di->serial)
-            || !part_matches(di->num, di->ss, index, start, count)) {
+        if (!mk_guard_ok(&guard)) {
             snprintf(err, n, T("Datenträger %d hat sich geändert – bitte die Liste aktualisieren."), di->num);
             return -1;
         }
         swprintf(dev, MAX_PATH, L"\\\\.\\PhysicalDrive%d", di->num);
+        pg = &guard;
     }
-    return run_mke2fs(dev, start * di->ss, count * di->ss, type, block, label, lo, hi, summary, sn, err, n);
+    return run_mke2fs(dev, start * di->ss, count * di->ss, type, block, label, lo, hi, pg, summary, sn, err, n);
 }
 
 /* ------------------------------------------------------------------ Umbenennen */
@@ -1055,7 +1085,7 @@ static int out_error = EXIT_OUT_CREATE;
 static DWORD out_win_error;
 
 static FILE *open_out(const WCHAR *path) {
-    HANDLE h = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    HANDLE h = CreateFileW(path, GENERIC_WRITE | DELETE, FILE_SHARE_READ, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
     if (h == INVALID_HANDLE_VALUE) { out_error = EXIT_OUT_CREATE; out_win_error = GetLastError(); return NULL; }
     out_error = EXIT_OUT_PATH;
     WCHAR fin[1024], want[1024], longp[1024];
@@ -1065,8 +1095,11 @@ static FILE *open_out(const WCHAR *path) {
     const WCHAR *f = fin;
     if (nf > 4 && !wcsncmp(fin, L"\\\\?\\", 4)) f = fin + 4;
     if (!nf || nf >= 1024 || !nl || nl >= 1024 || _wcsicmp(f, longp) != 0) {
+        /* umgeleitet: die gerade angelegte Datei wieder entfernen - über das offene Handle, nicht über einen Pfad
+         * (der ließe sich bis zum Löschen erneut umbiegen, und gelöscht würde dann etwas anderes) */
+        FILE_DISPOSITION_INFO del = {TRUE};
+        SetFileInformationByHandle(h, FileDispositionInfo, &del, sizeof(del));
         CloseHandle(h);
-        if (nf && nf < 1024) DeleteFileW(fin);   /* umgeleitet: die gerade angelegte Datei wieder entfernen */
         return NULL;
     }
     out_error = EXIT_OUT_FD;

@@ -306,6 +306,195 @@ except Exception as e:
 finally:
     gate.set()
     uf.PcJob, uf.pc_list, uf.messagebox.askyesno = saved
+
+# 7. Dreifach-Rückfrage (Ja/Nein/Abbrechen) des eigenen Meldungsfensters: Knöpfe und Esc liefern True/False/None
+def answer(how, step=0):
+    tops = [w for w in app.winfo_children() if isinstance(w, tk.Toplevel)]
+    if not tops:
+        if step < 60:
+            app.after(50, answer, how, step + 1)
+        return
+    win = tops[-1]
+    if how == "esc":
+        win.event_generate("<Escape>")
+        return
+    btn = next((c for c in walk(win) if isinstance(c, ttk.Button) and str(c.cget("text")) == uf._(how)), None)
+    btn.invoke() if btn else win.destroy()
+
+
+got = []
+for how in ("Ja", "Nein", "Abbrechen", "esc"):
+    app.after(100, answer, how)
+    got.append(uf.messagebox.askyesnocancel("Test", "Frage", parent=app))
+if got == [True, False, None, None]:
+    ok("askyesnocancel: Ja/Nein/Abbrechen/Esc liefern True/False/None/None")
+else:
+    bad("askyesnocancel", got)
+
+
+# 8. Abbrechen einer Image-Sicherung auf die PS5 und "Fortsetzen" einer Teilsicherung: alle drei Antworten der
+# Rückfrage; gescheitertes Abbrechen gibt den Knopf wieder frei und behält die Warteschlange
+class FakeApi:
+    base = "fake"
+    busy_job = 0
+
+    def __init__(self):
+        self.calls, self.fail_cancel = [], False
+
+    def cancel(self, keep=False):
+        self.calls.append(("cancel", keep))
+        if self.fail_cancel:
+            raise ConnectionError("timed out")
+        return {}
+
+    def resume_backup(self, dev, path, thorough):
+        self.calls.append(("resume", path, thorough))
+        return {}
+
+    def status(self):
+        return {"busy": False, "done": True, "ok": True, "percent": 100, "step": "", "job": 1, "message": "fertig",
+                "result": {}}
+
+    def devices(self, timeout=4):
+        return {"devices": [], "history": []}
+
+    def library(self):
+        return {"titles": []}
+
+    def get(self, path, timeout=8):
+        return {}
+
+    def __getattr__(self, name):   # alles andere: leere Antwort
+        return lambda *a, **k: {}
+
+
+def pump(sec, until=None):
+    end = time.time() + sec
+    while time.time() < end and not (until and until()):
+        app.update()
+        time.sleep(0.02)
+
+
+shown = []
+saved8 = {n: getattr(uf.messagebox, n) for n in ("askyesnocancel", "showinfo", "showerror", "showwarning")}
+for n in ("showinfo", "showerror", "showwarning"):
+    setattr(uf.messagebox, n, (lambda n: lambda title, msg, **k: shown.append((n, msg)))(n))
+fake = FakeApi()
+old_api, old_mode = app.api, app.mode_var.get()
+try:
+    app.api = fake
+    app.mode_var.set("ps5")
+    app.busy = app.formatting = False
+    app.pc_job = None
+    app.ps5_flags = {"kind": "backup", "cancellable": True}
+    app._img_to_pc = False
+    app.cancel_btn.state(["!disabled"])
+    for ans, want in ((None, []), (True, [("cancel", True)]), (False, [("cancel", False)])):
+        fake.calls.clear()
+        app.cancel_btn.state(["!disabled"])
+        uf.messagebox.askyesnocancel = lambda *a, ans=ans, **k: ans
+        app._cancel()
+        pump(2, lambda: fake.calls == want and want)
+        pump(0.2)
+        disabled = app.cancel_btn.instate(["disabled"])
+        if fake.calls == want and disabled == bool(want):
+            ok("Image-Sicherung abbrechen, Antwort %r: %s" % (ans, want or "läuft weiter"))
+        else:
+            bad("Image-Sicherung abbrechen, Antwort %r" % ans, (fake.calls, disabled))
+    # Abbrechen scheitert (WLAN-Aussetzer): Knopf wieder frei, Meldung im Fenster, Warteschlange bleibt
+    item = {"pkg": False, "keys": ["k1"], "device": "da1", "ident": "", "size": 0, "place": True, "verify": False,
+            "extras": False, "label": "Spiel → da1"}
+    app.copy_queue[:] = [dict(item)]
+    app.queue_running = True
+    app.ps5_flags = {"kind": "move", "cancellable": True}
+    fake.fail_cancel, shown[:] = True, []
+    app.cancel_btn.state(["!disabled"])
+    app._cancel()
+    pump(3, lambda: shown)
+    pump(0.2)
+    if (shown and shown[0][0] == "showwarning" and "timed out" in shown[0][1] and not app.cancel_btn.instate(["disabled"])
+            and len(app.copy_queue) == 1):
+        ok("Abbrechen scheitert: Meldung, Knopf wieder frei, Warteschlange bleibt")
+    else:
+        bad("Abbrechen scheitert", (shown, app.cancel_btn.instate(["disabled"]), app.copy_queue))
+    fake.fail_cancel = False
+    app._cancel()
+    pump(3, lambda: not app.copy_queue)
+    if not app.copy_queue:
+        ok("Abbrechen angenommen: der Rest der Warteschlange entfällt")
+    else:
+        bad("Abbrechen angenommen: Warteschlange", app.copy_queue)
+    app.queue_running = False
+
+    # Teilsicherung fortsetzen: Ja = mit Prüfung, Nein = ohne, Abbrechen = nichts
+    dev = {"name": "da0", "model": "Stick", "size": 1 << 30, "ident": "S1", "mounts": [], "locked": False}
+    part = {"path": "/data/x.img.zst.part", "done": 1 << 20, "used": 2 << 20}
+    app._selected_device = lambda: dev
+    app._part_selected = lambda: part
+    app._part_pct = lambda p: 50
+    for ans, want in ((None, []), (True, [("resume", part["path"], True)]), (False, [("resume", part["path"], False)])):
+        fake.calls.clear()
+        shown[:] = []
+        uf.messagebox.askyesnocancel = lambda *a, ans=ans, **k: ans
+        app._part_resume()
+        pump(5, lambda: not app.busy and (shown or not want))
+        if fake.calls == want and (not want or shown):
+            ok("Teilsicherung fortsetzen, Antwort %r: %s" % (ans, want or "nichts gestartet"))
+        else:
+            bad("Teilsicherung fortsetzen, Antwort %r" % ans, (fake.calls, shown))
+    del app._selected_device, app._part_selected, app._part_pct
+
+    # 9. Warteschlange: allgemeiner Fehler beim Start (Verbindung weg, HTTP 409) hält an und behält die Einträge;
+    # ein Fehler des Eintrags selbst (404) verbraucht nur ihn
+    for err, keep in ((ConnectionError("weg"), 2), (uf.ApiError("Ein Spiel läuft", code=409), 2),
+                      (uf.ApiError("nicht gefunden", code=404), 0)):
+        def move(*a, err=err):
+            raise err
+        fake.move_games = move
+        app.copy_queue[:] = [dict(item), dict(item, label="Zwei")]
+        shown[:] = []
+        app.busy = False
+        app._queue_start()
+        pump(8, lambda: not app.queue_running)
+        if not app.queue_running and len(app.copy_queue) == keep and shown:
+            ok("Warteschlange bei %r: %s" % (err, "angehalten, Einträge bleiben" if keep else "Eintrag verbraucht, weiter"))
+        else:
+            bad("Warteschlange bei %r" % err, (app.queue_running, app.copy_queue, shown))
+    del fake.move_games
+
+    # 10. Schließen bei einem abbrechbaren Auftrag in "Am PC – frei": ehrliche Rückfrage, Abbruch erst nach "Ja"
+    class CancelJob:
+        cancellable, op, cancelled = True, "restore", False
+
+        def cancel(self):
+            self.cancelled = True
+
+    asked10 = []
+    sp = app.std_panel
+    sp.job = CancelJob()
+    uf.messagebox.askyesno = lambda title, msg, **k: asked10.append(msg) or False
+    try:
+        closed = sp.may_close()
+        if (not closed and not sp.job.cancelled and asked10 and uf._("Der Auftrag am PC wird beim Schließen abgebrochen.")
+                in asked10[0] and uf._("Der Datenträger ist danach nicht nutzbar, bis er erneut wiederhergestellt oder formatiert wird.") in asked10[0]):
+            ok("Schließen bei laufendem Wiederherstellen am PC: sagt, dass abgebrochen wird; Nein bricht nichts ab")
+        else:
+            bad("Schließen bei laufendem Wiederherstellen am PC", (closed, sp.job.cancelled, asked10))
+    finally:
+        sp.job = None
+        uf.messagebox.askyesno = saved[2]
+except Exception as e:
+    import traceback
+    traceback.print_exc()
+    bad("Abbrechen/Fortsetzen/Warteschlange wirft", repr(e))
+finally:
+    for n, f in saved8.items():
+        setattr(uf.messagebox, n, f)
+    app.copy_queue.clear()
+    app.queue_running = False
+    app.api = old_api
+    app.mode_var.set(old_mode)
+    app.busy = app.formatting = False
 try:
     app.destroy()
 except tk.TclError:   # schon zu (ohne Nachfrage geschlossen - oben als Fehler gemeldet)

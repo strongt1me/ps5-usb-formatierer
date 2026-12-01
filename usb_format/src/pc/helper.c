@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "../devtest.h"
 #include "../fsdetect.h"
@@ -105,7 +106,13 @@ void on_progress(const char *step, int pct) {
     static char last_step[96];
     step = T(step);
     static int last_pct = -1;
-    if (pct == last_pct && !strcmp(step, last_step)) return;
+    static time_t last_out;
+    /* Lebenszeichen: Auf großen, langsamen Laufwerken bleibt ein Prozent länger als eine halbe Stunde stehen (8 TB mit
+     * 30 MB/s: gut 40 Minuten) - das Programm hielte den Helfer dann für hängend und bräche ab. Darum dieselbe Zeile
+     * spätestens alle 30 Sekunden erneut ausgeben, solange die Arbeit Fortschritt meldet. */
+    time_t now = time(NULL);
+    if (pct == last_pct && !strcmp(step, last_step) && now - last_out < 30 && now >= last_out) return;
+    last_out = now;
     last_pct = pct;
     snprintf(last_step, sizeof(last_step), "%s", step);
     fprintf(out, "P\t%d\t", pct);
@@ -700,13 +707,29 @@ static int cmd_restore(const char *disk, uint64_t size, const char *path) {
     int rc = ib_restore(rd, s.fd, s.tfd, s.info.ss, size, on_progress, &cancel_requested, &r, err, sizeof(err));
     ib_close(rd);
     fclose(f);
+    /* Mittendrin abgebrochen oder gescheitert: Tabelle und Verzeichnisse des Images stehen meist schon, der Inhalt nur
+     * zum Teil - das Betriebssystem bände das ein und zeigte Dateien mit kaputtem Inhalt. Darum den Anfang löschen.
+     * Über s.fd (nicht s.tfd): Was eben gepuffert geschrieben wurde, käme sonst danach noch auf den Datenträger. */
+    const int spoiled = r.used && (rc || (r.cancelled && !r.written_all));
+    if (spoiled) dt_scrub(s.fd, size);
     plat_session_close(&s, 1);   /* neue Partitionstabelle einlesen lassen */
-    if (!rc && r.cancelled) { finish(0, "Abgebrochen – der Datenträger ist nur teilweise beschrieben.", NULL); return 1; }
+    if (!rc && r.cancelled) {
+        snprintf(msg, sizeof(msg), "%s%s%s",
+                 r.written_all ? T("Abgebrochen – das Image ist vollständig geschrieben, wurde aber nicht mehr nachgeprüft.")
+                 : r.used ? T("Abgebrochen – der Datenträger ist nur teilweise beschrieben.")
+                 : T("Abgebrochen – der Datenträger wurde nicht verändert."), spoiled ? " " : "", spoiled ? ib_scrubbed_note() : "");
+        finish(0, msg, NULL);
+        return 1;
+    }
     if (rc) {
         snprintf(msg, sizeof(msg), T("Wiederherstellen fehlgeschlagen: %s"), err);
         if (r.used) {
             size_t ml = strlen(msg);
             snprintf(msg + ml, sizeof(msg) - ml, " %s", T("Der Datenträger ist bereits teilweise überschrieben."));
+        }
+        if (spoiled) {
+            size_t ml = strlen(msg);
+            snprintf(msg + ml, sizeof(msg) - ml, " %s", ib_scrubbed_note());
         }
         finish(0, msg, NULL);
         return 1;

@@ -12,7 +12,7 @@ int main(int argc, char **argv) {
     int repair = strcmp(argv[4], "repair") == 0, fd = open(argv[1], repair ? O_RDWR : O_RDONLY);
     if (fd < 0) { perror(argv[1]); return 2; }
     fsck_result_t r;
-    char sum[256];
+    char sum[512];
     for (int run = 0; run < 2; run++) {   /* zweimal hintereinander: der Zustand muss sauber zurückgesetzt werden */
         exfat_fsck_run(fd, strtoull(argv[2], NULL, 10), strtoull(argv[3], NULL, 10), 512, repair && run == 0, &r);
         exfat_fsck_summary(&r, repair && run == 0, sum, sizeof(sum));

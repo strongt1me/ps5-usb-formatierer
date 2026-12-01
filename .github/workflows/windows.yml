@@ -32,7 +32,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release download $TAG --repo "$GITHUB_REPOSITORY" --pattern usb_format.elf --dir usb_format
+        # TAG leer (push): ohne Argument = neuestes Release; ein leeres "" wäre ein Tag-Name
+        run: gh release download ${TAG:+"$TAG"} --repo "$GITHUB_REPOSITORY" --pattern usb_format.elf --dir usb_format
 
       - name: Build helper and mke2fs.exe
         working-directory: windows
@@ -46,6 +47,13 @@ jobs:
 
       - name: App logic (versions, duplicates, pre-check, package notes)
         run: python windows/tests/app_logic_test.py
+
+      # Der Läufer hat 1024x768, das Fenster braucht etwa 1500x773 - sonst würde jede Sprache übersprungen
+      - name: Screen resolution for the layout test
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 
       - name: App layout in all languages (nothing cut off, nothing past the edge)
         timeout-minutes: 8

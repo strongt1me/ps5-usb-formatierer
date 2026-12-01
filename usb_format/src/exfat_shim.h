@@ -44,4 +44,10 @@ __attribute__((noreturn)) void usbfmt_exit(int code);
 #define close   usbfmt_close
 #define exit    usbfmt_exit
 
+/* fsck.c ruft setlocale(LC_ALL, "") - das gälte für den ganzen Prozess: Mit einer deutschen Ländereinstellung schrieben
+ * dann alle Threads Kommazahlen mit Komma, auch ins JSON der Antworten. Der Formatierer bleibt bei "C". (locale.h vorab
+ * einbinden, damit das Makro die Deklaration darin nicht trifft.) */
+#include <locale.h>
+#define setlocale(category, locale) ((char *)0)
+
 #endif

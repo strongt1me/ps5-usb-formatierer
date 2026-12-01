@@ -649,8 +649,10 @@ static void slower_note(const usbdev_t *d, double mbps, sbuf_t *msg) {
 
 static void job_done(job_t *j, int ok, sbuf_t *msg, sbuf_t *res, int refresh) {
     int cancelled = !ok && __atomic_load_n(&cancel_requested, __ATOMIC_RELAXED);   /* wie finish() */
-    finish(ok, msg->p, res->p);
+    /* erst der Verlauf, dann "fertig": Wer auf busy=false wartet und den Formatierer gleich beendet (Aktualisieren),
+     * schnitte sonst den Eintrag des letzten Auftrags ab */
     history_job(j, ok, cancelled, msg->p);
+    finish(ok, msg->p, res->p);
     free(msg->p);
     free(res->p);
     free(j->saves_list);
@@ -854,7 +856,7 @@ static void *speed_worker(void *arg) {
 static void *check_worker(void *arg) {
     job_t *j = arg;
     i18n_set(j->lang);
-    char err[256] = "", sum[256], title[160];
+    char err[256] = "", sum[512], title[160];
     sbuf_t msg = {0}, res = {0};
     int fd = job_acquire(j, err, sizeof(err));
     if (fd < 0) { sb_add(&msg, "%s", err); job_done(j, 0, &msg, &res, 0); return NULL; }
@@ -1297,9 +1299,15 @@ static int kv_true(kv_t *kv, int n, const char *key) {
 
 /* ------------------------------------------------------------ HTTP */
 
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+
+/* MSG_NOSIGNAL: Das Einhängen von Spielständen stellt SIGPIPE kurz auf die Standardwirkung (savemnt.c). Sendet in dem
+ * Augenblick ein anderer Thread an einen Client, der schon getrennt hat, beendete das Signal sonst den ganzen Formatierer. */
 static void send_all(int c, const char *p, size_t len) {
     while (len) {
-        ssize_t n = send(c, p, len, 0);
+        ssize_t n = send(c, p, len, MSG_NOSIGNAL);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) return;
         p += n;
@@ -1320,6 +1328,7 @@ static void respond_hdr(int c, int code, const char *ctype, const char *body, si
                      "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\n%s"
                      "Cache-Control: %s\r\nX-Content-Type-Options: nosniff\r\n"
                      "X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n"
+                     "Cross-Origin-Resource-Policy: same-origin\r\n"
                      /* nur eigene Inhalte (die Seite ist eine Datei mit eingebettetem Skript/Stil); nach außen nur
                         die Abfrage der neuesten Version bei GitHub (Hinweis unten auf der Seite) */
                      "Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; "
@@ -2817,7 +2826,7 @@ typedef struct {
 static int send_ok(int c, const void *p, size_t len) {
     const char *b = p;
     while (len) {
-        ssize_t n = send(c, b, len, 0);
+        ssize_t n = send(c, b, len, MSG_NOSIGNAL);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) return -1;
         b += n;
@@ -2833,7 +2842,7 @@ static int chunk_out(void *ctx, const void *p, size_t n) {
         int hl = snprintf(h, sizeof(h),
                           "HTTP/1.1 200 OK\r\nContent-Type: application/zstd\r\n"
                           "Content-Disposition: attachment; filename=\"%s\"\r\nTransfer-Encoding: chunked\r\n"
-                          "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+                          "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\nConnection: close\r\n\r\n",
                           k->name);
         if (send_ok(k->c, h, (size_t)hl)) { k->broken = 1; return -1; }
         k->sent_head = 1;
@@ -2980,19 +2989,27 @@ static int restore_run(job_t *j, char *out, size_t on) {
     ib_result_t r;
     int rc = ib_restore(j->rd, fd, fd, j->dev.ss, j->dev.size, on_progress, &cancel_requested, &r, err, sizeof(err));
     set_flags(0, 0);
+    /* Mittendrin abgebrochen oder gescheitert: Partitionstabelle und Verzeichnisse des Images stehen meist schon, der
+     * Inhalt nur zum Teil - die PS5 bände das ein und zeigte Spiele mit kaputtem Inhalt. Darum den Anfang löschen (wie
+     * nach einer gescheiterten Echtheitsprüfung). Nicht nach einem Abbruch erst beim Nachlesen: Da ist alles geschrieben. */
+    const int spoiled = r.used && (rc || (r.cancelled && !r.written_all));
+    if (spoiled) dt_scrub(fd, j->dev.size);
     job_release(fd);   /* die PS5 bindet ihn danach selbst ein */
     ib_close(j->rd);
     j->rd = NULL;
     if (j->img) fclose(j->img);
     j->img = NULL;
     if (!rc && r.cancelled) {
-        if (r.used) sb_tr(&msg, "Abgebrochen – der Datenträger ist nur teilweise beschrieben.");
+        if (r.written_all) sb_tr(&msg, "Abgebrochen – das Image ist vollständig geschrieben, wurde aber nicht mehr nachgeprüft.");
+        else if (r.used) sb_tr(&msg, "Abgebrochen – der Datenträger ist nur teilweise beschrieben.");
         else sb_tr(&msg, "Abgebrochen – der Datenträger wurde nicht verändert.");
+        if (spoiled) sb_add(&msg, " %s", ib_scrubbed_note());
         return restore_done(j, 0, &msg, &res, 1, out, on);
     }
     if (rc) {
         sb_tr(&msg, "Wiederherstellen fehlgeschlagen: %s", err);
         if (r.used) sb_add(&msg, " %s", T("Der Datenträger ist bereits teilweise überschrieben."));
+        if (spoiled) sb_add(&msg, " %s", ib_scrubbed_note());
         return restore_done(j, 0, &msg, &res, 1, out, on);
     }
     sb_tr(&msg, "Image auf %s wiederhergestellt und geprüft (%s geschrieben).", dev_title(&j->dev, title, sizeof(title)),
@@ -4054,7 +4071,6 @@ out:
 /* Läuft ein Spiel oder eine App, kann es den Spielstand gerade benutzen: dann nichts daran ändern */
 static int saves_game_check(int c) {
     char gid[16], err[320];
-    saves_set_game_check(game_running);   /* das Einspielen fragt direkt vor dem Ersetzen noch einmal */
     if (!game_running(gid, sizeof(gid))) return 0;
     snprintf(err, sizeof(err),
              T("Es läuft gerade ein Spiel oder eine App (%s) – bitte zuerst beenden, sonst kann der Spielstand beschädigt werden."),
@@ -4223,10 +4239,14 @@ static void api_saves_download(int c, const char *q) {
     }
     char err[600] = "";
     pthread_mutex_lock(&lock);
-    const int took = !st.busy && !g_save_download;
+    const int ending = quitting;   /* /api/quit schon angenommen: Der Prozess endet gleich - mitten im Download bliebe eine Kopie eingehängt */
+    const int took = !st.busy && !g_save_download && !ending;
     if (took) g_save_download = 1;
     pthread_mutex_unlock(&lock);
-    if (!took) { respond_error(c, 409, N_("Es läuft bereits ein Auftrag")); goto out; }
+    if (!took) {
+        respond_error(c, 409, ending ? N_("Der Formatierer wird gerade beendet") : N_("Es läuft bereits ein Auftrag"));
+        goto out;
+    }
     if (saves_download(c, sel, ns, err, sizeof(err)) == -1) respond_error(c, 500, err[0] ? err : "Sichern fehlgeschlagen");
     pthread_mutex_lock(&lock);
     g_save_download = 0;
@@ -4748,7 +4768,7 @@ static void api_saves_restore(int c, const char *q, const char *pre, size_t have
         rr = saves_restore_file(zip, uid, NULL, undo_root[0] ? undo_root : NULL, undo_done, sizeof(undo_done), &cnt, uprog_cb, NULL, note,
                                 sizeof(note), err, sizeof(err));
     pthread_mutex_lock(&lock);
-    snprintf(g_upload_batch, sizeof(g_upload_batch), "%s", batch);
+    snprintf(g_upload_batch, sizeof(g_upload_batch), "%.39s", batch);   /* oben geprüft: höchstens 39 Zeichen */
     snprintf(g_upload_undo, sizeof(g_upload_undo), "%s", undo_done);   /* auch nach einem Fehler: was gesichert ist, ist gesichert */
     if (rr == 0) snprintf(g_upload_slots, sizeof(g_upload_slots), "%s", slots);
     else if (!same_batch) g_upload_slots[0] = 0;
@@ -6288,7 +6308,7 @@ static int find_orphans(orph_t *out, int max) {
             while (names && (e = readdir(d))) {
                 if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || strlen(e->d_name) >= sizeof(*names)) continue;
                 if (nn == 600) { cut = 1; break; }
-                snprintf(names[nn++], sizeof(*names), "%s", e->d_name);
+                snprintf(names[nn++], sizeof(*names), "%.119s", e->d_name);   /* Länge oben geprüft */
             }
             closedir(d);
             for (int a = 0; a < nn; a++) {
@@ -6827,11 +6847,16 @@ static void api_partials_discard(int c, const char *body) {
 static char quit_from[24], quit_ip[INET_ADDRSTRLEN];   /* Herkunft des angenommenen Stopp-Befehls (für main.c) */
 
 void server_quit_message(char *out, size_t n) {
-    const char *who = !strcmp(quit_from, "web") ? T("Weboberfläche") : !strcmp(quit_from, "windows") ? T("PC-Programm")
-                    : !strcmp(quit_from, "deploy") || !strcmp(quit_from, "release") ? T("Entwicklerwerkzeug") : NULL;
-    if (!quit_ip[0]) snprintf(out, n, "%s", T("USB-Formatierer beendet"));
-    else if (who) snprintf(out, n, T("USB-Formatierer beendet – über %s von %s"), who, quit_ip);
-    else snprintf(out, n, T("USB-Formatierer beendet – Befehl von %s"), quit_ip);
+    char from[sizeof(quit_from)], ip[sizeof(quit_ip)];
+    pthread_mutex_lock(&lock);   /* geschrieben von einem Verbindungs-Thread (quit_log), gelesen vom Haupt-Thread */
+    memcpy(from, quit_from, sizeof(from));
+    memcpy(ip, quit_ip, sizeof(ip));
+    pthread_mutex_unlock(&lock);
+    const char *who = !strcmp(from, "web") ? T("Weboberfläche") : !strcmp(from, "windows") ? T("PC-Programm")
+                    : !strcmp(from, "deploy") || !strcmp(from, "release") ? T("Entwicklerwerkzeug") : NULL;
+    if (!ip[0]) snprintf(out, n, "%s", T("USB-Formatierer beendet"));
+    else if (who) snprintf(out, n, T("USB-Formatierer beendet – über %s von %s"), who, ip);
+    else snprintf(out, n, T("USB-Formatierer beendet – Befehl von %s"), ip);
 }
 
 static void quit_log(int c, const char *req, const char *body) {
@@ -6847,8 +6872,10 @@ static void quit_log(int c, const char *req, const char *body) {
     header(req, "User-Agent", agent, sizeof(agent));
     for (char *p = from; *p; p++) if (*p < ' ' || *p == 127) *p = '?';   /* eine Zeile je Eintrag */
     for (char *p = agent; *p; p++) if (*p < ' ' || *p == 127) *p = '?';
+    pthread_mutex_lock(&lock);
     snprintf(quit_from, sizeof(quit_from), "%s", from);
     snprintf(quit_ip, sizeof(quit_ip), "%s", strcmp(ip, "?") ? ip : "");
+    pthread_mutex_unlock(&lock);
     mkdir(plat_data_dir(), 0755);
     snprintf(path, sizeof(path), "%s/quit.log", plat_data_dir());
     struct stat sb;
@@ -6953,6 +6980,17 @@ static void handle(int c) {
         if (!origin_ok(req, host)) { respond_error(c, 403, "Fremder Ursprung abgelehnt"); goto out; }
         if (!header(req, "Content-Type", tmp, sizeof(tmp)) || strncasecmp(tmp, "application/json", 16) != 0) {
             respond_error(c, 415, "Content-Type muss application/json sein");
+            goto out;
+        }
+    } else if (!strncmp(path, "/api/", 5)) {
+        /* auch lesende Anfragen nur von der eigenen Seite: eine fremde Webseite könnte sonst per Bild, Rahmen oder Navigation
+         * Suchläufe, das Lesen des Kernel-Logs oder einen Spielstand-Download anstoßen (die Antwort lesen kann sie nicht).
+         * Browser nennen die Herkunft in Sec-Fetch-Site ("same-origin" von der eigenen Seite, "none" bei direkter Eingabe);
+         * ältere Browser (auch der der PS5) und Programme senden den Kopf nicht - dann wie bisher. */
+        char sfs[16] = "";
+        if (!origin_ok(req, host) ||
+            (header(req, "Sec-Fetch-Site", sfs, sizeof(sfs)) && (!strcasecmp(sfs, "cross-site") || !strcasecmp(sfs, "same-site")))) {
+            respond_error(c, 403, "Fremder Ursprung abgelehnt");
             goto out;
         }
     }
@@ -7206,6 +7244,12 @@ void server_serve(int s) {
         struct timeval tv = {5, 0};
         setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
         setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+#ifdef SO_NOSIGPIPE
+        {   /* FreeBSD/PS5: gilt für jedes Schreiben auf diese Verbindung, auch ohne MSG_NOSIGNAL (siehe send_all) */
+            int one = 1;
+            setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+        }
+#endif
         const uint32_t ip = peer.sin_addr.s_addr;
         if (__sync_fetch_and_add(&active_conns, 1) >= MAX_CONN) {
             __sync_fetch_and_sub(&active_conns, 1);

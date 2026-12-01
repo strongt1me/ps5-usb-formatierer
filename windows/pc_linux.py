@@ -64,7 +64,8 @@ class LinuxJob:
             raise RuntimeError(_("Der Helfer {name} wurde verändert – aus Sicherheitsgründen nicht gestartet. Bitte das "
                                  "Programm neu herunterladen.", name="usbfmt_linux"))
         # eigener Ordner (nur für diesen Benutzer): die Ausgabedatei legt der Helfer als root darin an
-        self.tmpdir = tempfile.mkdtemp(prefix=TEMP_PREFIX + "-")
+        # im aufgelösten Temp-Ordner: liegt er hinter einem Symlink, lehnt der Helfer die Pfade sonst ab (Exit 10/11)
+        self.tmpdir = tempfile.mkdtemp(prefix=TEMP_PREFIX + "-", dir=os.path.realpath(tempfile.gettempdir()))
         self.out = os.path.join(self.tmpdir, "auftrag.txt")
         self.cancel_file = os.path.join(self.tmpdir, "abbruch")
         self.cancellable = False

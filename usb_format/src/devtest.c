@@ -7,6 +7,13 @@
  * Vielfaches von G ist, trifft jede Stichprobe dahinter genau eine frühere. Jede Stichprobe trägt ihre Position; findet
  * sich an Position p die Kennung von q > p, ist die echte Größe q - p. Fehlen die Daten hinter einer Grenze, zählt die
  * erste fehlerhafte Position, sofern ab dort alles fehlt (sonst sind es einzelne defekte Bereiche).
+ * Beides zugleich gibt es auch: Die Adresse läuft bei einer Zweierpotenz über, der Speicher ist aber noch kleiner (bei
+ * f3probe "chain") - zwischen echtem Ende und Überlaufgrenze verschwindet alles. Als echt gilt deshalb nie mehr, als vor
+ * der ersten verlorenen Stelle liegt.
+ * Grenzen des Schnelltests: Eine gefundene Überlaufgrenze wird nachgeprüft und stimmt dann genau (alias_refine). Läuft die
+ * Adresse aber an einer Stelle über, die weder Zweierpotenz noch im Raster ist, trifft womöglich keine Stichprobe eine
+ * frühere - dann bleibt die Fälschung unentdeckt (wie bei f3probe; bei echten Fälschungen unüblich). Die vollständige
+ * Prüfung liest jeden Block und findet jede Grenze.
  */
 #include <errno.h>
 #include <stdio.h>
@@ -38,8 +45,10 @@ static double now_s(void) {
 
 #ifdef USBFMT_HOST
 /* Nur Host-Tests: gefälschten Stick nachbilden. USBFMT_FAKE_REAL=<Bytes>, USBFMT_FAKE_MODE=wrap (Standard) | drop |
- * eio (hinter der Grenze Ein-/Ausgabefehler) | dead (nimmt nichts an, liest nur Nullen; FAKE_REAL beliebig) */
-static uint64_t sim_real;
+ * eio (hinter der Grenze Ein-/Ausgabefehler) | dead (nimmt nichts an, liest nur Nullen; FAKE_REAL beliebig).
+ * USBFMT_FAKE_WRAP=<Bytes> (größer als FAKE_REAL, nur mit wrap): Die Adresse läuft erst dort über, zwischen FAKE_REAL
+ * und FAKE_WRAP verschwindet alles ("chain"). */
+static uint64_t sim_real, sim_wrap;
 static int sim_drop, sim_eio, sim_dead, sim_ready;
 
 static int sim_slow;   /* USBFMT_SLOW=1: je Zugriff 20 ms warten (Abbrechen testen) */
@@ -50,6 +59,9 @@ static void sim_load(void) {
     if (sim_ready) return;
     const char *r = getenv("USBFMT_FAKE_REAL"), *m = getenv("USBFMT_FAKE_MODE"), *g = getenv("USBFMT_GONE_AT");
     sim_real = r ? strtoull(r, NULL, 10) : 0;
+    const char *w = getenv("USBFMT_FAKE_WRAP");
+    sim_wrap = w ? strtoull(w, NULL, 10) : 0;
+    if (sim_wrap <= sim_real) sim_wrap = 0;
     sim_drop = m && strcmp(m, "drop") == 0;
     sim_eio = m && strcmp(m, "eio") == 0;
     sim_dead = m && strcmp(m, "dead") == 0;
@@ -75,11 +87,14 @@ static ssize_t io_rw(int fd, int wr, void *buf, size_t len, uint64_t off) {
     }
     if (sim_eio && sim_real && off + len > sim_real) { errno = EIO; return -1; }
     if (sim_real) {
+        const uint64_t mod = sim_wrap ? sim_wrap : sim_real;
         for (size_t done = 0; done < len; ) {
-            uint64_t o = off + done, phys = o % sim_real;
+            uint64_t o = off + done, phys = o % mod;
+            const int limbo = phys >= sim_real;   /* nur mit FAKE_WRAP: hinter dem echten Ende, vor der Überlaufgrenze */
+            const uint64_t room = (limbo ? mod : sim_real) - phys;
             size_t take = len - done;
-            if (take > sim_real - phys) take = (size_t)(sim_real - phys);
-            if (sim_drop && o >= sim_real) {
+            if (take > room) take = (size_t)room;
+            if ((sim_drop && o >= sim_real) || limbo) {
                 if (!wr) memset((uint8_t *)buf + done, 0, take);
             } else if ((wr ? pwrite(fd, (uint8_t *)buf + done, take, (off_t)phys)
                            : pread(fd, (uint8_t *)buf + done, take, (off_t)phys)) != (ssize_t)take) {
@@ -162,6 +177,32 @@ static uint64_t tag_pos(const uint8_t *b, uint64_t nonce) {
 }
 
 static uint64_t nonce64(void) { return (uint64_t)arc4random() << 32 | arc4random(); }
+
+/* Der ggT der gefundenen Abstände (alias) ist ein Vielfaches der echten Überlaufgrenze W. Bei Zweierpotenzen - so arbeiten
+ * gefälschte Sticks, sie werfen die oberen Adressbits weg - ist er genau W. Liegt W nicht im Raster der Stichproben, kann
+ * er ein echtes Vielfaches sein, und die gemeldete Größe wäre zu groß. Deshalb nachprüfen: Für jeden Primteiler q landet
+ * ein Schreiben an Stelle alias/q genau dann auf Stelle 0, wenn W auch alias/q teilt - dann ist alias/q die bessere
+ * Grenze. Bei Zweierpotenzen kostet das eine Schreib- und eine Leseprobe. */
+static uint64_t alias_refine(int fd, uint64_t alias, uint64_t size, uint64_t nonce, uint8_t *a, uint8_t *b,
+                             volatile int *cancel) {
+    uint64_t rest = alias / SAMPLE;   /* daraus die Primteiler, mit denen es noch kleiner gehen könnte */
+    for (uint64_t q = 2, step = 1; rest > 1 && step <= 128; step++) {
+        while (rest % q) q = q * q > rest ? rest : q + 1;   /* nächster Primteiler */
+        const uint64_t d = alias / q;
+        int same = 0;
+        if (__atomic_load_n(cancel, __ATOMIC_RELAXED)) break;
+        if (d % SAMPLE == 0 && d + SAMPLE <= size) {
+            tagged(a, SAMPLE, nonce ^ 0xA11A500000000000ull ^ step, d);   /* je Probe eine eigene Kennung */
+            if (io_all(fd, 1, a, SAMPLE, d) == 0) {
+                dev_sync(fd);
+                same = io_all(fd, 0, b, SAMPLE, 0) == 0 && memcmp(a, b, SAMPLE) == 0;
+            }
+        }
+        if (same) { alias = d; rest /= q; }             /* W teilt auch alias/q: mit demselben q weiter */
+        else while (rest % q == 0) rest /= q;            /* mit q geht es nicht kleiner */
+    }
+    return alias;
+}
 
 static uint8_t *alloc_buf(size_t len, char *err, size_t errlen) {
     void *p = NULL;
@@ -341,19 +382,29 @@ int dt_verify(int fd, uint32_t ss, uint64_t size, progress_fn progress, volatile
             state[i] = 3;
         }
         if (state[i] == 3 && !nlost++) first_lost = pos[i];
-        if (state[i] == 1 && !nlost) last_good = pos[i] + SAMPLE;
+        if (state[i] != 3 && !nlost) last_good = pos[i] + SAMPLE;   /* auch überschrieben (2): der Speicher dort arbeitet */
         if (i % 16 == 0) rep(progress, T("Echtheit prüfen: lesen"), (int)((uint64_t)i * 100 / n));
     }
     if (gone_error(fd, ss, first_lost, err, errlen)) goto out;
+    if (alias) {   /* Überlauf gefunden: die Grenze nachprüfen, bevor sie unten verwendet wird (siehe alias_refine) */
+        phase(95, 99);
+        rep(progress, T("Echtheit prüfen: Grenze suchen"), 10);
+        alias = alias_refine(fd, alias, size, nonce, a, b, cancel);
+        if (__atomic_load_n(cancel, __ATOMIC_RELAXED)) { r->cancelled = 1; rc = 0; goto out; }
+        if (gone_error(fd, ss, 0, err, errlen)) goto out;
+    }
 
     /* Verloren ab first_lost (fast) alles: Grenze zwischen der letzten guten und der ersten verlorenen Stichprobe
      * durch Halbieren auf 1 MiB genau suchen (sicher nutzbar ist nur, was eine Probe bestätigt hat). Sonst sind es
      * einzelne defekte Bereiche. */
     uint64_t lost_limit = 0;
-    if (nlost) {
+    /* Mit Überlauf zählt nur der Bereich unterhalb der Überlaufgrenze: Dahinter liest jede Stichprobe ohnehin eine
+     * vordere Stelle. Verlorenes nur hinter der Grenze sagt deshalb nichts (alias && first_lost >= alias). */
+    if (nlost && (!alias || first_lost < alias)) {
+        const uint64_t top = alias ? alias : UINT64_MAX;
         uint32_t after = 0, lost_after = 0;
         for (uint32_t i = 0; i < n; i++)
-            if (pos[i] >= first_lost) { after++; lost_after += state[i] == 3; }
+            if (pos[i] >= first_lost && pos[i] < top) { after++; lost_after += state[i] == 3; }
         if (lost_after * 10 >= after * 9 && first_lost > 0 && last_good > 0) {
             uint64_t lo = last_good / MIB * MIB, hi = first_lost;   /* lo: bis hier bestätigt, hi: verloren */
             for (uint64_t step = 1; hi - lo > MIB; step++) {
@@ -381,9 +432,15 @@ int dt_verify(int fd, uint32_t ss, uint64_t size, progress_fn progress, volatile
     }
     if (alias || lost_limit) {
         uint64_t real = alias && (!lost_limit || alias < lost_limit) ? alias : lost_limit;
+        /* Überlauf und davor einzelne verlorene Stichproben (defekte Bereiche auf einem gefälschten Stick): als echt
+         * gilt nur, was vor der ersten verlorenen Stelle bestätigt ist - nie ein Bereich, der Daten verschluckt.
+         * Nur wenn wirklich eine Stichprobe unterhalb der Grenze verloren ging: Ohne Verlust steht last_good am Ende
+         * des Laufwerks, und r->bad kann auch aus der Tempomessung stammen - die Grenze darf dadurch nie wachsen. */
+        if (nlost && first_lost < real && last_good < real) real = last_good;
         r->fake = 1;
         r->real_bytes = real / MIB * MIB;
-        if (r->bad && r->bad_at >= r->real_bytes) r->bad = 0;   /* nur die Fälschung, keine defekten Bereiche */
+        if (!r->real_bytes) { r->fake = 0; r->bad = 1; }   /* weniger als 1 MiB echt: das ist ein defekter Stick */
+        else if (r->bad && r->bad_at >= r->real_bytes) r->bad = 0;   /* nur die Fälschung, keine defekten Bereiche */
     }
     rc = 0;
 out:
@@ -513,6 +570,9 @@ int dt_full(int fd, uint32_t ss, uint64_t size, progress_fn progress, volatile i
     if (lost_limit && lost_limit < MIB) lost_limit = 0;   /* schon der Anfang verloren: kein nutzbarer Bereich */
     if (alias || lost_limit) {
         uint64_t real = alias && (!lost_limit || alias < lost_limit) ? alias : lost_limit;
+        /* Überlauf UND verlorene Blöcke davor (Speicher kleiner als die Überlaufgrenze, oder defekte Bereiche auf einem
+         * gefälschten Stick): echt ist nur, was vor dem ersten verlorenen Block liegt */
+        if (have_lost && first_lost < real) real = first_lost;
         r->fake = 1;
         r->real_bytes = real / MIB * MIB;
         if (!r->real_bytes) r->fake = 0;   /* weniger als 1 MiB echt: das ist ein defekter Stick */

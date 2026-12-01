@@ -41,7 +41,12 @@ typedef struct {
     char     sha_file[65];  /* SHA-256 der .img.zst (für die .sha256 daneben; Wiederherstellen/Prüfen: der gelesenen) */
     int      cancelled;
     int      checked;       /* Prüfsumme am Ende des Images verglichen (eigene Images) */
+    int      written_all;   /* Wiederherstellen: alles geschrieben - es fehlte höchstens noch das Nachlesen */
 } ib_result_t;
+
+/* Hinweis (übersetzt) nach einem abgebrochenen oder gescheiterten Zurückschreiben: Der Aufrufer löscht dann den Anfang
+ * des Datenträgers (dt_scrub), damit kein halb überschriebenes Dateisystem eingebunden wird */
+const char *ib_scrubbed_note(void);
 
 /* ---- Fortsetzbare Sicherung ----
  * Daten stehen in Rahmen von höchstens IB_FRAME_MAX Quell-Bytes. Nach jedem fertigen Rahmen (und jeder freien Strecke) kann der

@@ -1154,13 +1154,13 @@ int saves_download(int sock, const save_info_t *list, int n, char *err, size_t e
         snprintf(h.head, sizeof(h.head),
                  "HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\n"
                  "Content-Disposition: attachment; filename=\"%s_%s.zip\"\r\nTransfer-Encoding: chunked\r\n"
-                 "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+                 "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\nConnection: close\r\n\r\n",
                  list[0].title_id, list[0].save_dir);
     else
         snprintf(h.head, sizeof(h.head),
                  "HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\n"
                  "Content-Disposition: attachment; filename=\"Spielstaende_%d.zip\"\r\nTransfer-Encoding: chunked\r\n"
-                 "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n", n);
+                 "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\nConnection: close\r\n\r\n", n);
     struct timeval tv = {60, 0};
     setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     z = szw_open_sink(http_sink, &h);

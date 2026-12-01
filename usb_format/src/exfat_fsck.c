@@ -49,8 +49,26 @@ static size_t   g_loglen, g_logcap;
 
 /* ------------------------------------------------------------ Ausgabe einsammeln (nur das Ende behalten) */
 
+/* Mitzählen, was "Reparieren" entfernt oder kürzt: fsck.exfat schreibt je Eingriff ". Delete (y/N)? y" bzw.
+ * ". Truncate (y/N)? y" (repair.c). Das Protokoll behält nur das Ende - gezählt wird deshalb im Durchlauf, über die
+ * letzten Zeichen hinweg (eine Meldung kann auf zwei Ausgaben verteilt sein). */
+static long   g_deleted, g_truncated;
+static char   g_tail[20];
+static size_t g_taillen;
+
+static void count_repairs(const char *s, size_t n) {
+    static const char DEL[] = "Delete (y/N)? y", TRU[] = "Truncate (y/N)? y";
+    for (size_t i = 0; i < n; i++) {
+        if (g_taillen == sizeof(g_tail)) memmove(g_tail, g_tail + 1, --g_taillen);
+        g_tail[g_taillen++] = s[i];
+        if (g_taillen >= sizeof(DEL) - 1 && !memcmp(g_tail + g_taillen - (sizeof(DEL) - 1), DEL, sizeof(DEL) - 1)) g_deleted++;
+        else if (g_taillen >= sizeof(TRU) - 1 && !memcmp(g_tail + g_taillen - (sizeof(TRU) - 1), TRU, sizeof(TRU) - 1)) g_truncated++;
+    }
+}
+
 static void log_add(const char *s, size_t n) {
     if (!g_log || !g_logcap) return;
+    count_repairs(s, n);
     if (n >= g_logcap) { s += n - (g_logcap - 1); n = g_logcap - 1; }
     if (g_loglen + n >= g_logcap) {
         size_t drop = g_loglen + n - (g_logcap - 1);
@@ -186,6 +204,8 @@ int exfat_fsck_run(int fd, uint64_t start, uint64_t size, uint32_t ss, int repai
     g_log = r->log;
     g_logcap = sizeof(r->log);
     g_loglen = 0;
+    g_deleted = g_truncated = 0;
+    g_taillen = 0;
     memset(&exfat_fsck, 0, sizeof(exfat_fsck));
     memset(&exfat_stat, 0, sizeof(exfat_stat));
 #if defined(__linux__)
@@ -213,6 +233,8 @@ int exfat_fsck_run(int fd, uint64_t start, uint64_t size, uint32_t ss, int repai
     r->files = num_after(sum, ", files ");
     r->corrupted = num_after(sum, "files corrupted ");
     r->fixed = num_after(sum, "files fixed ");
+    r->deleted = g_deleted;
+    r->truncated = g_truncated;
     return 0;
 }
 
@@ -229,4 +251,16 @@ void exfat_fsck_summary(const fsck_result_t *r, int repair, char *out, size_t n)
                                 : T("Fehler gefunden%s. Mit „Reparieren“ beheben."), counts);
     else
         snprintf(out, n, "%s", T("Prüfen war nicht möglich (exFAT-Dateisystem nicht lesbar oder beschädigt)."));
+    /* "behoben" heißt bei fsck.exfat oft: beschädigte Einträge entfernt - ein Ordner verschwindet dann samt Inhalt.
+     * Das muss in der Meldung stehen, nicht nur im Protokoll. Ohne Zahl: Je Datei oder Ordner entfernt fsck.exfat
+     * mehrere Verzeichniseinträge, die gezählten Eingriffe wären keine Zahl von Dateien. */
+    if (repair && r->deleted > 0) {
+        size_t l = strlen(out);
+        snprintf(out + l, n - l, "%s", T(" Dabei wurden beschädigte Einträge entfernt – betroffene Dateien oder Ordner "
+                                         "(samt Inhalt) können jetzt fehlen."));
+    }
+    if (repair && r->truncated > 0) {
+        size_t l = strlen(out);
+        snprintf(out + l, n - l, "%s", T(" Beschädigte Dateien wurden gekürzt."));
+    }
 }

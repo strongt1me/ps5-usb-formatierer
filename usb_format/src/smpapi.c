@@ -50,8 +50,9 @@ static char *smp_http(int port, const char *path, const char *body, int *http, s
     if (s < 0) return NULL;
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-    if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) != 0 || send(s, head, (size_t)hl, 0) != hl ||
-        (blen && send(s, body, blen, 0) != (ssize_t)blen)) {
+    /* MSG_NOSIGNAL: siehe send_all in server.c */
+    if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) != 0 || send(s, head, (size_t)hl, MSG_NOSIGNAL) != hl ||
+        (blen && send(s, body, blen, MSG_NOSIGNAL) != (ssize_t)blen)) {
         close(s);
         return NULL;   /* ShadowMountPlus läuft nicht bzw. ohne API */
     }

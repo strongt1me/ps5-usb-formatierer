@@ -417,7 +417,7 @@ async function domTests() {
                    "function titlesOf(", "function rootsOf(", "function dupsOf(", "function pkgsOf(", "function usageOf(",
                    "function countText(", "function shortPath(", "function stat(", "function note(", "function typeChip(",
                    "function gameTypeChip(", "const gameSize =", "function gameVisible(", "function verCmp(", "function sortGames(",
-                   "function moveTargets(", "function renderContent(", "function preselectGames(", "function setPickMode(",
+                   "function moveTargets(", "function cleanButton(", "function renderContent(", "function preselectGames(", "function setPickMode(",
                    "function dialog(", "function closeDialog(", "function refind(",
                    "function restoredQueue(", "function renderQueue(", "function queueAdd(", "function queueDrive(",
                    "function startQueue(", "async function startNextQueued(", "function finishQueue(", "function queueBlocks(",
@@ -478,6 +478,16 @@ async function domTests() {
   ok("Auswahlleiste zählt richtig (1 von 3 sichtbar: „Alle“)", content.querySelector(".pickbar").textContent.includes("1 ausgewählt")
      && byKey("__all").textContent === "Alle", content.querySelector(".pickbar").textContent);
   drun("setPickMode(false)");
+
+  // ------------------------------------------------- Aufräumen bleibt erreichbar, wenn kein Spiel (mehr) auf dem Laufwerk liegt
+  ok("Mit Spielen: „Aufräumen …“ in der Werkzeugleiste", !!byKey("__clean"));
+  const libAll = dc.lib;
+  dc.lib = Object.assign({}, libAll, { titles: [], duplicates: [], partials: [] });
+  drun("renderContent()");
+  ok("Ohne Spiele: „Aufräumen …“ trotzdem da (Reste gelöschter Spiele, alte Spielstände)", !!byKey("__clean") && !byKey("__pick"),
+     content.textContent.slice(0, 200));
+  dc.lib = libAll;
+  drun("renderContent()");
 
   // ------------------------------------------------- Warteschlange: Wiederherstellen nach dem Neuladen
   const it = o => Object.assign({ path: "/api/move", body: { keys: "k1", device: "da1", verify: true }, label: "L" }, o);

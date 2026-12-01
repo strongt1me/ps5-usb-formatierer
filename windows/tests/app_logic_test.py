@@ -289,5 +289,140 @@ check(pc_common.pc_fingerprint(card) == pc_common.pc_fingerprint(dict(card, volu
       and pc_common.pc_find_same([other], card) is other,
       "pc_fingerprint: andere Karte gleicher Größe im selben Leser fällt auf, belegter Platz zählt nicht")
 
+# Falsche oder kaputte Gegenstelle: Bilder vor Tk prüfen, Dateinamen säubern, keine Weiterleitungen, Größengrenze
+def png(w, h, extra=b""):
+    return b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + w.to_bytes(4, "big") + h.to_bytes(4, "big") + b"\x08\x06\0\0\0" + extra
+
+
+check(uf.png_ok(png(64, 64)) and uf.png_ok(png(4096, 1)), "png_ok: gültiger Kopf bis 4096 Pixel")
+check(not uf.png_ok(png(5000, 10)) and not uf.png_ok(png(0, 10)) and not uf.png_ok(b"GIF89a" + bytes(30))
+      and not uf.png_ok(png(10, 10, bytes(uf.ICON_MAX))) and not uf.png_ok(b"\x89PNG\r\n\x1a\n") and not uf.png_ok(None),
+      "png_ok: zu große Maße, Maß 0, kein PNG, zu große Datei, abgeschnitten")
+check(uf.safe_file_name("CUSA1_..\\..\\Windows/evil.zip", "x.zip") == "evil.zip", "safe_file_name: nur der Dateiname")
+check(uf.safe_file_name('a<b>c:d"e|f?g*h\x01.zip', "x.zip") == "a_b_c_d_e_f_g_h_.zip", "safe_file_name: verbotene Zeichen ersetzt")
+check(uf.safe_file_name("CON.zip", "x.zip") == "_CON.zip" and uf.safe_file_name("lpt1", "x.zip") == "_lpt1",
+      "safe_file_name: Gerätenamen entschärft")
+check(uf.safe_file_name(" .. ", "x.zip") == "x.zip" and uf.safe_file_name("name. ", "x.zip") == "name",
+      "safe_file_name: leer -> Vorgabe, kein Punkt/Leerzeichen am Ende")
+long = uf.safe_file_name("A" * 300 + ".zip", "x.zip")
+check(len(long) <= 120 and long.endswith(".zip"), "safe_file_name: lange Namen gekürzt, Endung bleibt", len(long))
+
+import http.server  # noqa: E402
+import socket  # noqa: E402
+import struct  # noqa: E402
+import threading  # noqa: E402
+
+hits = []
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        hits.append(self.path)
+        if self.path.startswith("/api/status"):   # Weiterleitung auf eine andere Seite
+            self.send_response(302)
+            self.send_header("Location", "/elsewhere")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        elif self.path.startswith("/api/info"):   # riesige Antwort
+            body = b'{"version": "' + b"x" * 5000 + b'"}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            body = b'{"ok": true}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+api = uf.Api("127.0.0.1")
+api.base = "http://127.0.0.1:%d" % srv.server_address[1]
+try:
+    api.status()
+    check(False, "Weiterleitung: wird nicht befolgt")
+except uf.ApiError as e:
+    check(e.code == 302 and not any(h.startswith("/elsewhere") for h in hits), "Weiterleitung: wird nicht befolgt (HTTP 302 als Fehler)", e)
+except Exception as e:
+    check(False, "Weiterleitung: wird nicht befolgt", repr(e))
+old_max = uf.JSON_MAX
+uf.JSON_MAX = 1000
+try:
+    api.info()
+    check(False, "Antwortgröße: zu große JSON-Antwort wird abgelehnt")
+except ConnectionError as e:
+    check(uf._("Die Antwort der PS5 ist zu groß.") in str(e), "Antwortgröße: zu große JSON-Antwort wird abgelehnt", e)
+finally:
+    uf.JSON_MAX = old_max
+check(api.get("/api/x") == {"ok": True}, "Antwortgröße: normale Antwort kommt an")
+# Schließen während eines Downloads (abort gesetzt): aufhören, die eigene halbe Datei nicht liegen lassen
+stop = threading.Event()
+stop.set()
+part = os.path.join(W, "sicherung.img.zst.part")
+try:
+    api.download("t", part, stop)
+    check(False, "Download abgebrochen: hört auf")
+except ConnectionError:
+    check(not os.path.exists(part), "Download abgebrochen: hört auf und entfernt die .part-Datei")
+zpath = os.path.join(W, "saves.zip")
+try:
+    api.download_save(["a"], zpath, stop)
+    check(False, "ZIP-Download abgebrochen: hört auf")
+except ConnectionError:
+    check(not os.path.exists(zpath + ".part") and not os.path.exists(zpath), "ZIP-Download abgebrochen: keine .part-Datei")
+srv.shutdown()
+srv.server_close()
+
+# Hochladen: Die PS5 sagt sofort ab und schließt die Verbindung, während noch gesendet wird - gemeldet wird ihr Grund
+lsock = socket.socket()
+lsock.bind(("127.0.0.1", 0))
+lsock.listen(1)
+
+
+def refuse():
+    c, _a = lsock.accept()
+    buf = b""
+    while b"\r\n\r\n" not in buf:
+        buf += c.recv(4096)
+    body = '{"error": "Es läuft bereits ein Auftrag"}'.encode("utf-8")
+    c.sendall(b"HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
+              % len(body) + body)
+    c.settimeout(0.5)
+    end = time.time() + 1   # kurz weiterlesen (wie drain_body), dann hart schließen (RST)
+    try:
+        while time.time() < end and c.recv(65536):
+            pass
+    except OSError:
+        pass
+    c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+    c.close()
+
+
+import time  # noqa: E402
+
+threading.Thread(target=refuse, daemon=True).start()
+big = os.path.join(W, "gross.img.zst")
+with open(big, "wb") as f:
+    f.truncate(256 << 20)
+api.base = "http://127.0.0.1:%d" % lsock.getsockname()[1]
+try:
+    api.upload({"name": "da0", "size": 1 << 30, "mounts": []}, big)
+    check(False, "Hochladen: sofortige Absage der PS5")
+except uf.ApiError as e:
+    check("bereits ein Auftrag" in str(e) and e.code == 409, "Hochladen: sofortige Absage zeigt den Grund der PS5", e)
+except Exception as e:
+    check(False, "Hochladen: sofortige Absage zeigt den Grund der PS5", repr(e))
+lsock.close()
+try:
+    os.remove(big)
+except OSError:
+    pass
+
 print("Alle App-Logik-Tests bestanden." if not fails else "%d Fehler" % fails)
 sys.exit(1 if fails else 0)

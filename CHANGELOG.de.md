@@ -6,6 +6,25 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- PC-Programm: „Abbrechen“ während einer Image-Sicherung auf die PS5 und „Fortsetzen …“ einer Teilsicherung zeigten nur „Unerwarteter Fehler“ – die Sicherung ließ sich vom PC aus weder abbrechen noch fortsetzen. Beides geht wieder.
+- Echtheitsprüfung: Bei gefälschten Sticks, deren Adresse bei einer Zweierpotenz überläuft, die aber noch weniger Speicher haben, war die gemeldete „echte“ Größe zu groß und umfasste einen Bereich, der Daten verschluckt. Die echte Größe reicht jetzt nie über die erste verlorene Stelle hinaus (Schnelltest und vollständige Prüfung). Läuft die Adresse an einer ungewöhnlichen Grenze über (keine Zweierpotenz), trifft der Schnelltest sie jetzt genau, statt ein Vielfaches davon zu melden.
+- „Reparieren“ (exFAT) behebt Fehler oft, indem es beschädigte Einträge entfernt – ein Ordner verschwindet dann samt Inhalt. Das steht jetzt in der Meldung statt nur „Fehler gefunden und behoben“; auch die Anleitung nennt es.
+- Image zurückschreiben: Wird es mittendrin abgebrochen oder scheitert es, wird der Anfang des Ziels gelöscht – weder PS5 noch PC binden dann ein halb überschriebenes Laufwerk mit kaputtem Inhalt ein. Ein Abbruch erst beim abschließenden Nachlesen meldet, dass das Image vollständig geschrieben ist (bisher: „nur teilweise beschrieben“).
+- PS5: Bevor ein Stick per Software abgezogen wird, werden ausstehende Schreibdaten erst darauf geschrieben.
+- FAT32 umbenennen mit beschädigtem Bootsektor: Läge der Eintrag außerhalb der Partition, wird jetzt wirklich nichts geändert (bisher war die Bezeichnung im Bootsektor schon umgeschrieben).
+- Formatierer auf der PS5: Er konnte mitten in einem Spielstand-Auftrag enden, wenn ein Browser oder das PC-Programm im falschen Augenblick die Verbindung trennte. Ein Spielstand-Download startet nicht mehr, sobald das Beenden angenommen ist, und der Verlaufseintrag steht, bevor ein Auftrag „fertig“ meldet.
+- Weboberfläche: Auch lesende Anfragen an den Formatierer von fremden Webseiten werden abgelehnt (bisher nur ändernde), und seine Antworten lassen sich nicht mehr in fremde Seiten einbetten.
+- Weboberfläche: „Aufräumen …“ gibt es auch, wenn kein Spiel mehr auf dem Laufwerk liegt (übrig gebliebene Prüfsummen, Backport-Ordner, alte Spielstände). Der Dialog benennt alte Spielstände richtig, und beim Einspielen einer hochgeladenen Datei steht nicht mehr, es lasse sich nicht rückgängig machen – der bisherige Stand wird vorher bei den Sicherungen abgelegt.
+- PC-Programme: Beim Schließen des Fensters steht jetzt ehrlich, dass ein abbrechbarer Auftrag (Prüfen, Tempo, Image sichern/wiederherstellen) abgebrochen wird; bisher hieß es, er laufe weiter. Ein gescheitertes „Abbrechen“ (z. B. WLAN-Aussetzer) lässt sich wiederholen, und die Kopier-Warteschlange wird erst geleert, wenn die PS5 es angenommen hat.
+- PC-Programme: Kann ein Auftrag der Warteschlange aus einem allgemeinen Grund nicht starten (ein Spiel läuft, Verbindung weg), hält die Warteschlange an und behält ihre Einträge. Eine verlorene Verbindung und eine nicht ladbare Spieleliste werden angezeigt statt „Verbunden“ bzw. „werden gesucht …“. Lehnt die PS5 das Hochladen eines Images ab, steht ihr Grund da statt „[WinError 10054]“; scheitert eine Sicherung beim Herunterladen, die Meldung der PS5.
+- PC-Programme: Sehr große, langsame Laufwerke gelten nicht mehr nach 30 Minuten auf demselben Prozentwert als „hängend“. Image-Dateien auf verbundenen Netz- oder subst-Laufwerken funktionieren (der Pfad wird vor der Rechteabfrage aufgelöst); ein Temp-Ordner hinter einer Verknüpfung endet nicht mehr in „Helfer unerwartet beendet“. Umbenennen und Sichern sagen vorher, dass das Laufwerk dafür abgemeldet wird.
+- PC-Programme: Antworten der PS5 sind in der Größe begrenzt, Weiterleitungen werden nicht befolgt, Spielbilder vor der Anzeige geprüft und vorgeschlagene Dateinamen bereinigt. Das AppImage ersetzt sich nur selbst, wenn GitHub eine SHA-256-Prüfsumme liefert; sonst bietet es den Download an.
+- Windows-Helfer: Lässt sich das Windows-Laufwerk nicht feststellen, wird gar kein Laufwerk angeboten; zwischen wiederholten ext4-Versuchen wird der Datenträger erneut geprüft; eine umgeleitete Ausgabedatei wird über ihr Handle entfernt.
+- Anleitung und README: Lizenzen von SQLite, cJSON, libdeflate und des QR-Codes ergänzt; „Jetzt aktualisieren“ des AppImage, die Sammel-ZIP beim Herunterladen mehrerer Spielstände, alte Spielstände in „Aufräumen“, der Reiter Spielstände, das Verwalten von Images (prüfen, löschen, Teilsicherung behalten oder verwerfen) und was sich abbrechen lässt, stimmen jetzt; Knopfnamen wie in der Oberfläche.
+- Veröffentlichungs-Werkzeuge: Ein Release verlangt jetzt grüne CI-Läufe zum Commit, der Layout-Test läuft in der CI wirklich, und das PS5-Update lädt zuerst unter einem Zweitnamen hoch.
+
 ## [2.6.73] – 2026-11-30
 
 ### Behoben

@@ -12,6 +12,7 @@ import json
 import os
 import queue
 import re
+import select
 import socket
 import sys
 import subprocess
@@ -106,17 +107,69 @@ def is_replug_step(step, flags=None):
     return "abziehen" in step or "einstecken" in step or "neu angemeldet" in step
 
 
+_NAME_BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
+_NAME_RESERVED = re.compile(r"^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?\Z", re.I)
+
+
+def safe_file_name(name, fallback):
+    """Dateiname aus Angaben der PS5 für den Speichern-Dialog: nur der Name (kein Pfad), ohne unter Windows verbotene
+    Zeichen und Gerätenamen (CON, NUL, COM1 …), ohne Punkt/Leerzeichen am Ende, nicht zu lang. Leer: fallback."""
+    name = str(name or "").replace("\\", "/").rsplit("/", 1)[-1]
+    name = _NAME_BAD.sub("_", name).strip(" .")
+    if not name:
+        return fallback
+    if _NAME_RESERVED.match(name):
+        name = "_" + name
+    if len(name) > 120:
+        root, ext = os.path.splitext(name)
+        ext = ext if len(ext) <= 10 else ""
+        name = root[:120 - len(ext)].rstrip(" .") + ext
+    return name
+
+
 def fat32_cluster_kb(size):
     g = 1024 ** 3
     return 4 if size <= 8 * g else 8 if size <= 16 * g else 16 if size <= 32 * g else 32
 
 
 class ApiError(Exception):
-    pass
+    """Absage der PS5; code: HTTP-Status (0 = eigene Prüfung im Programm)"""
+    def __init__(self, *args, code=0):
+        super().__init__(*args)
+        self.code = code
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Der Formatierer leitet nie weiter: eine Weiterleitung (falsche Gegenstelle, Router-Anmeldeseite) wird zum
+    Fehler "HTTP-Fehler 30x", statt ihr zu einem anderen Rechner zu folgen"""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 # ohne System-Proxy: die PS5 steht im eigenen Netz, ein eingetragener Proxy fände sie nicht
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+JSON_MAX = 32 * 1024 * 1024   # größte Antwort der API, die gelesen wird (Downloads laufen gestreamt, ohne Grenze)
+ICON_MAX = 4 * 1024 * 1024    # Spielbilder: größte Datei und höchstens ICON_PX × ICON_PX Pixel
+ICON_PX = 4096
+
+
+def png_ok(data):
+    """Bild vom Formatierer vor Tk prüfen: PNG-Signatur, IHDR als erster Block, Breite/Höhe 1 … ICON_PX, Dateigröße"""
+    if not isinstance(data, (bytes, bytearray)) or len(data) < 24 or len(data) > ICON_MAX:
+        return False
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[8:16] != b"\x00\x00\x00\x0dIHDR":
+        return False
+    w, h = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    return 0 < w <= ICON_PX and 0 < h <= ICON_PX
+
+
+def read_limited(r, limit=None):
+    """Antwort bis limit Bytes (Vorgabe JSON_MAX) lesen; größer: Fehler statt den Speicher zu füllen"""
+    limit = limit or JSON_MAX
+    data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(_("Die Antwort der PS5 ist zu groß."))
+    return data
 
 
 class Refused(ConnectionError):
@@ -138,13 +191,13 @@ class Api:
         req = urllib.request.Request(f"{self.base}{path}{sep}lang={i18n.lang()}", data=data, headers=headers)
         try:
             with _OPENER.open(req, timeout=timeout) as r:
-                result = json.loads(r.read().decode("utf-8", "replace"))
+                result = json.loads(read_limited(r).decode("utf-8", "replace"))
         except urllib.error.HTTPError as e:
             try:
-                msg = json.loads(e.read().decode("utf-8", "replace")).get("error")
+                msg = json.loads(read_limited(e, 65536).decode("utf-8", "replace")).get("error")
             except (ValueError, OSError, AttributeError):
                 msg = None
-            raise ApiError(str(msg) if msg else _("HTTP-Fehler {code}", code=e.code)) from None
+            raise ApiError(str(msg) if msg else _("HTTP-Fehler {code}", code=e.code), code=e.code) from None
         except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as e:
             reason = getattr(e, "reason", e)
             err = Refused if isinstance(e, ConnectionRefusedError) or isinstance(reason, ConnectionRefusedError) \
@@ -192,8 +245,8 @@ class Api:
         req = urllib.request.Request(f"{self.base}/api/icon?key={urllib.parse.quote(str(key))}")
         try:
             with _OPENER.open(req, timeout=timeout) as r:
-                data = r.read(4 * 1024 * 1024)
-                return data if r.status == 200 and data[:8] == b"\x89PNG\r\n\x1a\n" else None
+                data = r.read(ICON_MAX + 1)
+                return data if r.status == 200 and png_ok(data) else None   # zu groß, kein PNG, riesige Maße: kein Bild
         except urllib.error.HTTPError:
             return None
         except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
@@ -318,18 +371,26 @@ class Api:
     @staticmethod
     def _http_error(e):
         try:
-            msg = json.loads(e.read().decode("utf-8", "replace")).get("error")
+            msg = json.loads(read_limited(e, 65536).decode("utf-8", "replace")).get("error")
         except (ValueError, OSError, AttributeError):
             msg = None
-        return ApiError(str(msg) if msg else _("HTTP-Fehler {code}", code=e.code))
+        return ApiError(str(msg) if msg else _("HTTP-Fehler {code}", code=e.code), code=e.code)
 
-    def download(self, token, path):
-        """Sicherung nach path laden (Chunked bis zum Ende). Liefert (Bytes, SHA-256)."""
+    @staticmethod
+    def _aborted(abort):
+        """abort (threading.Event) gesetzt, z. B. beim Schließen des Fensters: nicht weiter laden"""
+        if abort is not None and abort.is_set():
+            raise ConnectionError(_("Der Download ist nicht fertig geworden – bitte erneut sichern."))
+
+    def download(self, token, path, abort=None):
+        """Sicherung nach path laden (Chunked bis zum Ende). Liefert (Bytes, SHA-256). abort gesetzt: aufhören und
+        die halbe Datei path löschen."""
         url = f"{self.base}/api/backup/download?token={urllib.parse.quote(token)}&lang={i18n.lang()}"
         h, n = hashlib.sha256(), 0
         try:
             with _OPENER.open(url, timeout=300) as r, open(path, "wb") as f:
                 while True:
+                    self._aborted(abort)
                     b = r.read(1 << 20)
                     if not b:
                         break
@@ -338,22 +399,64 @@ class Api:
                     n += len(b)
         except urllib.error.HTTPError as e:
             raise self._http_error(e) from None
+        except ConnectionError:
+            if abort is not None and abort.is_set():
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+            raise
         return n, h.hexdigest()
 
+    @staticmethod
+    def _answer_error(status, body):
+        try:
+            msg = json.loads(body.decode("utf-8", "replace")).get("error")
+        except (ValueError, AttributeError):
+            msg = None
+        return ApiError(str(msg) if msg else _("HTTP-Fehler {code}", code=status), code=status)
+
     def upload(self, dev, path):
-        """Image-Datei hochladen; die PS5 schreibt sie dabei auf den Datenträger"""
+        """Image-Datei hochladen; die PS5 schreibt sie dabei auf den Datenträger. Sagt sie gleich ab (anderer Auftrag,
+        falscher Datenträger …), antwortet sie, bevor alles gesendet ist, und schließt bald die Verbindung: dann zählt
+        ihre Antwort, nicht der Sendefehler danach ("[WinError 10054]")."""
         q = {"device": dev["name"], "size": dev["size"], "ident": dev.get("ident", ""), "lang": i18n.lang()}
         if dev["mounts"]:
             q["replug"] = "1"
-        with open(path, "rb") as f:
-            req = urllib.request.Request(f"{self.base}/api/restore/upload?{urllib.parse.urlencode(q)}", data=f,
-                                         method="POST", headers={"Content-Type": "application/octet-stream",
-                                                                 "Content-Length": str(os.path.getsize(path))})
-            try:
-                with _OPENER.open(req, timeout=300) as r:
-                    r.read()
-            except urllib.error.HTTPError as e:
-                raise self._http_error(e) from None
+        u = urllib.parse.urlsplit(self.base)
+        conn = http.client.HTTPConnection(u.hostname, u.port, timeout=300)   # direkt, ohne Proxy (wie _OPENER)
+        try:
+            conn.putrequest("POST", f"/api/restore/upload?{urllib.parse.urlencode(q)}", skip_accept_encoding=True)
+            conn.putheader("Content-Type", "application/octet-stream")
+            conn.putheader("Content-Length", str(os.path.getsize(path)))
+            conn.endheaders()
+            with open(path, "rb") as f:
+                while not select.select([conn.sock], [], [], 0)[0]:   # Antwort schon da: Absage - nicht weiter senden
+                    b = f.read(1 << 20)
+                    if not b:
+                        break
+                    try:
+                        conn.sock.sendall(b)
+                    except OSError as e:   # Verbindung zu: steht die Absage schon im Empfangspuffer?
+                        early = self._early_answer(conn)
+                        raise early or ConnectionError(str(e) or type(e).__name__) from None
+            r = conn.getresponse()
+            status, body = r.status, read_limited(r, 65536)
+        except (OSError, ValueError, http.client.HTTPException) as e:
+            raise ConnectionError(str(e) or type(e).__name__) from None
+        finally:
+            conn.close()
+        if status != 200:
+            raise self._answer_error(status, body)
+
+    def _early_answer(self, conn):
+        """nach einem Sendefehler: Antwort der PS5 lesen, falls sie schon da ist (sonst None)"""
+        try:
+            conn.sock.settimeout(3)
+            r = conn.getresponse()
+            return self._answer_error(r.status, read_limited(r, 65536)) if r.status != 200 else None
+        except (OSError, ValueError, http.client.HTTPException):
+            return None
 
     def quit(self):
         """Formatierer auf der PS5 beenden (lehnt ab, solange ein Auftrag läuft)"""
@@ -363,7 +466,7 @@ class Api:
     def get(self, path, timeout=8):
         return self._call(path, timeout=timeout)
 
-    def download_save(self, keys, path):
+    def download_save(self, keys, path, abort=None):
         """ZIP mit den Spielständen keys (Schlüsselliste) nach path laden (in einem Zug auf die Platte, erst nach
         vollständigem Empfang geprüft und umbenannt). Liefert die Größe."""
         enc = ",".join(urllib.parse.quote(k, safe="") for k in keys)
@@ -373,6 +476,7 @@ class Api:
         try:
             with _OPENER.open(url, timeout=300) as r, open(part, "wb") as f:
                 while True:
+                    self._aborted(abort)
                     b = r.read(1 << 20)
                     if not b:
                         break
@@ -435,7 +539,7 @@ class Api:
                                                                  "Content-Length": str(os.path.getsize(path))})
             try:
                 with _OPENER.open(req, timeout=600) as r:
-                    r.read()
+                    read_limited(r)
             except urllib.error.HTTPError as e:
                 raise self._http_error(e) from None
             except (urllib.error.URLError, http.client.HTTPException) as e:
@@ -696,8 +800,19 @@ def ask_orphans(root, dev, items):
     win.transient(root)
     frm = ttk.Frame(win, padding=(18, 14, 18, 14))
     frm.pack(fill="both", expand=True)
-    ttk.Label(frm, text=_("Diese Reste auf {name} ({dev}) gehören zu keinem gefundenen Spiel. Anhaken, was gelöscht werden soll:",
-                          name=dev_title(dev), dev=dev["name"]), wraplength=px(560), justify="left").pack(anchor="w")
+    # alte Spielstände (beim Einspielen aufgehoben) gehören sehr wohl zu einem Spiel: Text passend zum Fund
+    has_old = any(it.get("kind") == "save_old" for it in items)
+    has_other = any(it.get("kind") != "save_old" for it in items)
+    if not has_old:
+        head = _("Diese Reste auf {name} ({dev}) gehören zu keinem gefundenen Spiel. Anhaken, was gelöscht werden soll:",
+                 name=dev_title(dev), dev=dev["name"])
+    elif has_other:
+        head = _("Diese Reste auf {name} ({dev}) gehören zu keinem gefundenen Spiel oder sind alte Spielstände, die ein "
+                 "Einspielen aufgehoben hat. Anhaken, was gelöscht werden soll:", name=dev_title(dev), dev=dev["name"])
+    else:
+        head = _("Diese alten Spielstände auf {name} ({dev}) hat ein Einspielen aufgehoben. Anhaken, was gelöscht werden soll:",
+                 name=dev_title(dev), dev=dev["name"])
+    ttk.Label(frm, text=head, wraplength=px(560), justify="left").pack(anchor="w")
     kinds = {"sidecar": _("Prüfsumme/Info ohne Spiel"), "backport": _("Backport-Ordner ohne Spiel"), "empty": _("leerer Spielordner"),
              "save_old": _("alter Spielstand, beim Einspielen aufgehoben")}
     imgs = check_images(win)
@@ -719,8 +834,13 @@ def ask_orphans(root, dev, items):
         return "break"
 
     tree.bind("<Button-1>", toggle)
-    ttk.Label(frm, text=_("Nichts ist vorgewählt. Backports gehören womöglich zu einem Spiel auf einem gerade nicht angesteckten "
-                          "Laufwerk – dann bleiben sie besser stehen."), style="Hint.TLabel", wraplength=px(560), justify="left").pack(anchor="w")
+    old_note = _("Alte Spielstände erst löschen, wenn der eingespielte Spielstand im Spiel funktioniert.")
+    if has_other:
+        hint = _("Nichts ist vorgewählt. Backports gehören womöglich zu einem Spiel auf einem gerade nicht angesteckten "
+                 "Laufwerk – dann bleiben sie besser stehen.") + (" " + old_note if has_old else "")
+    else:
+        hint = _("Nichts ist vorgewählt.") + " " + old_note
+    ttk.Label(frm, text=hint, style="Hint.TLabel", wraplength=px(560), justify="left").pack(anchor="w")
     result = {"v": None}
 
     def done(v):
@@ -969,6 +1089,7 @@ class App(tk.Tk):
         self.formatting = False
         self.elf_sending = False   # "ELF senden" läuft (Formatierer beendet bzw. ELF unterwegs)
         self.transfer = None       # Thread des Hoch-/Herunterladens einer Image-Sicherung (PC <-> PS5)
+        self.download = None       # laufender Download auf den PC: (Thread, Abbruch-Event, eigene .part-Datei)
         self._bar_reset = None     # Zeitgeber: Balken nach dem Einlesen leeren
         self.watching = False      # Abfrage nach fremden Aufträgen unterwegs
         self.consoles = {}         # Anzeigetext -> Fund aus ps5_discovery
@@ -2249,7 +2370,8 @@ class App(tk.Tk):
             self.pbar["value"] = 0
             self._run(work)
             return
-        name = f"{picked[0]['title_id']}_{picked[0]['save_dir']}.zip" if len(allsaves) == 1 else "Spielstaende.zip"
+        name = safe_file_name(f"{picked[0]['title_id']}_{picked[0]['save_dir']}.zip", "Spielstaende.zip") \
+            if len(allsaves) == 1 else "Spielstaende.zip"   # Angaben der PS5: nur ein sauberer Dateiname
         path = filedialog.asksaveasfilename(
             parent=self, title=_("Spielstände sichern"), defaultextension=".zip",
             filetypes=[(_("ZIP-Sicherung"), "*.zip"), (_("Alle Dateien"), "*.*")],
@@ -2258,9 +2380,12 @@ class App(tk.Tk):
             return
         self.status_var.set(_("Spielstand wird geladen …"))
 
+        abort = threading.Event()
+
         def work_pc():
+            self.download = (threading.current_thread(), abort, path + ".part")   # Schließen fragt nach und räumt auf
             try:
-                n = api.download_save(keys, path)
+                n = api.download_save(keys, path, abort)
                 self.q.put(("saves_msg", True, _("Spielstände gesichert.") + " " + fmt_size(n)))
             except (ConnectionError, ApiError, OSError) as e:
                 self.q.put(("saves_msg", False, str(e) or type(e).__name__))
@@ -2304,7 +2429,8 @@ class App(tk.Tk):
                 return
         if not messagebox.askokcancel(
                 _("Spielstand wiederherstellen"),
-                _("Ein vorhandener Spielstand mit gleichem Namen wird ersetzt. Das lässt sich nicht rückgängig machen.")
+                _("Ein vorhandener Spielstand mit gleichem Namen wird ersetzt – der bisherige Stand wird vorher bei den "
+                  "Sicherungen auf der PS5 abgelegt.")
                 + "\n\n" + _("Laufende Spiele vorher beenden."),
                 icon="warning", default="cancel", parent=self):
             return
@@ -2885,6 +3011,8 @@ class App(tk.Tk):
             text = _("Spiele auf diesem Datenträger: {n}", n=len(games))
         elif self.lib_loading:
             text = _("Spiele auf diesem Datenträger: werden gesucht …")
+        elif not self.lib_known and getattr(self, "_lib_gave_up", False):
+            text = _("Spiele auf diesem Datenträger: unbekannt")
         else:
             text = _("Spiele auf diesem Datenträger: keine gefunden")
         self.games_caption.configure(text=text)
@@ -2987,7 +3115,7 @@ class App(tk.Tk):
         threading.Thread(target=self._guard(work, background=True), daemon=True).start()
 
     def _icon_loaded(self, api, key, data):
-        if api is not self.api:
+        if api is not self.api or not png_ok(data):
             return
         try:
             img = tk.PhotoImage(master=self, data=base64.b64encode(data))
@@ -3035,8 +3163,10 @@ class App(tk.Tk):
             return _("Erst links mit der PS5 verbinden.")
         if not dev:
             return pick_text
-        if self.lib_loading or not known:
+        if self.lib_loading or (not known and not getattr(self, "_lib_gave_up", False)):
             return wait_text
+        if not known:   # mehrmals keine Antwort: ehrlich sagen statt für immer "wird gesucht"
+            return _("Die Spieleliste ließ sich nicht laden – „Aktualisieren“ versucht es erneut.")
         return none_text
 
     def _relibrary(self, api=None):
@@ -3135,7 +3265,8 @@ class App(tk.Tk):
         def run():
             try:
                 work()
-            except Exception as e:  # unerwartete Fehler im Thread sichtbar machen
+            except Exception as e:  # unerwartete Fehler im Thread sichtbar machen (und mit Ablauf in fehler.log)
+                pc_common.log_error(APP_NAME, sys.exc_info(), "Thread")
                 self.q.put(("bgerror" if background else "error", _("Unerwarteter Fehler: {e}", e=e)))
         return run
 
@@ -3221,6 +3352,8 @@ class App(tk.Tk):
         self.__dict__["_sizes_asked"] = set()
         self.__dict__["_game_sizes_known"] = {}
         self._lib_fail = 0
+        self._lib_gave_up = self._lost = False
+        self._watch_fails = 0
         self.lib_known = self.lib_loading = False   # Spieleliste gehört zur alten PS5
         self._fill_devices([])
         return Api(host)
@@ -3584,7 +3717,7 @@ class App(tk.Tk):
         if not self.copy_queue or not self.api:
             self._queue_finish()
             return
-        it = self.copy_queue.pop(0)
+        it = orig = self.copy_queue.pop(0)
         self._show_queue()
         api = self.api
         if it.get("ident"):   # Ziel über die Seriennummer suchen; fehlt der Stick, nicht auf einen anderen umleiten
@@ -3606,6 +3739,20 @@ class App(tk.Tk):
         except (ConnectionError, ApiError) as e:   # nicht gestartet (Ziel weg, Fehler): vermerken, mit dem nächsten weitermachen
             self.queue_log.append(f"{it['label']}: {e}")
             self.queue_ok = False
+            general = isinstance(e, ConnectionError) or e.code in (500, 503)
+            # 409 heißt meist "Spiel läuft" oder "anderer Auftrag" (allgemein), kann aber auch nur diesen Eintrag treffen
+            # ("Auswahl nicht eindeutig", "anderer Stick unter diesem Namen"): beim ersten Mal anhalten und behalten, beim
+            # zweiten Mal in Folge gilt der Eintrag als gescheitert - sonst hielte die Warteschlange ewig an ihm an
+            again = not general and e.code == 409 and not orig.get("halted")
+            if general or again:
+                # Allgemeines (Verbindung weg, Spiel läuft, anderer Auftrag): träfe jeden weiteren Eintrag genauso -
+                # anhalten und die Einträge behalten (der hier kommt wieder nach vorn)
+                if again:
+                    orig["halted"] = True
+                self.copy_queue.insert(0, orig)
+                self.queue_log.append(_("Warteschlange angehalten – die übrigen Aufträge bleiben erhalten."))
+                self._queue_finish()
+                return
             self.after(500, self._queue_next)
             return
 
@@ -3820,6 +3967,8 @@ class App(tk.Tk):
                                        _("Das Spiel selbst bleibt. Neu installieren geht nur mit der PKG-Datei."),
                                        parent=self, icon="warning"):
                 return
+            if self.busy or not self.api:   # während der Rückfrage begonnen oder getrennt
+                return
         api = self.api
 
         def done(ok, msg, result):
@@ -3947,6 +4096,8 @@ class App(tk.Tk):
                 _("Deaktivierte Abbilder bekommen die Endung .off – ShadowMountPlus bindet sie dann nicht mehr ein. Aktivieren "
                   "entfernt .off wieder. Es ändert sich nur der Dateiname; Inhalt und Rechte bleiben unverändert.") +
                 ("\n\n" + _("Ordner-Spiele bleiben unverändert: {n}", n=skipped) if skipped else ""), parent=self):
+            return
+        if self.busy or not self.api:   # während der Rückfrage begonnen oder getrennt
             return
         api, key_list = self.api, [g["key"] for g in imgs]
 
@@ -4221,10 +4372,11 @@ class App(tk.Tk):
 
         part = path + ".part"
         state = {}
+        abort = threading.Event()
 
         def download(token):
             try:
-                state["bytes"], state["sha"] = api.download(token, part)
+                state["bytes"], state["sha"] = api.download(token, part, abort)
             except Exception as e:   # auch http.client.HTTPException: nie stumm enden
                 state["error"] = str(e) or type(e).__name__
             if state.get("abandon"):   # inzwischen aufgegeben: die halbe Datei nicht liegen lassen
@@ -4257,7 +4409,9 @@ class App(tk.Tk):
                     pass
                 if ok and not state.get("error"):
                     msg = _("Der Download ist unvollständig oder verfälscht angekommen – bitte erneut sichern.")
-                messagebox.showerror(title, state.get("error") or msg, parent=self)
+                # Auftrag an der PS5 gescheitert (abgebrochen, Lesefehler): deren Meldung zählt, nicht der abgerissene
+                # Download (IncompleteRead …)
+                messagebox.showerror(title, (msg if not ok and msg else "") or state.get("error") or msg, parent=self)
                 return
             messagebox.showinfo(title, msg + "\n\n" + _("Gespeichert: {path}", path=path) + "\n" +
                                 _("Die Prüfsumme stimmt (SHA-256 {sha}).", sha=state["sha"][:16] + "…"), parent=self)
@@ -4271,6 +4425,7 @@ class App(tk.Tk):
                 return
             t = threading.Thread(target=download, args=(token,), daemon=True)
             state["thread"] = self.transfer = t
+            self.download = (t, abort, part)
             t.start()
             if not self._wait_transfer(api, seq, state, t):
                 state["abandon"] = True   # hängt der Download noch, räumt er beim Ende selbst auf
@@ -4405,6 +4560,7 @@ class App(tk.Tk):
     def _follow(self, api, foreign, done_title=None, after=None):
         """Auftrag auf der PS5 bis zum Ende verfolgen (im Thread). foreign: woanders gestartet (PS5-Browser,
         anderer PC) - dann nur anzeigen, ohne Rückfrage-Dialoge des Starters."""
+        formatting = done_title is None   # ohne eigenen Titel: Formatieren (bis die PS5 die Art meldet)
         done_title = done_title or _("Datenträger erfolgreich formatiert.")
         self.q.put(("formatting", foreign))
         last_ok = time.time()
@@ -4429,11 +4585,15 @@ class App(tk.Tk):
                 time.sleep(min(2.0, offline / 10))   # sanft weiterfragen
                 continue
             if not st.get("busy") and not st.get("done"):
-                # Formatierer wurde zwischendurch neu gestartet: Ergebnis unbekannt
-                self.q.put(("finished", False, _("Der Formatierer auf der PS5 wurde zwischendurch neu gestartet – das "
-                                                 "Ergebnis ist unbekannt. Bitte den Datenträger prüfen bzw. erneut "
-                                                 "formatieren."), foreign, done_title, {}, after))
+                # Formatierer wurde zwischendurch neu gestartet: Ergebnis unbekannt ("erneut formatieren" nur beim Formatieren)
+                text = _("Der Formatierer auf der PS5 wurde zwischendurch neu gestartet – das Ergebnis ist unbekannt. Bitte "
+                         "den Datenträger prüfen bzw. erneut formatieren.") if formatting else \
+                    _("Der Formatierer auf der PS5 wurde zwischendurch neu gestartet – das Ergebnis ist unbekannt. Den "
+                      "Auftrag bitte erneut starten.")
+                self.q.put(("finished", False, text, foreign, done_title, {}, after))
                 return
+            if st.get("kind"):
+                formatting = st["kind"] == "format"
             flags = {k: st[k] for k in ("replug", "cancellable", "detail", "kind") if k in st}
             self.q.put(("progress", int(st.get("percent") or 0), st.get("step") or "", flags))
             if not st.get("busy"):
@@ -4474,9 +4634,13 @@ class App(tk.Tk):
 
             def check():
                 try:
-                    if api.status().get("busy"):
+                    busy = api.status().get("busy")
+                    self.q.put(("alive", api, True))
+                    if busy:
                         self.q.put(("foreign", api))
-                except (ConnectionError, ApiError):
+                except ConnectionError:   # antwortet nicht (mehr): nach drei Versuchen "Verbindung verloren"
+                    self.q.put(("alive", api, False))
+                except ApiError:
                     pass
                 finally:   # sonst wäre der Wächter nach einem unerwarteten Fehler für immer aus
                     self.watching = False
@@ -4637,8 +4801,6 @@ class App(tk.Tk):
 
     def _cancel(self):
         """Abbrechen: am PC über die Abbruch-Datei des Helfers, an der PS5 über /api/cancel"""
-        self.copy_queue.clear()   # der Rest der Warteschlange entfällt
-        self._show_queue()
         keep = False
         if (not self.pc_job and self.api and self.mode_var.get() == "ps5" and self.ps5_flags.get("kind") == "backup"
                 and not getattr(self, "_img_to_pc", False)):
@@ -4658,11 +4820,21 @@ class App(tk.Tk):
         elif self.api:
             api = self.api
 
+            queue = self.queue_running   # läuft gerade ein Auftrag der Warteschlange?
+
             def work():
                 try:
                     api.cancel(keep)
-                except (ConnectionError, ApiError) as e:
-                    self.q.put(("bgerror", _("Abbrechen nicht möglich: {e}", e=e)))
+                except ApiError as e:
+                    if e.code == 409:   # "Dieser Auftrag ist schon beendet": nichts mehr abzubrechen - gemeint war aber
+                        self.q.put(("cancelok", queue))   # auch der Rest der Warteschlange, der sonst gleich weiterliefe
+                        return
+                    self.q.put(("cancelfail", _("Abbrechen nicht möglich: {e}", e=e)))
+                    return
+                except ConnectionError as e:
+                    self.q.put(("cancelfail", _("Abbrechen nicht möglich: {e}", e=e)))
+                    return
+                self.q.put(("cancelok", queue))
 
             threading.Thread(target=self._guard(work, background=True), daemon=True).start()
 
@@ -4678,6 +4850,7 @@ class App(tk.Tk):
                 try:
                     self._handle(msg)
                 except Exception as e:   # eine kaputte Nachricht (z. B. ältere PS5-Version) darf die Schleife nicht stoppen
+                    pc_common.log_error(APP_NAME, sys.exc_info(), "Nachricht " + (str(msg[0]) if isinstance(msg, tuple) and msg else "?"))
                     self.status_var.set(_("Unerwarteter Fehler: {e}", e=e))
                 self._update()
         finally:
@@ -4739,6 +4912,7 @@ class App(tk.Tk):
             self._icon_loaded(*msg[1:])
         elif kind == "devices":
             self.busy = self.formatting
+            self._lib_fail = 0   # die PS5 antwortet: die Spieleliste darf wieder mehrmals versucht werden
             hist = msg[1].get("history")
             self.ps5_history = [e for e in hist if isinstance(e, dict)] if isinstance(hist, list) else []
             self._fill_devices(msg[1].get("devices") or [])
@@ -4869,6 +5043,7 @@ class App(tk.Tk):
                 if "_mounted" in data:
                     self.mounted_keys = set(data["_mounted"])
                 self._lib_fail = 0
+                self._lib_gave_up = False
                 places = place_devices(data.get("roots"))
                 if [d["name"] for d in places] != [d["name"] for d in self.place_devs]:
                     self.place_devs = places
@@ -4897,6 +5072,8 @@ class App(tk.Tk):
                 if fails < 3:
                     self._lib_fail = fails + 1
                     self.after(3000, lambda a=self.api: self._relibrary(a))
+                else:   # aufgegeben: nicht weiter "werden gesucht" anzeigen ("Aktualisieren" bzw. die zurückkehrende
+                    self._lib_gave_up = True   # Verbindung versucht es erneut)
             if self.mode_var.get() == "ps5" and self.api:
                 self.devices = self.ps5_devices + self.place_devs
                 self.dev_combo.refresh([self._ps5_drive_item(d) for d in self.devices])
@@ -4930,6 +5107,29 @@ class App(tk.Tk):
             messagebox.showerror(_("PS5-USB formatieren"), msg[1], parent=self)
         elif kind == "bgerror":   # Hintergrund (Spieleliste, Wächter): laufende Aufträge nicht berühren
             self.status_var.set(msg[1])
+        elif kind == "alive":   # Wächter im Leerlauf: antwortet die verbundene PS5 noch?
+            if msg[1] is self.api and msg[2]:
+                self._watch_fails = 0
+                if getattr(self, "_lost", False):   # wieder da: Anzeige zurück, fehlende Spieleliste nachholen
+                    self._lost = False
+                    if not self.busy and self.mode_var.get() == "ps5":
+                        self.status_var.set(_("Verbunden mit {host}", host=self.settings.get("host", "")))
+                    if not self.lib_known:
+                        self._lib_fail = 0
+                        self._load_library()
+            elif msg[1] is self.api:
+                self._watch_fails = getattr(self, "_watch_fails", 0) + 1
+                if self._watch_fails >= 3 and not self.busy and not self.formatting and self.mode_var.get() == "ps5":
+                    self._lost = True
+                    self.status_var.set(_("Verbindung zur PS5 verloren – es wird weiter versucht …"))
+        elif kind == "cancelok":   # die PS5 hat das Abbrechen angenommen: der Rest der Warteschlange entfällt
+            if msg[1] and self.queue_running:
+                self.copy_queue.clear()
+                self._show_queue()
+        elif kind == "cancelfail":   # z. B. WLAN-Aussetzer: erneut versuchen lassen, Meldung lesbar (nicht vom Fortschritt überschrieben)
+            self.cancel_btn.state(["!disabled"])
+            self.status_var.set(msg[1])
+            messagebox.showwarning(_("Abbrechen"), msg[1] + "\n\n" + _("Bitte erneut versuchen."), parent=self)
 
     def _check_version(self, api):
         """Version des Formatierers auf der PS5 im Hintergrund holen (ab 2.5.3 in /api/info), dazu die Umgebung
@@ -5009,24 +5209,35 @@ class App(tk.Tk):
                                 "danach womöglich kein Formatierer. Fenster trotzdem schließen?"),
                 icon="warning", parent=self):
             return
-        transfer = self.transfer is not None and self.transfer.is_alive()
+        dl = self.download if self.download and self.download[0].is_alive() else None
+        transfer = (self.transfer is not None and self.transfer.is_alive()) or dl is not None   # auch Spielstand-ZIP
         if transfer and not messagebox.askyesno(
                 self.title(), _("Die Übertragung zwischen diesem PC und der PS5 läuft noch und bricht ab, wenn das "
-                                "Fenster geschlossen wird. Beim Wiederherstellen bleibt der Datenträger dann "
-                                "unvollständig beschrieben. Fenster trotzdem schließen?"),
+                                "Fenster geschlossen wird. Beim Wiederherstellen ist der Datenträger danach nicht "
+                                "nutzbar, bis er erneut wiederhergestellt oder formatiert wird. Fenster trotzdem schließen?"),
                 icon="warning", parent=self):
             return
         pc = bool(self.pc_job or self.pc_starting)   # pc_starting: Rechteabfrage offen, der Auftrag startet gleich
+        # abbrechbare Aufträge am PC (Prüfung, Tempo) bricht das Schließen ab - nur die anderen laufen weiter
+        stop = bool(self.pc_job and getattr(self.pc_job, "cancellable", False))
         if (self.formatting or pc) and not transfer and not messagebox.askyesno(
-                self.title(), (_("Der Auftrag läuft am PC im Hintergrund weiter.") if pc else
+                self.title(), (_("Der Auftrag am PC wird beim Schließen abgebrochen.") if stop else
+                               _("Der Auftrag läuft am PC im Hintergrund weiter.") if pc else
                                _("Die Formatierung läuft auf der PS5 weiter.")) + " " +
                 _("Fenster trotzdem schließen?"),
                 icon="warning", parent=self):
             return
         if not self.std_panel.may_close():   # Auftrag in "Am PC – frei" (fragt selbst nach)
             return
-        if self.pc_job and getattr(self.pc_job, "cancellable", False):
-            self.pc_job.cancel()   # Prüfung/Tempo am PC nicht ohne Fenster weiterlaufen lassen
+        if stop and self.pc_job:
+            self.pc_job.cancel()   # Abbruch-Datei: der Helfer (eigener Prozess) beendet sich selbst, ohne Fenster
+        if dl:   # Download auf den PC: anhalten und die eigene halbe Datei (.part) nicht liegen lassen
+            dl[1].set()
+            dl[0].join(3)
+            try:
+                os.remove(dl[2])
+            except OSError:
+                pass
         self.after_cancel(self._poll_id)
         self.after_cancel(self._watch_id)
         self.after_cancel(self._sys_id)

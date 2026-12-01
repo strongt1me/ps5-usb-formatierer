@@ -108,7 +108,7 @@ Contrôle du numéro de série : si une autre clé du même modèle est branché
 <td colspan="3" valign="top">
 
 ### 💾 Sauvegarder et restaurer des images
-Sauvegarde un lecteur entier en <code>.img.zst</code> – seulement les zones occupées, compressées avec zstd, avec un <code>.sha256</code>. Sur la PS5 vers le stockage interne, un autre lecteur USB ou en téléchargement ; sur le PC dans n'importe quel dossier, même depuis des clés et cartes SD verrouillées en écriture. Réécriture avec vérification ensuite – aussi par envoi depuis un téléphone ou un PC. <code>zstd -d</code> en fait une image ordinaire.
+Sauvegarde un lecteur entier en <code>.img.zst</code> – en exFAT et FAT32 seulement les zones occupées, compressées avec zstd, avec un <code>.sha256</code>. Sur la PS5 vers le stockage interne, un autre lecteur USB ou en téléchargement ; sur le PC dans n'importe quel dossier, même depuis des clés et cartes SD verrouillées en écriture. Réécriture avec vérification ensuite – aussi par envoi depuis un téléphone ou un PC. <code>zstd -d</code> en fait une image ordinaire.
 
 ### 🎮 Sauvegardes : copier et restaurer
 Affiche les sauvegardes PS5 et PS4 avec le nom du jeu et l'utilisateur et les copie en ZIP – en téléchargement ou sur la PS5 elle-même (interne <code>/data/game_saves</code> ou <code>game_saves</code> d'un lecteur USB). La restauration fonctionne pour n'importe quel utilisateur, même sur une autre PS5 : le formateur crée une nouvelle image de sauvegarde, définit le compte et le propriétaire et l'inscrit dans la base de données des sauvegardes de la PS5 – comme le PS5 Cooling Center, dont les fichiers ZIP (et ceux de Garlic SaveMgr) peuvent aussi être restaurés. L'état actuel est sauvegardé avant, un jeu en cours bloque les modifications, copie et restauration peuvent être annulées.
@@ -146,7 +146,7 @@ Programmes PC : F1 guide, F5 relire, Ctrl+1 … 5 pages, Ctrl+F rechercher des j
 - **Les fichiers PKG** indiquent la version du jeu et le firmware requis par rapport à ce qui est installé sur la PS5.
 - **Les doublons** sont détectés et indiquent quelle version est la plus ancienne ; « Sélectionner la version plus ancienne » la présélectionne. « Supprimer des jeux … » retire les jeux avec leur vignette.
 - **Vérifier les jeux** compare les images avec leur fichier .sha256 ; « Créer la somme de contrôle » en écrit une pour les images qui n'en ont pas. Les jeux en dossier reçoivent une liste de sommes (`<nom>.manifest.sha256`) qui signale les fichiers modifiés, manquants et nouveaux.
-- **Nettoyer** trouve les restes (sommes ou dossiers backport sans jeu, dossiers de jeux vides) et ne supprime que ce qui est coché.
+- **Nettoyer** trouve les restes (sommes ou dossiers backport sans jeu, dossiers de jeux vides, sur le stockage interne aussi les anciennes sauvegardes qu'une restauration a dû conserver) et ne supprime que ce qui est coché.
 - **Recherche et détails :** la liste des jeux peut être filtrée ; un clic sur un jeu affiche ses détails.
 - **Diagnostic :** l'app Windows écrit les erreurs inattendues dans un journal et propose « Copier le rapport » (Ctrl+Maj+B) ; la page web propose un rapport de diagnostic à copier.
 
@@ -160,7 +160,7 @@ Tous les fichiers se trouvent dans la [dernière version](../../releases/latest)
 |---|---|
 | `PPSA86920.zip` | **Vignette de l'app pour la PS5 :** décompressez et copiez le dossier `PPSA86920` dans `/data/homebrew/` (par ex. via FTP). ShadowMountPlus enregistre l'app. |
 | `usb_format.elf` | **Le formateur (payload).** L'app le lance elle-même, le programme PC l'envoie via « Envoyer l'ELF » ; sinon, envoyez-le à la main au chargeur ELF (port 9021). |
-| `PS5-USB-Formatierer.exe` | **Programme Windows avec fonctions PS5 :** « Sur la PS5 » (via le réseau), « Sur le PC – pour PS5 », « Sur le PC – libre » – avec l'ELF intégré. |
+| `PS5-USB-Formatierer.exe` | **Programme Windows avec fonctions PS5 :** « Sur la PS5 » (via le réseau), « Sur le PC – pour la PS5 », « Sur le PC – formatage libre » – avec l'ELF intégré. |
 | `USB-Formatierer.exe` | **Programme Windows sans fonctions PS5 :** tous les systèmes de fichiers, partitions et mode expert. |
 | `PS5-USB-Formatierer-x86_64.AppImage`<br>`USB-Formatierer-x86_64.AppImage` | **Les deux mêmes programmes pour Linux** en AppImage : le rendre exécutable (`chmod +x`) et le lancer – aucune installation. Pour ARM64 (p. ex. Raspberry Pi 4/5), les fichiers avec `aarch64`. |
 | `PS5-USB-Formatierer-linux-x86_64.tar.gz`<br>`USB-Formatierer-linux-x86_64.tar.gz` | Les mêmes programmes Linux en archive : décompresser et lancer (aussi en `aarch64`). |
@@ -223,6 +223,10 @@ Le Formateur USB est distribué sous [GNU General Public License 3.0](LICENSE). 
 - `windows/mke2fs` – mke2fs d'e2fsprogs 1.47.4 pour ext2/3/4 sur le PC, GPL, voir `NOTICE.txt`
 - `usb_format/app/sce_module/libc.prx` – GPL-3.0-or-later, voir `NOTICE.txt`
 - `usb_format/third_party/zstd` – zstd 1.5.7 (Meta Platforms) pour la sauvegarde image, **licence BSD** (ou GPL-2.0), voir `LICENSE` sur place
+- `usb_format/third_party/sqlite3` – SQLite 3.46.0 pour la base de données des sauvegardes de la PS5, **domaine public**
+- `usb_format/third_party/cjson` – cJSON 1.7.19 pour `chives.json`, **MIT**, voir `cJSON.h` sur place
+- `usb_format/third_party/libdeflate` – libdeflate 1.26 (décompression et CRC-32 uniquement) pour les fichiers ZIP d'autres outils, **MIT**, voir `COPYING` sur place
+- `usb_format/web/index.html` – code QR construit d'après Project Nayuki, **MIT**
 
 Utilisation à vos risques – sauvegardez d'abord vos données importantes.
 

@@ -19,7 +19,7 @@ import ui_theme
 from i18n import _, quote
 from partition_editor import PartitionEditor
 from pc_common import (IMAGE_EXT, IS_WIN, PC_WRITE_OPS, PcJob, PlainJob, admin_wait_text, ask_string, confirm, data_kept_admin_text,
-                       disk_name, fmt_size, hwnd_of, image_file_name, image_info, irreversible_admin_text, on_device,
+                       disk_name, fmt_size, helper_path, hwnd_of, image_file_name, image_info, irreversible_admin_text, on_device,
                        history_load, last_job, last_job_text, pc_dev_text, pc_find_same, pc_list,
                        pc_recheck, pc_used, pc_volumes_text, record_job, serial_args, show_scan)
 
@@ -719,6 +719,11 @@ class StandardPanel(ttk.Frame):
             messagebox.showerror(title, _("Die Sicherung kann nicht auf dem Datenträger liegen, der gesichert wird – "
                                           "bitte ein anderes Laufwerk wählen."), parent=self)
             return
+        real = helper_path(path)   # Netz-/subst-Laufwerk: der Helfer mit Adminrechten sieht nur den aufgelösten Pfad
+        if not real or not os.path.isdir(os.path.dirname(real)):
+            messagebox.showerror(title, _("Dieser Ort ist für den Helfer mit Administratorrechten nicht erreichbar (z. B. "
+                                          "ein getrenntes Netzlaufwerk) – bitte einen anderen Ordner wählen."), parent=self)
+            return
         self.settings["image_dir"] = os.path.dirname(path)
         self.save()
         used = pc_used(dev)
@@ -733,7 +738,7 @@ class StandardPanel(ttk.Frame):
         def after(ok, msg, info):
             (messagebox.showinfo if ok else messagebox.showerror)(title, msg, parent=self)
 
-        self._job(["backup", str(dev["disk"]), str(dev["size"]), path, *serial_args(dev)], cancellable=True,
+        self._job(["backup", str(dev["disk"]), str(dev["size"]), real, *serial_args(dev)], cancellable=True,
                   after=after)
 
     def _restore(self):
@@ -757,6 +762,17 @@ class StandardPanel(ttk.Frame):
         if on_device(path, dev):
             messagebox.showerror(title, _("Die Image-Datei liegt auf dem Datenträger, der überschrieben werden soll – "
                                           "bitte erst auf ein anderes Laufwerk kopieren."), parent=self)
+            return
+        real = helper_path(path)   # Netz-/subst-Laufwerk: der Helfer mit Adminrechten sieht nur den aufgelösten Pfad
+        if not real:
+            messagebox.showerror(title, _("Dieser Ort ist für den Helfer mit Administratorrechten nicht erreichbar (z. B. "
+                                          "ein getrenntes Netzlaufwerk) – bitte einen anderen Ordner wählen."), parent=self)
+            return
+        try:   # vor dem Aushängen der Laufwerke prüfen, nicht erst im Helfer
+            with open(real, "rb") as f:
+                f.read(1)
+        except OSError as e:
+            messagebox.showerror(title, _("Die Datei lässt sich nicht lesen: {e}", e=e), parent=self)
             return
         size = info.get("size", 0)
         if size > dev["size"]:
@@ -784,7 +800,7 @@ class StandardPanel(ttk.Frame):
         def after(ok, msg, info):
             (messagebox.showinfo if ok else messagebox.showerror)(title, msg, parent=self)
 
-        self._job(["restore", str(dev["disk"]), str(dev["size"]), path, *serial_args(dev)], cancellable=True,
+        self._job(["restore", str(dev["disk"]), str(dev["size"]), real, *serial_args(dev)], cancellable=True,
                   after=after, dev=dev)
 
     def _verify(self):
@@ -850,6 +866,7 @@ class StandardPanel(ttk.Frame):
                 self.q.put(("error", str(e)))
                 return
             job.cancellable = cancellable
+            job.op = args[0]   # für die Rückfrage beim Schließen
             self.job = job
             self.job_starting = False
             self.q.put(("started",))
@@ -962,13 +979,22 @@ class StandardPanel(ttk.Frame):
     # ------------------------------------------------------------------ Schließen
 
     def may_close(self):
-        """Vor dem Schließen des Fensters: laufenden Auftrag ansprechen. True = schließen."""
+        """Vor dem Schließen des Fensters: laufenden Auftrag ansprechen. True = schließen.
+        Abbrechbare Aufträge (Prüfen, Tempo, Image sichern/wiederherstellen) bricht das Schließen ab: Das Programm legt
+        die Abbruch-Datei an und wartet nicht - der Helfer (eigener Prozess mit Adminrechten) beendet sich selbst. Die
+        anderen laufen ohne Fenster zu Ende (während der Rechteabfrage ist noch nichts abzubrechen)."""
+        stop = bool(self.job and self.job.cancellable)
+        if stop:
+            text = _("Der Auftrag am PC wird beim Schließen abgebrochen.")
+            if getattr(self.job, "op", "") == "restore":
+                text += " " + _("Der Datenträger ist danach nicht nutzbar, bis er erneut wiederhergestellt oder formatiert wird.")
+        else:
+            text = _("Der Auftrag läuft am PC im Hintergrund weiter.")
         if (self.job or getattr(self, "job_starting", False)) and not messagebox.askyesno(
-                self.title_text, _("Der Auftrag läuft am PC im Hintergrund weiter. Fenster trotzdem schließen?"),
-                icon="warning", parent=self):
+                self.title_text, text + " " + _("Fenster trotzdem schließen?"), icon="warning", parent=self):
             return False
-        if self.job and self.job.cancellable:
-            self.job.cancel()   # Prüfung/Tempo nicht ohne Fenster weiterlaufen lassen
+        if stop and self.job:
+            self.job.cancel()
         self.after_cancel(self._poll_id)
         if self._bar_reset:   # Zeitgeber nicht nach dem Schließen feuern lassen
             self.after_cancel(self._bar_reset)

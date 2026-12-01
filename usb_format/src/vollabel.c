@@ -21,13 +21,17 @@
  * Partition oder hinter das Laufwerk schreiben. Umbenennen läuft nur als ein Auftrag zur Zeit. */
 static uint64_t g_lo, g_hi;
 
+static int outside(uint64_t off, size_t len) { return off < g_lo || off + len > g_hi; }
+
+static int range_fail(char *err, size_t errlen) {
+    snprintf(err, errlen, "%s", T("Das Dateisystem ist beschädigt (Bezeichnung läge außerhalb der Partition) – nichts geändert. Erst prüfen und reparieren."));
+    return -1;
+}
+
 static int patch(int fd, uint32_t ss, uint64_t off, const void *data, size_t len, char *err, size_t errlen) {
     uint64_t sec = off - off % ss;
     uint8_t *buf;
-    if (off < g_lo || off + len > g_hi) {
-        snprintf(err, errlen, "%s", T("Das Dateisystem ist beschädigt (Bezeichnung läge außerhalb der Partition) – nichts geändert. Erst prüfen und reparieren."));
-        return -1;
-    }
+    if (outside(off, len)) return range_fail(err, errlen);
     if (off % ss + len > ss) { snprintf(err, errlen, "%s", T("Interner Fehler: Eintrag über Sektorgrenze")); return -1; }
     if (posix_memalign((void **)&buf, 4096, ss)) { snprintf(err, errlen, "%s", T("Kein Speicher")); return -1; }
     int ok = pread(fd, buf, ss, (off_t)sec) == (ssize_t)ss;
@@ -79,10 +83,15 @@ static int set_fat32(int fd, uint32_t ss, uint64_t start, const char *label, cha
     int found = 0;
     const int slot = fs_fat32_label_slot(fd, start, &off, &found) == 0;
     if (!slot && label[0]) { snprintf(err, errlen, "%s", T("Im Wurzelordner ist kein Platz für die Bezeichnung")); return -1; }
+    /* Alle Schreibstellen prüfen, BEVOR die erste geschrieben wird: Läge der Eintrag im Wurzelordner außerhalb der
+     * Partition (kaputter Bootsektor), wären Bootsektor und Kopie sonst schon umgeschrieben - und "nichts geändert" falsch */
+    const int root_write = slot && (label[0] || found);
+    const uint64_t backup_off = backup && backup < 32 ? start + (uint64_t)backup * bps + 0x47 : 0;
+    if (outside(start + 0x47, 11) || (backup_off && outside(backup_off, 11)) || (root_write && outside(off, 32)))
+        return range_fail(err, errlen);
     const uint8_t *boot_lab = label[0] ? lab : (const uint8_t *)"NO NAME    ";
     if (patch(fd, ss, start + 0x47, boot_lab, 11, err, errlen)) return -1;
-    if (backup && backup < 32 && patch(fd, ss, start + (uint64_t)backup * bps + 0x47, boot_lab, 11, err, errlen))
-        return -1;
+    if (backup_off && patch(fd, ss, backup_off, boot_lab, 11, err, errlen)) return -1;
 
     /* Eintrag im Wurzelordner: ändern, anlegen oder (leere Bezeichnung) als gelöscht markieren */
     if (!slot) return 0;   /* Bezeichnung entfernen, und es gibt keinen Eintrag: fertig */

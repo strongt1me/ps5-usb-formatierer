@@ -5,7 +5,8 @@ set -u
 cd "$(dirname "$0")/.."
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
-gcc -Wall -Wextra -Werror -O2 -DUSBFMT_HOST -o "$W/dt" test/devtest_test.c src/devtest.c src/i18n.c src/i18n_table.c || exit 1
+# shellcheck disable=SC2086
+gcc -Wall -Wextra -Werror -O2 ${HOST_CFLAGS:-} -DUSBFMT_HOST -o "$W/dt" test/devtest_test.c src/devtest.c src/i18n.c src/i18n_table.c || exit 1
 
 fails=0
 ok()  { echo "OK      $1"; }
@@ -66,6 +67,36 @@ truncate -s 300M "$W/drop.img"
 USBFMT_FAKE_REAL=$((300 * MIB)) USBFMT_FAKE_MODE=drop "$W/dt" full "$W/drop.img" $((1024 * MIB)) >"$W/out" 2>&1
 expect_real "Vollständig, Daten hinter 300 MB verschwinden" 300 0
 rm -f "$W/drop.img"
+# sehr kleiner echter Speicher: Die Tempomessung (16…272 MiB) überschreibt sich dabei selbst und meldet "fehlerhaft" -
+# die echte Größe bleibt trotzdem die Überlaufgrenze, nie mehr
+truncate -s 128M "$W/fake.img"
+USBFMT_FAKE_REAL=$((128 * MIB)) "$W/dt" verify "$W/fake.img" $((4096 * MIB)) >"$W/out" 2>&1
+expect_real "Schnelltest, 4 GB gemeldet, Adresse läuft schon bei 128 MB über" 128 0
+rm -f "$W/fake.img"
+# keine Zweierpotenz (bei echten Fälschungen unüblich): Die Stichproben ergeben dann zunächst nur ein Vielfaches der Grenze
+# (200 MB -> 800 MB, bei 512 GB gemeldet sogar 100 GB). Die Nachprüfung (alias_refine) muss sie genau treffen - nie zu groß.
+for fall in "200 4096" "300 4096" "1000 65536" "100 524288"; do
+    read -r real size <<<"$fall"
+    truncate -s ${real}M "$W/fake.img"
+    USBFMT_FAKE_REAL=$((real * MIB)) "$W/dt" verify "$W/fake.img" $((size * MIB)) >"$W/out" 2>&1
+    expect_real "Schnelltest, $((size / 1024)) GB gemeldet, Adresse läuft bei $real MB über (keine Zweierpotenz)" $real 0
+    rm -f "$W/fake.img"
+done
+# Beides zugleich ("chain"): Die Adresse läuft bei einer Zweierpotenz über, der Speicher ist aber noch kleiner - zwischen
+# echtem Ende und Überlaufgrenze verschwindet alles. Als echt darf nie die Überlaufgrenze gelten.
+truncate -s 1G "$W/chain.img"
+USBFMT_FAKE_REAL=$((900 * MIB)) USBFMT_FAKE_WRAP=$((1024 * MIB)) "$W/dt" verify "$W/chain.img" $((4096 * MIB)) >"$W/out" 2>&1
+expect_real "Schnelltest, Überlauf bei 1024 MB, echter Speicher nur 900 MB" 900 1
+USBFMT_FAKE_REAL=$((900 * MIB)) USBFMT_FAKE_WRAP=$((1024 * MIB)) "$W/dt" full "$W/chain.img" $((4096 * MIB)) >"$W/out" 2>&1
+expect_real "Vollständig, Überlauf bei 1024 MB, echter Speicher nur 900 MB" 900 0
+# dasselbe mit einer Überlaufgrenze, die keine Zweierpotenz ist: erst die Grenze nachprüfen, dann das echte Ende suchen
+USBFMT_FAKE_REAL=$((900 * MIB)) USBFMT_FAKE_WRAP=$((1000 * MIB)) "$W/dt" verify "$W/chain.img" $((4096 * MIB)) >"$W/out" 2>&1
+expect_real "Schnelltest, Überlauf bei 1000 MB (keine Zweierpotenz), echter Speicher nur 900 MB" 900 1
+rm -f "$W/chain.img"
+truncate -s 8G "$W/chain.img"
+USBFMT_FAKE_REAL=$((7600 * MIB)) USBFMT_FAKE_WRAP=$((8192 * MIB)) "$W/dt" verify "$W/chain.img" $((65536 * MIB)) >"$W/out" 2>&1
+expect_real "Schnelltest, 64 GB gemeldet, Überlauf bei 8 GB, echter Speicher nur 7600 MB" 7600 1
+rm -f "$W/chain.img"
 # Fälschung, die hinter der echten Grenze mit Ein-/Ausgabefehlern antwortet: gefälscht, nicht "defekt"
 for mode in verify full; do
     truncate -s 300M "$W/eio.img"

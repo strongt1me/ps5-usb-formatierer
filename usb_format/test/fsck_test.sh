@@ -8,8 +8,10 @@ export PATH="$T/usr/sbin:$T/usr/bin:$PATH"
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 OBJS=$(bash test/build_exfatprogs.sh "$W/obj" | tail -1) || exit 1
-gcc -O2 -Wall -Wextra -Werror -o "$W/fsck" test/fsck_test.c $OBJS src/i18n.c src/i18n_table.c -lpthread || exit 1
-gcc -Wall -Wextra -Werror -O2 -o "$W/mkfs_test" test/mkfs_test.c src/mkfs.c src/hfsplus.c src/upcase.c src/i18n.c src/i18n_table.c || exit 1
+# shellcheck disable=SC2086
+gcc -O2 -Wall -Wextra -Werror ${HOST_CFLAGS:-} -o "$W/fsck" test/fsck_test.c $OBJS src/i18n.c src/i18n_table.c -lpthread || exit 1
+# shellcheck disable=SC2086
+gcc -Wall -Wextra -Werror -O2 ${HOST_CFLAGS:-} -o "$W/mkfs_test" test/mkfs_test.c src/mkfs.c src/hfsplus.c src/upcase.c src/i18n.c src/i18n_table.c || exit 1
 
 fails=0
 ok()  { echo "OK      $1"; }
@@ -75,6 +77,9 @@ grep -q "lauf1 code=4" "$W/out" && ok "Prüfsummen-Fehler erkannt" || bad "Prüf
 "$W/fsck" "$W/c.img" $OFF $SIZE repair >"$W/out" 2>&1
 grep -q "lauf1 code=1" "$W/out" && grep -q "lauf2 code=0" "$W/out" \
     && ok "Prüfsummen-Fehler repariert, danach sauber" || bad "Prüfsummen-Fehler reparieren"
+# "repariert" heißt hier: Der beschädigte Eintrag (ein Ordner samt Inhalt) wurde entfernt - das muss die Meldung sagen
+grep -q "lauf1 code=1.*Dabei wurden beschädigte Einträge entfernt" "$W/out" \
+    && ! grep -q "lauf2.*entfernt" "$W/out" && ok "Reparieren nennt den entfernten Eintrag" || bad "Meldung nennt das Entfernen nicht"
 dd if="$W/c.img" of="$W/p.img" bs=1M skip=1 status=none
 fsck.exfat -n "$W/p.img" >"$W/out" 2>&1 && ok "Gegenprobe fsck.exfat (Prüfsumme)" || bad "Gegenprobe fsck.exfat (Prüfsumme)"
 

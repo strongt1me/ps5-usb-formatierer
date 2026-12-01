@@ -21,7 +21,8 @@ LANGS = ["en", "it", "es", "fr"]
 def code_texts():
     found = {}
     for name in SOURCES:
-        tree = ast.parse(open(os.path.join(HERE, name), encoding="utf-8").read())
+        with open(os.path.join(HERE, name), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
         for node in ast.walk(tree):
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_" and node.args
                     and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
@@ -49,7 +50,8 @@ def unmarked(texts):
     """Deutsche Zeichenketten außerhalb von _(): keine Docstrings, Vergleiche, Wörterbuch-Schlüssel oder Muster für re"""
     found = []
     for name in SOURCES:
-        src = open(os.path.join(HERE, name), encoding="utf-8").read()
+        with open(os.path.join(HERE, name), encoding="utf-8") as f:
+            src = f.read()
         lines = src.split("\n")
         tree = ast.parse(src)
         skip = set()
@@ -89,7 +91,8 @@ def main():
     texts = code_texts()
     path = os.path.join(HERE, "i18n_app.json")
     try:
-        cat = json.load(open(path, encoding="utf-8"))
+        with open(path, encoding="utf-8") as f:
+            cat = json.load(f)
     except FileNotFoundError:
         cat = {}
     if "--missing" in sys.argv:

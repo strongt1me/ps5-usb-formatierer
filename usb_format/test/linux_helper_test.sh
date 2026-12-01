@@ -143,6 +143,18 @@ truncate -s 512M "$W/rk.img"
 "$H" --out "$W/rk.txt" --image "$W/rk.img" restore image $((512 * M)) "$W/s.img.zst" >/dev/null 2>&1
 expect rk 0 "Image größer als Ziel: abgelehnt"
 grep -q "größer als der Datenträger" "$W/rk.txt" && ok "Meldung: größer als der Datenträger" || bad "Meldung: $(result rk)"
+# Image-Datei mittendrin zu Ende: Tabelle und Verzeichnisse stehen dann schon, der Inhalt nur zum Teil - der Helfer
+# löscht den Anfang des Ziels, damit das System kein halb überschriebenes Laufwerk einbindet
+head -c $((fb / 2)) "$W/s.img.zst" >"$W/halb.img.zst"
+head -c $((64 * M)) /dev/urandom >"$W/rh.img"
+truncate -s $((1024 * M)) "$W/rh.img"
+"$H" --out "$W/rh.txt" --image "$W/rh.img" restore image $((1024 * M)) "$W/halb.img.zst" >/dev/null 2>&1
+expect rh 0 "abgeschnittenes Image: Fehler gemeldet"
+grep -q "teilweise überschrieben" "$W/rh.txt" && grep -q "Anfang wurde gelöscht" "$W/rh.txt" \
+    && ok "abgeschnittenes Image: Meldung nennt das Löschen des Anfangs" || bad "Meldung: $(result rh)"
+[ "$(head -c $((2 * M)) "$W/rh.img" | tr -d '\000' | wc -c)" = 0 ] && ok "abgeschnittenes Image: Anfang des Ziels leer" \
+    || bad "Anfang des Ziels nicht gelöscht"
+rm -f "$W/rh.img" "$W/halb.img.zst"
 "$H" --out "$W/bn.txt" --image "$W/exfat.img" backup image $((1024 * M)) "$W/s.txt" >/dev/null 2>&1
 expect bn 0 "Sichern nur in .img.zst"
 "$H" --out "$W/rn.txt" --image "$W/rk.img" restore image $((512 * M)) "$W/fehlt.img.zst" >/dev/null 2>&1

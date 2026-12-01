@@ -33,6 +33,7 @@ const char *usbfmt_strerror(int e);
 #define clock_gettime(c, ts)      usbfmt_clock_gettime(c, ts)
 #define strerror(e)               usbfmt_strerror(e)   /* Windows-Fehlertext statt "Input/output error" */
 #define localtime_r(t, tm)        (localtime_s(tm, t) ? NULL : (tm))
+#define gmtime_r(t, tm)           (gmtime_s(tm, t) ? NULL : (tm))
 #ifndef CLOCK_MONOTONIC
 #define CLOCK_MONOTONIC 1
 #endif

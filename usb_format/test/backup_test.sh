@@ -176,6 +176,17 @@ vpost "$D/defekt.img.zst" delete
 [ "$code" = 400 ] && ok "Löschen: schon gelöscht - abgelehnt" || bad "doppelt löschen ($code)"
 [ -s "$IMG" ] && [ -s "$IMG.sha256" ] && ok "andere Sicherungen unberührt" || bad "andere Sicherung weg"
 
+# Image-Datei mittendrin zu Ende: Tabelle und Verzeichnisse stehen dann schon, der Inhalt nur zum Teil - der Anfang des
+# Ziels wird gelöscht, damit die PS5 es nicht mit kaputtem Inhalt einbindet
+head -c $(( $(stat -c %s "$IMG") / 2 )) "$IMG" >"$W/data/usbfmt-backup/halb.img.zst"
+code=$(post "{\"device\":\"da1\",\"size\":$SB,\"ident\":\"b.img\",\"replug\":true,\"path\":\"$W/data/usbfmt-backup/halb.img.zst\"}" restore)
+[ "$code" = 202 ] && wait_job && [ "$(q 'd["ok"]' <"$W/st")" = False ] && grep -q "teilweise überschrieben" "$W/st" \
+    && grep -q "Anfang wurde gelöscht" "$W/st" && ok "abgeschnittenes Image: $(q 'd["message"]' <"$W/st")" \
+    || bad "abgeschnittenes Image ($code)" "$(cat "$W/body" "$W/st")"
+[ "$(head -c $((2 * MIB)) "$W/b.img" | tr -d '\000' | wc -c)" = 0 ] && ok "abgeschnittenes Image: kein einbindbares Dateisystem bleibt stehen" \
+    || bad "Anfang des Ziels nicht gelöscht"
+rm -f "$W/data/usbfmt-backup/halb.img.zst"
+
 # ---------------------------------------------------------------- Hochladen
 head -c $((1024 * MIB)) /dev/urandom >"$W/b.img"
 UP="$U/api/restore/upload?device=da1&size=$SB&ident=b.img&replug=1"

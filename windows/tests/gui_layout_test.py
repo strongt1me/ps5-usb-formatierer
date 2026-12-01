@@ -1,7 +1,8 @@
 """Layout der Windows-App in allen fünf Sprachen, in allen Betriebsarten und Reitern, bei der Standardgröße und der kleinsten
 Fenstergröße: kein Bedienelement ragt über den Fensterrand, und Knöpfe/Beschriftungen sind nicht abgeschnitten (angeforderte Breite
 passt in die tatsächliche). Je Sprache läuft ein eigener Prozess (mehrere Tk-Fenster nacheinander gehen im selben Prozess nicht:
-die benannten Schriften sind dann weg). Ohne Anzeige wird übersprungen.
+die benannten Schriften sind dann weg). Ohne Anzeige oder bei zu kleinem Bildschirm wird übersprungen - in der CI (Umgebungsvariable
+CI gesetzt) ist das ein Fehler, sonst liefe der Test dort unbemerkt nie.
 Aufruf: python tests/gui_layout_test.py [sprache]"""
 import sys as _sys
 for _s in (_sys.stdout, _sys.stderr):   # CI-Rechner geben oft in cp1252 aus: Umlaute und Ersatzzeichen dürfen nie zum Absturz führen
@@ -20,18 +21,37 @@ from tkinter import ttk
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LANGS = ("de", "en", "it", "es", "fr")
 
+SKIP_NO_DISPLAY, SKIP_SMALL_SCREEN = 3, 4   # Rückgabewerte des Sprach-Prozesses: übersprungen
+
+
+def skipped_exit(what):
+    """Übersprungen: lokal in Ordnung (Exit 0), in der CI ein Fehler (Exit 1) - dort muss der Test wirklich laufen"""
+    if os.environ.get("CI"):
+        print("FEHLER  Layout-Test in der CI übersprungen (%s) - der Läufer braucht eine Anzeige, die größer als das Fenster ist "
+              "(Auflösung im Workflow vor dem Test hochsetzen)" % what)
+        sys.exit(1)
+    sys.exit(0)
+
+
 if len(sys.argv) == 1:   # Hauptlauf: je Sprache ein Prozess
     rc = 0
+    small = []
     for code in LANGS:
         r = subprocess.run([sys.executable, "-u", os.path.abspath(__file__), code], capture_output=True, text=True,
                            encoding="utf-8", errors="replace")
         sys.stdout.write(r.stdout)
-        if r.returncode == 3:
+        if r.returncode == SKIP_NO_DISPLAY:
             print("ÜBERSPRUNGEN (keine Anzeige)")
-            sys.exit(0)
+            skipped_exit("keine Anzeige")
+        if r.returncode == SKIP_SMALL_SCREEN:
+            small.append(code)
+            continue
         if r.returncode:
             rc = 1
             sys.stderr.write(r.stderr[-1500:])
+    if small and not rc:
+        print("ÜBERSPRUNGEN: Bildschirm zu klein für %s" % ", ".join(small))
+        skipped_exit("Bildschirm zu klein für %s" % ", ".join(small))
     print("Alle Layout-Tests bestanden." if not rc else "Layout-Tests fehlgeschlagen")
     sys.exit(rc)
 
@@ -47,7 +67,7 @@ try:
     probe.destroy()
 except tk.TclError as e:
     print("keine Anzeige: %s" % e)
-    sys.exit(3)
+    sys.exit(SKIP_NO_DISPLAY)
 
 import i18n  # noqa: E402
 import usb_formatierer as uf  # noqa: E402
@@ -113,7 +133,7 @@ try:
         # Bildschirm kleiner als das Fenster (z. B. CI-Rechner mit 1024 x 768): das Fenster wird dann am Bildschirm abgeschnitten, nicht vom Layout
         print("ÜBERSPRUNGEN (%s): Bildschirm %dx%d ist kleiner als das Fenster %dx%d" % (CODE, app.winfo_screenwidth(), app.winfo_screenheight(),
                                                                                    app.winfo_reqwidth(), app.winfo_reqheight()))
-        sys.exit(0)
+        sys.exit(SKIP_SMALL_SCREEN)
     if CODE == LANGS[0]:   # Gegenprobe: ein zu breiter und ein zu schmaler Knopf müssen auffallen
         pump(app)
         wide = ttk.Button(app, text="x" * 400)

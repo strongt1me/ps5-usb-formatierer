@@ -6,6 +6,10 @@ README-Bilder erneuern - und erst mit --publish einchecken, taggen, hochladen un
                                                          danach: Changelog schneiden, Commit, Tag, Push, Release mit
                                                          ELF, Kachel-ZIP und payload-manager.json
 
+Veröffentlicht wird nur, wenn der Stand davor (HEAD) auf origin/main liegt und seine Push-Läufe "Windows" und "Linux"
+grün sind (--no-ci-check übergeht das bewusst); mit --skip-build müssen ELF und App jünger sein als ihre Quellen.
+Bricht ein Lauf nach dem Tag ab, holt derselbe Aufruf noch einmal Push und GitHub-Release nach.
+
 Die Änderungen stehen vorher im Abschnitt "Unreleased" von CHANGELOG.md und "Unveröffentlicht" von CHANGELOG.de.md
 (tools/changelog.py prüft beide). Beim Veröffentlichen werden sie zur neuen Version; der Text des GitHub-Releases entsteht
 daraus (englisch, Deutsch aufklappbar) samt Abschnitt "Aktualisieren" - --notes fügt nur freien Zusatztext ein.
@@ -97,6 +101,7 @@ def content_version(v):
 # ------------------------------------------------------------------ Schritte
 
 def preflight(version, publish):
+    """Rückgabe: True, wenn ein abgebrochener Lauf wieder aufgesetzt wird (Tag liegt schon auf HEAD, GitHub-Release fehlt)"""
     step("Vorprüfung")
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         fail("Version bitte als X.Y.Z angeben")
@@ -104,8 +109,23 @@ def preflight(version, publish):
     if branch != "main":
         fail(f"nicht auf main (sondern {branch})")
     tag = "v" + version
+    resume = False
     if run(["git", "tag", "-l", tag], capture=True).strip():
-        fail(f"Tag {tag} gibt es schon")
+        # ein früherer Lauf kann nach dem Tag abgebrochen sein (Push oder Release gescheitert): dann nur nachholen
+        head = run(["git", "rev-parse", "HEAD"], capture=True).strip()
+        on_head = run(["git", "rev-parse", tag + "^{commit}"], capture=True).strip() == head
+        if not publish or not on_head:
+            fail(f"Tag {tag} gibt es schon" + ("" if on_head else " (und er liegt nicht auf HEAD)"))
+        if not shutil.which("gh"):
+            fail("gh (GitHub CLI) fehlt")
+        r = subprocess.run(["gh", "release", "view", tag, "--repo", REPO], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace")
+        if r.returncode == 0:
+            fail(f"Tag {tag} und das GitHub-Release gibt es schon - nichts nachzuholen (Dateien prüfen: --check)")
+        if "not found" not in (r.stderr or "").lower():
+            fail(f"gh release view {tag}: {(r.stderr or '').strip()}")
+        resume = True
+        print(f"Tag {tag} liegt schon auf HEAD, das GitHub-Release fehlt - Push und Release werden nachgeholt")
     old = read(os.path.join(ROOT, "VERSION")).strip()
     if old != version:   # beim ersten Lauf muss alles eingecheckt sein - danach liegen die eigenen Änderungen an
         if run(["git", "status", "--porcelain"], capture=True).strip():
@@ -120,6 +140,83 @@ def preflight(version, publish):
         if behind not in ("", "0"):
             fail(f"origin/main ist {behind} Commit(s) weiter - erst holen (git pull), sonst scheitert der Push nach dem Tag")
     print(f"main, {old} -> {version}")
+    return resume
+
+
+# Push-Läufe, die vor dem Veröffentlichen grün sein müssen (Namen wie in .github/workflows/*.yml)
+CI_WORKFLOWS = ("Windows", "Linux")
+
+
+def push_runs(sha):
+    """jeweils der neueste Push-Lauf je Workflow aus CI_WORKFLOWS zu einem Commit (None: keiner)"""
+    runs = gh_json(["run", "list", "--repo", REPO, "--commit", sha, "--event", "push", "--limit", "50",
+                    "--json", "databaseId,workflowName,status,conclusion,event,createdAt"]) or []
+    newest = {}
+    for r in runs:
+        if r.get("event") != "push" or r.get("workflowName") not in CI_WORKFLOWS:
+            continue
+        if r["workflowName"] not in newest or r["createdAt"] > newest[r["workflowName"]]["createdAt"]:
+            newest[r["workflowName"]] = r
+    return {w: newest.get(w) for w in CI_WORKFLOWS}
+
+
+def run_problems(state):
+    """die nicht grünen Läufe als Text (leer: alle erfolgreich abgeschlossen)"""
+    out = []
+    for w, r in state.items():
+        if not r:
+            out.append(f"{w}: kein Push-Lauf zu diesem Commit")
+        elif r["status"] != "completed":
+            out.append(f"{w}: läuft noch ({r['status']})")
+        elif r["conclusion"] != "success":
+            out.append(f"{w}: {r['conclusion']} (Log: gh run view {r['databaseId']} --log-failed --repo {REPO})")
+    return out
+
+
+def ci_check(sha):
+    """vor dem Veröffentlichen: der Stand ist auf origin/main gepusht und seine Push-Läufe sind grün"""
+    step(f"CI zum Stand {sha[:10]}")
+    if subprocess.run(["git", "merge-base", "--is-ancestor", sha, "origin/main"], cwd=ROOT).returncode:
+        fail(f"{sha[:10]} ist nicht auf origin/main gepusht - erst pushen und die Läufe {' und '.join(CI_WORKFLOWS)} "
+             "abwarten (oder bewusst --no-ci-check)")
+    try:
+        problems = run_problems(push_runs(sha))
+    except RuntimeError as e:
+        fail(f"CI-Läufe nicht abfragbar: {e}")
+    if problems:
+        fail(f"CI zu {sha[:10]} nicht grün: " + "; ".join(problems) + " - abwarten bzw. beheben (oder bewusst --no-ci-check)")
+    print(f"{' und '.join(CI_WORKFLOWS)}: erfolgreich")
+
+
+# was ELF und App bestimmt (relativ zu usb_format; True: mit Unterordnern). src/win, src/pc und src/linux gehören zu den
+# PC-Helfern, nicht zur ELF - der Windows-Helfer schreibt beim Bauen src/win/mke2fs_hash.h neu.
+BUILD_INPUTS = (("src", True), ("web", False), ("i18n", False), ("third_party", True), ("Makefile", False))
+NOT_ELF = (os.path.join("src", "win"), os.path.join("src", "pc"), os.path.join("src", "linux"))
+
+
+def check_build_current():
+    """--skip-build beim Veröffentlichen: usb_format.elf und app/eboot.bin dürfen nicht älter sein als ihre Quellen"""
+    step("Gebaute ELF und App aktuell?")
+    outs = [os.path.join(USB, "usb_format.elf"), os.path.join(USB, "app", "eboot.bin")]
+    missing = [os.path.relpath(p, USB) for p in outs if not os.path.isfile(p)]
+    if missing:
+        fail("fehlt: " + ", ".join(missing) + " - ohne --skip-build veröffentlichen (dann wird gebaut)")
+    built = min(os.path.getmtime(p) for p in outs)
+    paths = []
+    for name, deep in BUILD_INPUTS:
+        p = os.path.join(USB, name)
+        if os.path.isfile(p):
+            paths.append(p)
+        elif deep:
+            paths += [os.path.join(b, f) for b, _d, fs in os.walk(p) for f in fs]
+        elif os.path.isdir(p):
+            paths += [os.path.join(p, f) for f in os.listdir(p) if os.path.isfile(os.path.join(p, f))]
+    paths = [p for p in paths if not os.path.relpath(p, USB).startswith(NOT_ELF)]
+    newer = sorted(os.path.relpath(p, USB) for p in paths if os.path.getmtime(p) > built)
+    if newer:
+        fail(f"usb_format.elf/app/eboot.bin sind älter als {len(newer)} Quelldatei(en), z. B. " + ", ".join(newer[:6]) +
+             " - ohne --skip-build veröffentlichen (dann wird neu gebaut)")
+    print(f"ELF und App jünger als alle {len(paths)} Quelldateien")
 
 
 def bump(version):
@@ -142,7 +239,8 @@ def bump(version):
 def build(version):
     step("PS5-Formatierer (ELF) und App bauen (WSL)")
     sdk = os.environ.get("PS5_PAYLOAD_SDK", DEFAULT_SDK)
-    wsl(f'cd "{wsl_path(USB)}" && make PS5_PAYLOAD_SDK="{sdk}" all app')
+    # immer von vorn: das Makefile kennt die Fremd-Header nicht als Abhängigkeit - nie alte Objekte in der Release-ELF
+    wsl(f'cd "{wsl_path(USB)}" && make PS5_PAYLOAD_SDK="{sdk}" clean && make PS5_PAYLOAD_SDK="{sdk}" all app')
     elf = os.path.join(USB, "usb_format.elf")
     data = open(elf, "rb").read()
     if len(data) > ELF_MAX:
@@ -171,7 +269,9 @@ def linux_ui():
     out = wsl(f'cd "{wsl_path(USB)}" && bash src/linux/build.sh /tmp/usbfmt_linux_test -DUSBFMT_TEST >/dev/null && '
               f'mkdir -p /tmp/usbfmt_ui_shots && cd .. && timeout 900 python3 windows/tests/linux_ui_test.py '
               f'/tmp/usbfmt_linux_test /tmp/usbfmt_ui_shots 2>&1 | tail -15', capture=True, check=False)
-    if "0 fehlgeschlagen" not in out:
+    # genau prüfen: "10 fehlgeschlagen" enthält auch "0 fehlgeschlagen"
+    m = re.search(r"^(\d+) bestanden, (\d+) fehlgeschlagen\s*$", out, re.M)
+    if not m or int(m.group(2)) or not int(m.group(1)):
         print(out[-3000:])
         fail("Linux-Oberflächentest")
     print(next((ln for ln in out.splitlines() if "bestanden" in ln), "bestanden"))
@@ -273,9 +373,11 @@ def payload_manager_json(version, elf, date):
 RELEASE_PATHS = ("VERSION", "README", "usb_format/app/sce_sys/param.json", "docs/images/", "CHANGELOG.md", "CHANGELOG.de.md")
 
 
-def publish(version, title, notes, message):
+def publish(version, title, notes, message, resume=False):
+    """Rückgabe: SHA des Release-Commits. resume: Commit und Tag gibt es schon (abgebrochener Lauf) - nur Push und Release"""
     tag = "v" + version
     out = tempfile.mkdtemp(prefix="usbfmt-release-")
+    tagged, done = resume, False
     try:
         # erst alles prüfen, dann einchecken: ein öffentlicher Tag ohne Release ließe sich nicht einfach wiederholen
         step("Release-Dateien prüfen")
@@ -286,39 +388,57 @@ def publish(version, title, notes, message):
         if subprocess.run(["gh", "auth", "status"], capture_output=True).returncode:
             fail("gh ist nicht angemeldet (gh auth login)")
         changed = [line[3:] for line in run(["git", "status", "--porcelain"], capture=True).splitlines() if line]
+        if resume and changed:
+            fail("Arbeitskopie nicht sauber - beim Nachholen kommt nichts mehr in den Release-Commit: " + ", ".join(changed))
         stray = [p for p in changed if not p.strip('"').startswith(RELEASE_PATHS)]
         if stray:
             fail("nicht zum Release gehörende Änderungen - erst einchecken oder wegräumen: " + ", ".join(stray))
         print(f"{len(files)} Dateien, ELF {len(elf) / 1e6:.2f} MB, gh angemeldet")
         step("Changelog")
         body = os.path.join(out, "notes.md")
-        write(body, changelog.release_body(version, read(notes) if notes else ""))
-        date = time.strftime("%Y-%m-%d")
-        for lang in changelog.FILES:
-            write(changelog.path(lang), changelog.cut(lang, version, date))
-        errors = changelog.check()
-        if errors:
-            fail("Changelog nach dem Eintragen fehlerhaft: " + "; ".join(errors))
-        print(f"Unveröffentlicht -> {version} ({date}) in CHANGELOG.md und CHANGELOG.de.md")
+        write(body, changelog.release_body(version, read(notes) if notes else ""))   # geht auch nach dem Schneiden
+        if resume:
+            date = run(["git", "log", "-1", "--format=%cs", tag], capture=True).strip()   # Datum des Release-Commits
+            print(f"Changelog schon geschnitten ({version}, {date})")
+        else:
+            date = time.strftime("%Y-%m-%d")
+            for lang in changelog.FILES:
+                write(changelog.path(lang), changelog.cut(lang, version, date))
+            errors = changelog.check()
+            if errors:
+                fail("Changelog nach dem Eintragen fehlerhaft: " + "; ".join(errors))
+            print(f"Unveröffentlicht -> {version} ({date}) in CHANGELOG.md und CHANGELOG.de.md")
         pm = os.path.join(out, PAYLOAD_MANAGER)
         write(pm, payload_manager_json(version, open(files[1], "rb").read(), date))
         files.append(pm)
-        step("Einchecken, Tag, Push")
-        run(["git", "add", "-A"])
-        if message:
-            run(["git", "commit", "-q", "--allow-empty", "-F", message])
+        if resume:
+            step("Push (Commit und Tag gibt es schon)")
         else:
-            run(["git", "commit", "-q", "--allow-empty", "-m", f"{version}: {title}"])
-        run(["git", "tag", tag])
-        run(["git", "push", "-q", "origin", "main"])
-        run(["git", "push", "-q", "origin", tag])
+            step("Einchecken, Tag, Push")
+            run(["git", "add", "-A"])
+            if message:
+                run(["git", "commit", "-q", "--allow-empty", "-F", message])
+            else:
+                run(["git", "commit", "-q", "--allow-empty", "-m", f"{version}: {title}"])
+            run(["git", "tag", tag])
+            tagged = True
+        # main und Tag in einem Schritt: entweder beide auf GitHub oder keiner (schon gepusht: nichts zu tun)
+        run(["git", "push", "--atomic", "-q", "origin", "main", tag])
         step("GitHub-Release")
         run(["gh", "release", "create", tag, "--repo", REPO, "--title", f"USB Formatter {version}",
              "--notes-file", body, *files])
+        done = True
     finally:
-        shutil.rmtree(out, ignore_errors=True)
+        if tagged and not done:
+            # nach dem Tag: Release-Text und payload-manager.json behalten - ein erneuter Aufruf holt das Release nach
+            print(f"\nAbbruch nach dem Tag {tag} - Release-Dateien bleiben in {out} (notes.md, {PAYLOAD_MANAGER}). "
+                  "Derselbe Aufruf noch einmal - mit --skip-build --skip-images, damit die Arbeitskopie sauber bleibt - "
+                  "holt Push und GitHub-Release nach.", file=sys.stderr)
+        else:
+            shutil.rmtree(out, ignore_errors=True)
     print("Die CI baut jetzt die Windows-Programme und die Linux-Fassungen und hängt sie an das Release.")
     print("PS5 aktualisieren: python tools/ps5_deploy.py update --host <ps5> (danach ggf. tile)")
+    return run(["git", "rev-parse", "HEAD"], capture=True).strip()
 
 
 # Dateien, die nach den CI-Läufen am Release hängen müssen
@@ -393,6 +513,31 @@ def wait_release(version, timeout=40 * 60, retries=2):
     return True
 
 
+def wait_push(sha, timeout=60 * 60):
+    """Push-Läufe (CI_WORKFLOWS) zum Release-Commit abwarten - rot heißt: main ist kaputt, auch wenn das Release vollständig
+    ist. Nichts wird zurückgenommen. Rückgabe: True, wenn alle grün sind."""
+    step(f"Push-Läufe zum Release-Commit {sha[:10]} abwarten")
+    end = time.time() + timeout
+    while True:
+        try:
+            state = push_runs(sha)
+        except RuntimeError as e:
+            print(f"CI-Läufe nicht abfragbar: {e}")
+            state = None
+        if state and all(r and r["status"] == "completed" for r in state.values()):
+            break
+        if time.time() > end:
+            print("Zeitüberschreitung beim Warten auf die Push-Läufe" + (": " + "; ".join(run_problems(state)) if state else ""))
+            return False
+        time.sleep(30)
+    problems = run_problems(state)
+    if problems:
+        print(f"ROT - Push-Läufe zum Release-Commit {sha[:10]}: " + "; ".join(problems))
+        return False
+    print(f"{' und '.join(CI_WORKFLOWS)} zum Release-Commit: erfolgreich")
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("version", help="neue Version X.Y.Z")
@@ -405,19 +550,29 @@ def main():
     ap.add_argument("--skip-ui-test", action="store_true", help="Linux-Oberflächentest (WSLg) auslassen")
     ap.add_argument("--publish", action="store_true", help="einchecken, taggen, pushen und das Release anlegen")
     ap.add_argument("--no-wait", action="store_true", help="nach --publish nicht auf die CI warten")
+    ap.add_argument("--no-ci-check", action="store_true", help="bewusst veröffentlichen, ohne dass die Push-Läufe "
+                    "(Windows, Linux) zum jetzigen Stand grün sind")
     ap.add_argument("--check", action="store_true", help="nur die CI-Läufe und Dateien eines veröffentlichten Releases prüfen")
     a = ap.parse_args()
     a.notes = os.path.abspath(a.notes) if a.notes else a.notes
     a.message = os.path.abspath(a.message) if a.message else a.message
     if a.check:
-        sys.exit(0 if wait_release(a.version) else 1)
+        ok = wait_release(a.version)
+        sha = run(["git", "rev-parse", "-q", "--verify", f"v{a.version}^{{commit}}"], capture=True, check=False).strip()
+        if sha:   # Tag hier bekannt: auch die Push-Läufe seines Commits
+            ok = wait_push(sha) and ok
+        sys.exit(0 if ok else 1)
     if a.notes and not os.path.isfile(a.notes):
         fail(f"--notes: {a.notes} fehlt")
     if a.publish and not (a.title or a.message):
         fail("--publish braucht --title oder --message")
     if a.publish:
         changelog_ready(a.version)
-    preflight(a.version, a.publish)
+    resume = preflight(a.version, a.publish)
+    if a.publish and not a.no_ci_check:   # beim Nachholen liegt der Release-Commit schon auf HEAD: der Stand davor zählt
+        ci_check(run(["git", "rev-parse", "HEAD^" if resume else "HEAD"], capture=True).strip())
+    if a.publish and a.skip_build:   # vor bump(): das schreibt VERSION und param.json neu
+        check_build_current()
     bump(a.version)
     if not a.skip_build:
         build(a.version)
@@ -428,9 +583,14 @@ def main():
     step("Geändert")
     print(run(["git", "status", "--short"], capture=True) or "(nichts)")
     if a.publish:
-        publish(a.version, a.title, a.notes, a.message)
-        if not a.no_wait and not wait_release(a.version):
-            fail("Release unvollständig - siehe oben")
+        sha = publish(a.version, a.title, a.notes, a.message, resume)
+        if not a.no_wait:
+            release_ok = wait_release(a.version)
+            push_ok = wait_push(sha)
+            if not release_ok:
+                fail("Release unvollständig - siehe oben")
+            if not push_ok:
+                fail(f"Push-Läufe zum Release-Commit {sha[:10]} nicht grün - das Release bleibt bestehen, main bitte reparieren")
     else:
         print("Vorbereitet - nichts eingecheckt. Prüfen, dann mit --title --publish --skip-build --skip-images "
               "veröffentlichen.")

@@ -4342,5 +4342,35 @@
   "it": "Questa operazione è già terminata.",
   "es": "Esta tarea ya ha terminado.",
   "fr": "Cette tâche est déjà terminée."
+ },
+ "Die Uhrzeit ließ sich nicht lesen": {
+  "en": "The time could not be read",
+  "it": "Impossibile leggere l'ora",
+  "es": "No se pudo leer la hora",
+  "fr": "Impossible de lire l'heure"
+ },
+ "Abgebrochen – das Image ist vollständig geschrieben, wurde aber nicht mehr nachgeprüft.": {
+  "en": "Cancelled – the image has been written completely, but was not verified afterwards.",
+  "it": "Annullato – l'immagine è stata scritta per intero, ma non è stata più verificata.",
+  "es": "Cancelado – la imagen se escribió por completo, pero ya no se verificó.",
+  "fr": "Annulé – l'image a été écrite en entier, mais n'a plus été vérifiée."
+ },
+ "Sein Anfang wurde gelöscht, damit ihn nichts mit kaputtem Inhalt einbindet – bitte erneut wiederherstellen oder neu formatieren.": {
+  "en": "Its beginning has been erased so that nothing mounts it with broken content – please restore again or reformat it.",
+  "it": "Il suo inizio è stato cancellato affinché nulla la monti con contenuti danneggiati – ripristinare di nuovo o riformattare.",
+  "es": "Se borró su comienzo para que nada la monte con contenido dañado: vuelve a restaurarla o formatéala de nuevo.",
+  "fr": "Son début a été effacé afin que rien ne le monte avec un contenu endommagé – veuillez restaurer à nouveau ou reformater."
+ },
+ " Beschädigte Dateien wurden gekürzt.": {
+  "en": " Damaged files were truncated.",
+  "it": " I file danneggiati sono stati troncati.",
+  "es": " Los archivos dañados se han truncado.",
+  "fr": " Les fichiers endommagés ont été tronqués."
+ },
+ " Dabei wurden beschädigte Einträge entfernt – betroffene Dateien oder Ordner (samt Inhalt) können jetzt fehlen.": {
+  "en": " In the process, damaged entries were removed – affected files or folders (with everything in them) may now be missing.",
+  "it": " Nel farlo sono state rimosse voci danneggiate: i file o le cartelle interessati (con tutto il contenuto) ora possono mancare.",
+  "es": " Al hacerlo se eliminaron entradas dañadas: los archivos o carpetas afectados (con todo su contenido) pueden faltar ahora.",
+  "fr": " Ce faisant, des entrées endommagées ont été supprimées : les fichiers ou dossiers concernés (avec tout leur contenu) peuvent maintenant manquer."
  }
 }

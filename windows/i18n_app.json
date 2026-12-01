@@ -779,18 +779,6 @@
   "es": "La distribución de particiones no cabe en la zona real ({size}): {error}",
   "fr": "Le partitionnement ne tient pas dans la zone réelle ({size}) : {error}"
  },
- "Die Daten bleiben erhalten. Windows fragt anschließend nach Administratorrechten.": {
-  "en": "The data is kept. Windows will then ask for administrator rights.",
-  "it": "I dati restano intatti. Windows chiederà poi i diritti di amministratore.",
-  "es": "Los datos se conservan. Después Windows solicitará permisos de administrador.",
-  "fr": "Les données sont conservées. Windows demandera ensuite les droits d'administrateur."
- },
- "Der Auftrag läuft am PC im Hintergrund weiter. Fenster trotzdem schließen?": {
-  "en": "The job continues on this PC in the background. Close the window anyway?",
-  "it": "L'operazione continua sul PC in background. Chiudere comunque la finestra?",
-  "es": "La tarea continúa en el PC en segundo plano. ¿Cerrar la ventana de todos modos?",
-  "fr": "L'opération continue sur ce PC en arrière-plan. Fermer quand même la fenêtre ?"
- },
  "Dieser Datenträger hat 4K-Sektoren: MBR fasst damit bis 16 TB – manche älteren Geräte kommen damit aber nicht zurecht.": {
   "en": "This drive has 4K sectors: MBR can then hold up to 16 TB – but some older devices cannot handle that.",
   "it": "Questa unità ha settori da 4K: così MBR gestisce fino a 16 TB – ma alcuni dispositivi più vecchi non lo supportano.",
@@ -1415,12 +1403,6 @@
   "es": "Esto no se puede deshacer. A continuación, el sistema pedirá la contraseña de administrador.",
   "fr": "Cette opération est irréversible. Le système demandera ensuite le mot de passe administrateur."
  },
- "Die Daten bleiben erhalten. Anschließend fragt das System nach dem Administrator-Passwort.": {
-  "en": "The data is kept. The system will then ask for the administrator password.",
-  "it": "I dati vengono mantenuti. Poi il sistema chiederà la password di amministratore.",
-  "es": "Los datos se conservan. A continuación, el sistema pedirá la contraseña de administrador.",
-  "fr": "Les données sont conservées. Le système demandera ensuite le mot de passe administrateur."
- },
  "kein Browser gefunden": {
   "en": "no browser found",
   "it": "nessun browser trovato",
@@ -1972,12 +1954,6 @@
   "it": "Il download non è stato completato – esegui di nuovo il backup.",
   "es": "La descarga no ha terminado; vuelve a hacer la copia.",
   "fr": "Le téléchargement ne s'est pas terminé – veuillez sauvegarder à nouveau."
- },
- "Die Übertragung zwischen diesem PC und der PS5 läuft noch und bricht ab, wenn das Fenster geschlossen wird. Beim Wiederherstellen bleibt der Datenträger dann unvollständig beschrieben. Fenster trotzdem schließen?": {
-  "en": "The transfer between this PC and the PS5 is still running and stops if the window is closed. When restoring, the drive is then left only partly written. Close the window anyway?",
-  "it": "Il trasferimento tra questo PC e la PS5 è ancora in corso e si interrompe se chiudi la finestra. Durante il ripristino l'unità resterebbe scritta solo in parte. Chiudere comunque la finestra?",
-  "es": "La transferencia entre este PC y la PS5 sigue en curso y se interrumpe si se cierra la ventana. Al restaurar, la unidad quedaría escrita solo en parte. ¿Cerrar la ventana de todos modos?",
-  "fr": "Le transfert entre ce PC et la PS5 est toujours en cours et s'interrompt si la fenêtre est fermée. Lors d'une restauration, le support reste alors partiellement écrit. Fermer la fenêtre quand même ?"
  },
  "Angehakte Spiele löschen …": {
   "en": "Delete checked games …",
@@ -2668,12 +2644,6 @@
   "it": "Backup ZIP",
   "es": "Copia ZIP",
   "fr": "Sauvegarde ZIP"
- },
- "Ein vorhandener Spielstand mit gleichem Namen wird ersetzt. Das lässt sich nicht rückgängig machen.": {
-  "en": "An existing save game with the same name will be replaced. This cannot be undone.",
-  "it": "Un salvataggio esistente con lo stesso nome verrà sostituito. L'operazione non può essere annullata.",
-  "es": "Se sustituirá una partida guardada existente con el mismo nombre. Esto no se puede deshacer.",
-  "fr": "Une sauvegarde existante du même nom sera remplacée. Cette action est irréversible."
  },
  "Laufende Spiele vorher beenden.": {
   "en": "Close running games first.",
@@ -4294,5 +4264,119 @@
   "it": "vecchio salvataggio, conservato da un ripristino",
   "es": "partida antigua, conservada por una restauración",
   "fr": "ancienne sauvegarde, conservée par une restauration"
+ },
+ "Ohne SHA-256-Prüfsumme im Release wird dieses AppImage nicht selbst ersetzt.": {
+  "en": "Without a SHA-256 checksum in the release, this AppImage is not replaced automatically.",
+  "it": "Senza un checksum SHA-256 nella release, questa AppImage non viene sostituita automaticamente.",
+  "es": "Sin una suma de comprobación SHA-256 en la versión, esta AppImage no se reemplaza automáticamente.",
+  "fr": "Sans somme de contrôle SHA-256 dans la version, cette AppImage n'est pas remplacée automatiquement."
+ },
+ "Dieser Ort ist für den Helfer mit Administratorrechten nicht erreichbar (z. B. ein getrenntes Netzlaufwerk) – bitte einen anderen Ordner wählen.": {
+  "en": "The helper with administrator rights cannot reach this location (e.g. a disconnected network drive) – please choose another folder.",
+  "it": "L'helper con diritti di amministratore non raggiunge questa posizione (ad es. un'unità di rete disconnessa) – scegli un'altra cartella.",
+  "es": "El asistente con derechos de administrador no puede acceder a esta ubicación (p. ej., una unidad de red desconectada) – elige otra carpeta.",
+  "fr": "L'assistant doté des droits d'administrateur ne peut pas accéder à cet emplacement (p. ex. un lecteur réseau déconnecté) – veuillez choisir un autre dossier."
+ },
+ "Die Antwort der PS5 ist zu groß.": {
+  "en": "The PS5's response is too large.",
+  "it": "La risposta della PS5 è troppo grande.",
+  "es": "La respuesta de la PS5 es demasiado grande.",
+  "fr": "La réponse de la PS5 est trop volumineuse."
+ },
+ "Spiele auf diesem Datenträger: unbekannt": {
+  "en": "Games on this drive: unknown",
+  "it": "Giochi su questa unità: sconosciuti",
+  "es": "Juegos en esta unidad: desconocidos",
+  "fr": "Jeux sur ce support : inconnus"
+ },
+ "Die Spieleliste ließ sich nicht laden – „Aktualisieren“ versucht es erneut.": {
+  "en": "The game list could not be loaded – “Refresh” tries again.",
+  "it": "Impossibile caricare l'elenco dei giochi – «Aggiorna» riprova.",
+  "es": "No se pudo cargar la lista de juegos – «Actualizar» lo vuelve a intentar.",
+  "fr": "Impossible de charger la liste des jeux – « Actualiser » réessaie."
+ },
+ "Warteschlange angehalten – die übrigen Aufträge bleiben erhalten.": {
+  "en": "Queue paused – the remaining jobs are kept.",
+  "it": "Coda sospesa – le operazioni rimanenti vengono mantenute.",
+  "es": "Cola en pausa – las tareas restantes se conservan.",
+  "fr": "File d'attente suspendue – les opérations restantes sont conservées."
+ },
+ "Der Formatierer auf der PS5 wurde zwischendurch neu gestartet – das Ergebnis ist unbekannt. Den Auftrag bitte erneut starten.": {
+  "en": "The formatter on the PS5 was restarted in the meantime – the result is unknown. Please start the job again.",
+  "it": "Nel frattempo il formattatore sulla PS5 è stato riavviato – il risultato è sconosciuto. Avvia di nuovo l'operazione.",
+  "es": "Mientras tanto se reinició el formateador de la PS5 – el resultado es desconocido. Vuelve a iniciar la tarea.",
+  "fr": "Le formateur de la PS5 a redémarré entre-temps – le résultat est inconnu. Veuillez relancer l'opération."
+ },
+ "Verbindung zur PS5 verloren – es wird weiter versucht …": {
+  "en": "Connection to the PS5 lost – still trying …",
+  "it": "Connessione alla PS5 persa – nuovo tentativo in corso …",
+  "es": "Se perdió la conexión con la PS5 – se sigue intentando …",
+  "fr": "Connexion à la PS5 perdue – nouvelle tentative en cours …"
+ },
+ "Bitte erneut versuchen.": {
+  "en": "Please try again.",
+  "it": "Riprova.",
+  "es": "Vuelve a intentarlo.",
+  "fr": "Veuillez réessayer."
+ },
+ "Der Auftrag am PC wird beim Schließen abgebrochen.": {
+  "en": "The job on this PC is cancelled when the window is closed.",
+  "it": "L'operazione sul PC viene annullata alla chiusura.",
+  "es": "La tarea en el PC se cancela al cerrar.",
+  "fr": "L'opération sur ce PC est annulée à la fermeture."
+ },
+ "Ein vorhandener Spielstand mit gleichem Namen wird ersetzt – der bisherige Stand wird vorher bei den Sicherungen auf der PS5 abgelegt.": {
+  "en": "An existing save game with the same name will be replaced – its current state is stored with the backups on the PS5 first.",
+  "it": "Un salvataggio esistente con lo stesso nome verrà sostituito: lo stato attuale viene prima conservato tra i backup sulla PS5.",
+  "es": "Se sustituirá una partida guardada existente con el mismo nombre: su estado actual se guarda antes con las copias de seguridad en la PS5.",
+  "fr": "Une sauvegarde existante du même nom sera remplacée – son état actuel est d'abord conservé avec les sauvegardes sur la PS5."
+ },
+ "Diese Reste auf {name} ({dev}) gehören zu keinem gefundenen Spiel oder sind alte Spielstände, die ein Einspielen aufgehoben hat. Anhaken, was gelöscht werden soll:": {
+  "en": "These leftovers on {name} ({dev}) do not belong to any game found, or are old save games kept by a restore. Tick what should be deleted:",
+  "it": "Questi resti su {name} ({dev}) non appartengono a nessun gioco trovato oppure sono vecchi salvataggi conservati da un ripristino. Seleziona cosa eliminare:",
+  "es": "Estos restos en {name} ({dev}) no pertenecen a ningún juego encontrado o son partidas antiguas que una restauración conservó. Marca lo que se debe borrar:",
+  "fr": "Ces restes sur {name} ({dev}) n'appartiennent à aucun jeu trouvé ou sont d'anciennes sauvegardes conservées par une restauration. Cochez ce qu'il faut supprimer :"
+ },
+ "Diese alten Spielstände auf {name} ({dev}) hat ein Einspielen aufgehoben. Anhaken, was gelöscht werden soll:": {
+  "en": "These old save games on {name} ({dev}) were kept by a restore. Tick what should be deleted:",
+  "it": "Questi vecchi salvataggi su {name} ({dev}) sono stati conservati da un ripristino. Seleziona cosa eliminare:",
+  "es": "Estas partidas antiguas en {name} ({dev}) las conservó una restauración. Marca lo que se debe borrar:",
+  "fr": "Ces anciennes sauvegardes sur {name} ({dev}) ont été conservées par une restauration. Cochez ce qu'il faut supprimer :"
+ },
+ "Nichts ist vorgewählt.": {
+  "en": "Nothing is preselected.",
+  "it": "Nulla è preselezionato.",
+  "es": "No hay nada preseleccionado.",
+  "fr": "Rien n'est présélectionné."
+ },
+ "Alte Spielstände erst löschen, wenn der eingespielte Spielstand im Spiel funktioniert.": {
+  "en": "Only delete old save games once the restored save works in the game.",
+  "it": "Elimina i vecchi salvataggi solo quando il salvataggio ripristinato funziona nel gioco.",
+  "es": "Borra las partidas antiguas solo cuando la partida restaurada funcione en el juego.",
+  "fr": "Ne supprimez les anciennes sauvegardes que lorsque la sauvegarde restaurée fonctionne dans le jeu."
+ },
+ "Die Daten bleiben erhalten. Das Laufwerk wird dafür abgemeldet – geöffnete Dateien darauf vorher schließen, laufende Kopiervorgänge brechen sonst ab. Windows fragt anschließend nach Administratorrechten.": {
+  "en": "The data is kept. The drive is disconnected for this – close any open files on it first, otherwise running copy operations are aborted. Windows will then ask for administrator rights.",
+  "it": "I dati restano intatti. Per farlo l'unità viene scollegata – chiudi prima i file aperti su di essa, altrimenti le copie in corso si interrompono. Windows chiederà poi i diritti di amministratore.",
+  "es": "Los datos se conservan. Para ello la unidad se desconecta – cierra antes los archivos abiertos en ella; de lo contrario, las copias en curso se interrumpen. Después Windows solicitará permisos de administrador.",
+  "fr": "Les données sont conservées. Le lecteur est déconnecté pour cela – fermez d'abord les fichiers ouverts dessus, sinon les copies en cours sont interrompues. Windows demandera ensuite les droits d'administrateur."
+ },
+ "Die Daten bleiben erhalten. Das Laufwerk wird dafür ausgehängt – geöffnete Dateien darauf vorher schließen. Anschließend fragt das System nach dem Administrator-Passwort.": {
+  "en": "The data is kept. The drive is unmounted for this – close any open files on it first. The system will then ask for the administrator password.",
+  "it": "I dati vengono mantenuti. Per farlo l'unità viene smontata – chiudi prima i file aperti su di essa. Poi il sistema chiederà la password di amministratore.",
+  "es": "Los datos se conservan. Para ello la unidad se desmonta – cierra antes los archivos abiertos en ella. A continuación, el sistema pedirá la contraseña de administrador.",
+  "fr": "Les données sont conservées. Le lecteur est démonté pour cela – fermez d'abord les fichiers ouverts dessus. Le système demandera ensuite le mot de passe administrateur."
+ },
+ "Die Übertragung zwischen diesem PC und der PS5 läuft noch und bricht ab, wenn das Fenster geschlossen wird. Beim Wiederherstellen ist der Datenträger danach nicht nutzbar, bis er erneut wiederhergestellt oder formatiert wird. Fenster trotzdem schließen?": {
+  "en": "The transfer between this PC and the PS5 is still running and stops if the window is closed. When restoring, the drive is then unusable until it is restored again or formatted. Close the window anyway?",
+  "it": "Il trasferimento tra questo PC e la PS5 è ancora in corso e si interrompe se chiudi la finestra. Durante un ripristino l'unità non sarà poi utilizzabile finché non viene ripristinata di nuovo o formattata. Chiudere comunque la finestra?",
+  "es": "La transferencia entre este PC y la PS5 sigue en curso y se interrumpe si se cierra la ventana. Al restaurar, la unidad no se podrá usar después hasta restaurarla de nuevo o formatearla. ¿Cerrar la ventana de todos modos?",
+  "fr": "Le transfert entre ce PC et la PS5 est toujours en cours et s'interrompt si la fenêtre est fermée. Lors d'une restauration, le support est ensuite inutilisable jusqu'à une nouvelle restauration ou un formatage. Fermer la fenêtre quand même ?"
+ },
+ "Der Datenträger ist danach nicht nutzbar, bis er erneut wiederhergestellt oder formatiert wird.": {
+  "en": "The drive is then unusable until it is restored again or formatted.",
+  "it": "L'unità non sarà poi utilizzabile finché non viene ripristinata di nuovo o formattata.",
+  "es": "La unidad no se podrá usar después hasta restaurarla de nuevo o formatearla.",
+  "fr": "Le support est ensuite inutilisable jusqu'à une nouvelle restauration ou un formatage."
  }
 }

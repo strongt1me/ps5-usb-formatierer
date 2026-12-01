@@ -1,5 +1,5 @@
 """Meldungen und Rückfragen im Theme der Programme (hell/dunkel) - Ersatz für tkinter.messagebox mit denselben
-Aufrufen: showinfo, showwarning, showerror, askyesno, askokcancel (title, message, parent=..., icon=...).
+Aufrufen: showinfo, showwarning, showerror, askyesno, askokcancel, askyesnocancel (title, message, parent=..., icon=...).
 Die Windows-Standarddialoge wären im dunklen Modus grell weiß und zeigen Knöpfe in der Systemsprache."""
 import tkinter as tk
 from tkinter import ttk
@@ -106,3 +106,10 @@ def askyesno(title, message, parent=None, icon="question", default=None, **kw):
 def askokcancel(title, message, parent=None, icon="question", default=None, **kw):
     return _dialog(title, message, icon, [(_("OK"), True, "Accent.TButton"), (_("Abbrechen"), False, "TButton")],
                    parent, default=_second(icon, default), cancel=False)
+
+
+def askyesnocancel(title, message, parent=None, icon="question", default=None, **kw):
+    """wie tkinter.messagebox.askyesnocancel: Ja = True, Nein = False, Abbrechen/Esc/Schließen = None"""
+    pick = {"no": 1, "cancel": 2}.get(default, 2 if default is None and icon == "warning" else 0)
+    return _dialog(title, message, icon, [(_("Ja"), True, "Accent.TButton"), (_("Nein"), False, "TButton"),
+                                          (_("Abbrechen"), None, "TButton")], parent, default=pick, cancel=None)

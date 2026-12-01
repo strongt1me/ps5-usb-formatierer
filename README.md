@@ -108,7 +108,7 @@ Serial number check: if a different stick of the same model is plugged in meanwh
 <td colspan="3" valign="top">
 
 ### 💾 Back up & restore images
-Back up a whole drive as <code>.img.zst</code> – only used areas, compressed with zstd, with a <code>.sha256</code>. On the PS5 to internal storage, another USB drive or as a download; on the PC to any folder, even from sticks and SD cards with the write-protect switch on. Write it back with a check afterwards – also by uploading from a phone or PC. <code>zstd -d</code> turns the file into an ordinary image.
+Back up a whole drive as <code>.img.zst</code> – for exFAT and FAT32 only used areas, compressed with zstd, with a <code>.sha256</code>. On the PS5 to internal storage, another USB drive or as a download; on the PC to any folder, even from sticks and SD cards with the write-protect switch on. Write it back with a check afterwards – also by uploading from a phone or PC. <code>zstd -d</code> turns the file into an ordinary image.
 
 ### 🎮 Back up & restore save games
 Lists PS5 and PS4 save games with game name and user and backs them up as ZIP – as a download or on the PS5 itself (internal <code>/data/game_saves</code> or a USB drive's <code>game_saves</code>). Restoring works for any user, also on another PS5: the formatter creates a new save image, sets account and owner and adds it to the PS5's save database – like the PS5 Cooling Center, whose ZIP files (and those of Garlic SaveMgr) can be restored too. The current state is backed up first, a running game blocks changes, and backup and restore can be cancelled.
@@ -146,7 +146,7 @@ PC programs: F1 guide, F5 reload, Ctrl+1 … 5 pages, Ctrl+F search games, Ctrl+
 - **PKG files** show their game version and required firmware compared with what is installed on the PS5.
 - **Duplicates** are detected and show which version is older; “Select older version” pre-selects it. “Delete games …” removes games including their tile.
 - **Check games** compares images with their .sha256 file; “Create checksum” writes one for images that have none. Folder games get a checksum list (`<name>.manifest.sha256`) that reports changed, missing and new files.
-- **Clean up** finds leftovers (checksums or backport folders without a game, empty game folders) and deletes only what you tick.
+- **Clean up** finds leftovers (checksums or backport folders without a game, empty game folders, on internal storage also old saves a restore had to keep) and deletes only what you tick.
 - **Search and details:** the game list can be searched; a click on a game shows its details.
 - **Diagnostics:** the Windows app writes unexpected errors to a log and offers “Copy report” (Ctrl+Shift+B); the web page offers a copyable diagnostic report.
 
@@ -160,7 +160,7 @@ All files are in the [latest release](../../releases/latest). What changed in ea
 |---|---|
 | `PPSA86920.zip` | **App tile for the PS5:** unzip and copy the folder `PPSA86920` to `/data/homebrew/` (e.g. via FTP). ShadowMountPlus registers the app. |
 | `usb_format.elf` | **The formatter (payload).** The app starts it by itself, the PC program sends it via “Send ELF”; otherwise send it to the ELF loader manually (port 9021). |
-| `PS5-USB-Formatierer.exe` | **Windows program with PS5 features:** “On the PS5” (over the network), “On PC – for PS5”, “On PC – any format” – with the ELF built in. |
+| `PS5-USB-Formatierer.exe` | **Windows program with PS5 features:** “On the PS5” (over the network), “On the PC – for the PS5”, “On the PC – format freely” – with the ELF built in. |
 | `USB-Formatierer.exe` | **Windows program without PS5 features:** all file systems, partitions and expert mode. |
 | `PS5-USB-Formatierer-x86_64.AppImage`<br>`USB-Formatierer-x86_64.AppImage` | **The same two programs for Linux** as AppImage: make it executable (`chmod +x`) and start – no installation. For ARM64 (e.g. Raspberry Pi 4/5) use the files with `aarch64`. |
 | `PS5-USB-Formatierer-linux-x86_64.tar.gz`<br>`USB-Formatierer-linux-x86_64.tar.gz` | The same Linux programs as an archive: unpack and start (also as `aarch64`). |
@@ -223,6 +223,10 @@ The USB Formatter is licensed under the [GNU General Public License 3.0](LICENSE
 - `windows/mke2fs` – mke2fs from e2fsprogs 1.47.4 for ext2/3/4 on the PC, GPL, see `NOTICE.txt`
 - `usb_format/app/sce_module/libc.prx` – GPL-3.0-or-later, see `NOTICE.txt`
 - `usb_format/third_party/zstd` – zstd 1.5.7 (Meta Platforms) for the image backup, **BSD licence** (or GPL-2.0), see `LICENSE` there
+- `usb_format/third_party/sqlite3` – SQLite 3.46.0 for the PS5's save database, **public domain**
+- `usb_format/third_party/cjson` – cJSON 1.7.19 for `chives.json`, **MIT**, see `cJSON.h` there
+- `usb_format/third_party/libdeflate` – libdeflate 1.26 (unpacking and CRC-32 only) for ZIP files from other tools, **MIT**, see `COPYING` there
+- `usb_format/web/index.html` – QR code based on Project Nayuki's design, **MIT**
 
 Use at your own risk – back up important data first.
 

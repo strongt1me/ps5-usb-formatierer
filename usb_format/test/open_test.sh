@@ -22,6 +22,17 @@ chk "fremde Webseite (Origin) abgelehnt" "$(code -H 'Content-Type: application/j
 chk "Formular-POST abgelehnt" "$(code -d 'x=1' http://127.0.0.1:18092/api/open)" 415
 chk "GET abgelehnt" "$(code http://127.0.0.1:18092/api/open)" 405
 chk "Browser nur einmal geöffnet" "$(grep -c '\[Browser\]' "$W/log")" 1
+# lesende Anfragen: von der eigenen Seite und ohne Herkunftsangabe (PS5-Browser, Programme) erlaubt, von fremden Seiten nicht
+B=http://127.0.0.1:18092
+chk "GET ohne Herkunftsangabe (Programm, alter Browser)" "$(code $B/api/status)" 200
+chk "GET von der eigenen Seite (Sec-Fetch-Site: same-origin)" "$(code -H 'Sec-Fetch-Site: same-origin' $B/api/status)" 200
+chk "GET bei direkter Eingabe (Sec-Fetch-Site: none)" "$(code -H 'Sec-Fetch-Site: none' $B/api/status)" 200
+chk "GET von fremder Webseite (Sec-Fetch-Site: cross-site) abgelehnt" "$(code -H 'Sec-Fetch-Site: cross-site' $B/api/status)" 403
+chk "GET von anderem Port derselben Adresse (same-site) abgelehnt" "$(code -H 'Sec-Fetch-Site: same-site' "$B/api/library?refresh=1")" 403
+chk "GET mit fremder Origin abgelehnt" "$(code -H 'Origin: http://boese.example' $B/api/devices)" 403
+chk "die Seite selbst lässt sich von überall öffnen (Verknüpfung)" "$(code -H 'Sec-Fetch-Site: cross-site' $B/)" 200
+chk "Antworten lassen sich nicht in fremde Seiten einbetten (CORP)" \
+    "$(curl -s -D - -o /dev/null $B/avatar.png | tr -d '\r' | grep -ci '^Cross-Origin-Resource-Policy: same-origin$')" 1
 echo
 [ $fails -eq 0 ] && echo "Alle Tests bestanden." || echo "$fails Test(s) fehlgeschlagen."
 exit $((fails > 0))

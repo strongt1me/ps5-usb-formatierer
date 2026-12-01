@@ -234,14 +234,16 @@ def run_selftest(app_name, factory, extra=(), tabs=(), out=None):
             note(bool(t) and t != "Abbrechen", "Übersetzung %s vorhanden: Abbrechen = %s" % (code, t))
     except Exception as e:
         note(False, "Übersetzungstabelle: %r" % e)
-    if IS_WIN:
-        h = find_helper()
-        note(bool(h), "Helfer usbfmt_win.exe gefunden")
-        if h and getattr(sys, "frozen", False):
-            note(bool(HELPER_SHA256), "Helfer-Prüfsumme eingebaut")
-            if HELPER_SHA256:
-                with open(h, "rb") as f:
-                    note(hashlib.sha256(f.read()).hexdigest() == HELPER_SHA256, "Helfer stimmt mit der eingebauten Prüfsumme überein")
+    # beide Systeme (usbfmt_win.exe bzw. usbfmt_linux): ohne Helfer oder mit fremdem gehen keine Aufträge am PC
+    h = find_helper()
+    note(bool(h), "Helfer %s gefunden" % HELPER_NAME)
+    if h and not IS_WIN:
+        note(os.access(h, os.X_OK), "Helfer %s ausführbar" % HELPER_NAME)
+    if h and getattr(sys, "frozen", False):
+        note(bool(HELPER_SHA256), "Helfer-Prüfsumme eingebaut")
+        if HELPER_SHA256:
+            with open(h, "rb") as f:
+                note(hashlib.sha256(f.read()).hexdigest() == HELPER_SHA256, "Helfer stimmt mit der eingebauten Prüfsumme überein")
     for fn in extra:
         try:
             note(*fn())
@@ -588,6 +590,30 @@ def on_device(path, dev):
     return False
 
 
+def helper_path(path):
+    """Pfad für den Helfer mit Administratorrechten: Er läuft in einer eigenen Anmeldesitzung, in der es die
+    verbundenen Netzlaufwerke und subst-Laufwerke des Benutzers nicht gibt. Darum aufgelöst (Netzlaufwerk -> UNC-Pfad,
+    subst -> echter Ordner, Verknüpfungen -> Ziel). None, wenn der Ort sich nicht auflösen lässt (z. B. ein getrenntes
+    Netzlaufwerk, das noch als Laufwerksbuchstabe dasteht)."""
+    try:
+        full = os.path.realpath(os.path.abspath(path))
+    except (OSError, ValueError):
+        return None
+    if IS_WIN and full.startswith("\\\\?\\"):
+        # Volume ohne Laufwerksbuchstaben (in einen Ordner eingehängt): aufgelöst hieße es \\?\Volume{...}\..., und
+        # Gerätepfade nimmt der Helfer nicht an - der Ordnerpfad selbst gilt in jeder Sitzung
+        full = os.path.abspath(path)
+    if IS_WIN:
+        drive = os.path.splitdrive(full)[0]
+        if len(drive) == 2 and drive[1] == ":":
+            try:   # 4 = DRIVE_REMOTE: noch ein Netzlaufwerksbuchstabe, also nicht aufgelöst
+                if ctypes.windll.kernel32.GetDriveTypeW(drive + "\\") == 4:
+                    return None
+            except (AttributeError, OSError):
+                pass
+    return full
+
+
 class _ShellExecuteInfo(ctypes.Structure):
     _fields_ = [("cbSize", ctypes.c_ulong), ("fMask", ctypes.c_ulong), ("hwnd", ctypes.c_void_p),
                 ("lpVerb", ctypes.c_wchar_p), ("lpFile", ctypes.c_wchar_p), ("lpParameters", ctypes.c_wchar_p),
@@ -692,8 +718,10 @@ class _WinJob:
         # Helfer als Administrator an (Eigentümer: Administratoren), das Programm ohne Adminrechte dürfte sie dann
         # nicht lesen. os.mkdir erbt die Rechte des Temp-Ordners (dort steht der Benutzer selbst).
         self.tmpdir = None
+        # aufgelöst: liegt der Temp-Ordner hinter einer Junction/Verknüpfung, lehnt der Helfer die Pfade sonst ab
+        base = os.path.realpath(tempfile.gettempdir())
         for _attempt in range(20):
-            d = os.path.join(tempfile.gettempdir(), f"{TEMP_PREFIX}-{secrets.token_hex(8)}")
+            d = os.path.join(base, f"{TEMP_PREFIX}-{secrets.token_hex(8)}")
             try:
                 os.mkdir(d)
                 self.tmpdir = d
@@ -820,7 +848,7 @@ class PlainJob:
         if not exe:
             raise RuntimeError(_("Der Helfer {name} fehlt neben dem Programm.", name=HELPER_NAME))
         # läuft mit den eigenen Rechten: ein privater Ordner genügt (unter Linux verlangt der Helfer genau das)
-        self.tmpdir = tempfile.mkdtemp(prefix=TEMP_PREFIX + "-")
+        self.tmpdir = tempfile.mkdtemp(prefix=TEMP_PREFIX + "-", dir=os.path.realpath(tempfile.gettempdir()))   # aufgelöst (Junction/Symlink)
         self.out = os.path.join(self.tmpdir, "auftrag.txt")
         self.cancel_file = os.path.join(self.tmpdir, "abbruch")
         self.cancellable = False
@@ -923,8 +951,12 @@ def irreversible_admin_text():
 
 
 def data_kept_admin_text():
-    return _("Die Daten bleiben erhalten. Windows fragt anschließend nach Administratorrechten.") if IS_WIN \
-        else _("Die Daten bleiben erhalten. Anschließend fragt das System nach dem Administrator-Passwort.")
+    """Rückfrage vor Umbenennen und Sichern: Der Helfer meldet das Laufwerk dafür ab - unter Windows auch dann, wenn ein
+    Programm noch darauf schreibt (dessen Kopiervorgang bricht dann ab). Das muss vorher dastehen."""
+    return _("Die Daten bleiben erhalten. Das Laufwerk wird dafür abgemeldet – geöffnete Dateien darauf vorher schließen, "
+             "laufende Kopiervorgänge brechen sonst ab. Windows fragt anschließend nach Administratorrechten.") if IS_WIN \
+        else _("Die Daten bleiben erhalten. Das Laufwerk wird dafür ausgehängt – geöffnete Dateien darauf vorher "
+               "schließen. Anschließend fragt das System nach dem Administrator-Passwort.")
 
 
 # ---------------------------------------------------------------------- Auftragsverlauf
@@ -1696,9 +1728,13 @@ def release_file(found, app):
 
 def zsync_source(found, target):
     """Läuft dieses Programm als AppImage und liegt die .zsync-Datei im Release: (zsync-Link, AppImage-Link, Pfad des
-    laufenden AppImage) - dann lädt "Jetzt aktualisieren" nur die geänderten Teile (zsync_update). Sonst None."""
+    laufenden AppImage) - dann lädt "Jetzt aktualisieren" nur die geänderten Teile (zsync_update). Sonst None.
+    Nur mit SHA-256 von GitHub ("digest"): die .zsync-Datei bringt nur SHA-1 mit - darauf allein wird das laufende
+    Programm nicht ersetzt (dann wie unter Windows: herunterladen)."""
     appimage = os.environ.get("APPIMAGE", "")
     if IS_WIN or not target or not target[0].endswith(".AppImage") or not appimage or not os.path.isfile(appimage):
+        return None
+    if not re.fullmatch(r"[0-9a-f]{64}", str(found.get("digests", {}).get(target[0]) or "")):
         return None
     z = found.get("assets", {}).get(target[0] + ".zsync")
     if not z or not os.access(os.path.dirname(os.path.abspath(appimage)), os.W_OK):
@@ -1837,6 +1873,9 @@ def update_dialog(root, found, app):
                  "neu starten.")
     elif target[0].endswith(".AppImage"):
         hint = _("Unter Linux die geladene Datei ausführbar machen (chmod +x) und starten.")
+        if os.environ.get("APPIMAGE") and found.get("assets", {}).get(target[0] + ".zsync") and \
+                not found.get("digests", {}).get(target[0]):   # zsync wäre möglich, aber ohne SHA-256 nicht sicher genug
+            hint = _("Ohne SHA-256-Prüfsumme im Release wird dieses AppImage nicht selbst ersetzt.") + " " + hint
     else:
         hint = _("Unter Linux das Archiv entpacken und das Programm starten.")
     hint_lbl = ttk.Label(frm, text=hint, style="Hint.TLabel", wraplength=ui_theme.px(520), justify="left")

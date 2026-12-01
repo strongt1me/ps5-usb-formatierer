@@ -159,9 +159,10 @@ int mkfs_hfsplus(blkdev_t *d, uint64_t nsect, const char *label, uint32_t serial
 
     const uint32_t now = (uint32_t)(time(NULL) + HFS_EPOCH_DELTA);
     time_t t = time(NULL);
-    struct tm lt, *g = gmtime(&t);
-    struct tm gt = *g;
-    localtime_r(&t, &lt);
+    struct tm lt, gt;   /* gmtime_r/localtime_r: gmtime() teilte einen statischen Puffer mit allen Threads */
+    memset(&lt, 0, sizeof(lt));
+    memset(&gt, 0, sizeof(gt));
+    if (!gmtime_r(&t, &gt) || !localtime_r(&t, &lt)) return mk_fail("Die Uhrzeit ließ sich nicht lesen");
     gt.tm_isdst = lt.tm_isdst;
     const uint32_t now_local = now + (uint32_t)(int32_t)(mktime(&lt) - mktime(&gt));   /* Erstelldatum: Ortszeit */
 

@@ -58,7 +58,10 @@ jobs:
           git config --global --add safe.directory '*'
           for t in mke2fs mkfs.fat mkntfs fsck.exfat fsck.hfsplus e2fsck sfdisk; do command -v $t || echo "fehlt: $t"; done
 
+      # von Hand mit Tag: genau diesen Tag bauen, nicht den gewählten Zweig (seine Dateien ersetzen die des Releases)
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
 
       - uses: actions/setup-python@v7
         with:
@@ -113,8 +116,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        # TAG leer (push): ohne Argument = neuestes Release; ein leeres "" wäre ein Tag-Name
         run: |
-          gh release download $TAG --repo "$GITHUB_REPOSITORY" --pattern usb_format.elf --dir /tmp/elf
+          gh release download ${TAG:+"$TAG"} --repo "$GITHUB_REPOSITORY" --pattern usb_format.elf --dir /tmp/elf
 
       - name: AppImage tool (pinned version, checksum)
         run: |
@@ -193,6 +197,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
 
       - name: Tools
         run: |
@@ -255,6 +261,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
 
       - name: Tools
         run: |
@@ -275,6 +283,16 @@ jobs:
         if: matrix.san == ''
         working-directory: usb_format
         run: bash test/pc_flow_test.sh
+
+      - name: PC program queue - two copy jobs in a row against the test server (Xvfb)
+        if: matrix.san == ''
+        working-directory: usb_format
+        timeout-minutes: 10
+        run: |
+          trap 'pkill -x queue_srv || true' EXIT
+          bash test/queue_server.sh "$RUNNER_TEMP/queue"
+          xvfb-run -a python3 ../windows/tests/gui_queue_test.py 127.0.0.1:18129 \
+            || { echo "--- Server-Log:"; tail -n 30 "$RUNNER_TEMP/queue/log"; exit 1; }
 
       - name: Web interface - update notice and history (node, code from web/index.html)
         if: matrix.san == ''
@@ -304,7 +322,8 @@ jobs:
                    test/open_test.sh test/layout_test.sh test/devtest_test.sh test/library_test.sh test/fsck_test.sh \
                    test/features_test.sh test/delete_test.sh test/concurrency_test.sh test/parts_test.sh \
                    test/imgbak_test.sh test/backup_test.sh test/sha_test.sh test/tile_test.sh test/history_test.sh test/saves_test.sh test/move_test.sh \
-                   test/places_test.sh test/pkginfo_test.sh test/precheck_test.sh test/gverify_test.sh test/partials_test.sh test/orphans_test.sh test/manifest_test.sh test/compare_test.sh test/smp_test.sh test/toggle_test.sh test/fsread_fuzz.sh test/api_fuzz.sh; do
+                   test/places_test.sh test/pkginfo_test.sh test/precheck_test.sh test/gverify_test.sh test/partials_test.sh test/orphans_test.sh test/manifest_test.sh test/compare_test.sh test/smp_test.sh test/toggle_test.sh test/fsread_fuzz.sh test/api_fuzz.sh \
+                   test/saves_fuzz.sh; do
             echo "== $t"
             bash "$t" >/tmp/t.log 2>&1 && tail -n 1 /tmp/t.log || { cat /tmp/t.log; fails=$((fails + 1)); }
             if ls /tmp/san/* >/dev/null 2>&1; then cat /tmp/san/*; rm -f /tmp/san/*; fails=$((fails + 1)); fi

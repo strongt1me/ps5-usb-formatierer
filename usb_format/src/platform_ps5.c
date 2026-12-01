@@ -575,6 +575,12 @@ int plat_wait_replug(const usbdev_t *d, usbdev_t *out, progress_fn progress, vol
         if (f >= 0) { have_fp = stick_fp(f, d->ss, fp_before) == 0; close(f); }
     }
 
+    /* Was die PS5 noch nicht auf den Stick geschrieben hat (eben gelöschte oder umbenannte Spiele eines vorigen
+     * Auftrags, FTP einer anderen Payload), ginge beim Abziehen verloren - das Software-Abziehen wirkt wie ein
+     * Herausziehen. sync() stößt das Schreiben nur an, darum kurz warten. */
+    sync();
+    usleep(500 * 1000);
+
     for (int attempt = 0; attempt < REPLUG_ATTEMPTS; attempt++) {
         /* 1. Freigeben: Die PS5 gibt den Stick beim (Software-)Abziehen selbst frei, samt ihrer Spiegel */
         if (soft) {
@@ -805,7 +811,7 @@ int plat_external_mkfs(const usbdev_t *d, int fs, const char *label, uint32_t cl
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     char req[2400];
     int rl = snprintf(req, sizeof(req), "file:%s?args=%s\n", path, args);
-    if (send(s, req, (size_t)rl, 0) != rl) {
+    if (send(s, req, (size_t)rl, MSG_NOSIGNAL) != rl) {
         close(s);
         snprintf(err, errlen, T("%s ließ sich nicht starten"), tool);
         return -1;
@@ -853,7 +859,8 @@ int plat_external_mkfs(const usbdev_t *d, int fs, const char *label, uint32_t cl
     if (!extfs_succeeded(fs, out)) {
         /* Letzte sinnvolle Zeile als Fehlermeldung */
         char last[200] = "";
-        for (char *p = strtok(out, "\r\n\b"); p; p = strtok(NULL, "\r\n\b"))
+        char *sv = NULL;   /* strtok_r: strtok() hielte seinen Stand in einer Variable für alle Threads */
+        for (char *p = strtok_r(out, "\r\n\b", &sv); p; p = strtok_r(NULL, "\r\n\b", &sv))
             if (strlen(p) > 3) snprintf(last, sizeof(last), "%s", p);
         snprintf(err, errlen, T("%s ist fehlgeschlagen%s%s"), tool, last[0] ? ": " : "", last);
         return -1;

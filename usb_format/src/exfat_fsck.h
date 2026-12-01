@@ -9,6 +9,7 @@ typedef struct {
     int  code;          /* 0 fehlerfrei, 1 Fehler behoben, 4 Fehler übrig, 8 Prüfen nicht möglich */
     long dirs, files;   /* laut Zusammenfassung von fsck.exfat, -1 = unbekannt */
     long corrupted, fixed;
+    long deleted, truncated;   /* Eingriffe beim Reparieren: Verzeichniseinträge entfernt (mehrere je Datei/Ordner) / Dateien gekürzt */
     char log[2048];     /* letzte Meldungen von fsck.exfat (englisch) */
 } fsck_result_t;
 

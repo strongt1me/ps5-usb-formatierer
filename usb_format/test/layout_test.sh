@@ -9,8 +9,10 @@ export MTOOLS_SKIP_CHECK=1
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 
-gcc -Wall -Wextra -Werror -O2 -o "$W/mkfs_test" test/mkfs_test.c src/mkfs.c src/hfsplus.c src/upcase.c src/i18n.c src/i18n_table.c || exit 1
-gcc -Wall -Wextra -Werror -O2 -o "$W/fsread_test" test/fsread_test.c src/fsread.c || exit 1
+# shellcheck disable=SC2086
+gcc -Wall -Wextra -Werror -O2 ${HOST_CFLAGS:-} -o "$W/mkfs_test" test/mkfs_test.c src/mkfs.c src/hfsplus.c src/upcase.c src/i18n.c src/i18n_table.c || exit 1
+# shellcheck disable=SC2086
+gcc -Wall -Wextra -Werror -O2 ${HOST_CFLAGS:-} -o "$W/fsread_test" test/fsread_test.c src/fsread.c || exit 1
 
 fails=0
 ok()  { echo "OK      $1"; }
@@ -111,7 +113,8 @@ if mk "exFAT 1G, nur 256 MB nutzen" disk "$img" exfat $((1024 * MIB)) 512 FAKE 0
 fi
 
 echo "== Bezeichnung ändern ohne Formatieren =="
-gcc -Wall -Wextra -Werror -O2 -o "$W/label_test" test/label_test.c src/vollabel.c src/fsdetect.c src/fsread.c \
+# shellcheck disable=SC2086
+gcc -Wall -Wextra -Werror -O2 ${HOST_CFLAGS:-} -o "$W/label_test" test/label_test.c src/vollabel.c src/fsdetect.c src/fsread.c \
     src/mkfs.c src/hfsplus.c src/upcase.c src/i18n.c src/i18n_table.c || exit 1
 SZ=$((512 * MIB))
 lab() { "$W/label_test" get "$1" $SZ | sed -n 's/.*bezeichnung=//p'; }
@@ -144,6 +147,24 @@ run "exFAT ohne Bezeichnung: neue anlegen" "$W/label_test" set "$W/ohne.img" $SZ
 [ "$(lab "$W/ohne.img")" = NEU ] && ok "  liest NEU" || bad "  liest NEU"
 if "$W/label_test" set "$W/ohne.img" $SZ "ZU_LANG_FUER_FAT" >"$W/log" 2>&1; then bad "zu lange Bezeichnung angenommen"
 else ok "zu lange Bezeichnung abgelehnt"; fi
+# FAT32 mit kaputtem Bootsektor: Der Wurzelordner läge hinter der Partition. Dann darf GAR NICHTS geändert sein - auch
+# nicht Bootsektor und Kopie, die vor dem Eintrag im Wurzelordner geschrieben werden
+"$W/mkfs_test" disk "$W/kap.img" fat32 $SZ 512 ALT 0 --mbr --limit=$((128 * MIB)) >/dev/null
+python3 - "$W/kap.img" <<'EOF'
+import struct, sys
+f = open(sys.argv[1], 'r+b'); OFF = 1048576
+f.seek(OFF); bs = bytearray(f.read(512))
+bps, spc, rsvd, nf = struct.unpack_from('<H', bs, 11)[0], bs[13], struct.unpack_from('<H', bs, 14)[0], bs[16]
+data = (rsvd + nf * struct.unpack_from('<I', bs, 36)[0]) * bps
+# Wurzel-Cluster bei 200 MiB: hinter der Partition (endet bei 128 MiB), dort stehen Nullen ("freier Platz")
+struct.pack_into('<I', bs, 44, (200 * 1048576 - data) // (spc * bps) + 2)
+f.seek(OFF); f.write(bs)
+EOF
+cp "$W/kap.img" "$W/kap.vor"
+if "$W/label_test" set "$W/kap.img" $SZ "KAPUTT" >"$W/log" 2>&1; then bad "kaputtes FAT32 umbenannt"
+elif cmp -s "$W/kap.img" "$W/kap.vor"; then ok "kaputtes FAT32 (Wurzelordner außerhalb der Partition): abgelehnt, nichts geändert"
+else bad "kaputtes FAT32: abgelehnt, aber trotzdem geändert ($(cat "$W/log"))"; fi
+rm -f "$W/kap.img" "$W/kap.vor"
 
 echo
 [ $fails -eq 0 ] && echo "Alle Layout-Tests bestanden." || echo "$fails Test(s) fehlgeschlagen."
