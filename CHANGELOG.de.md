@@ -6,6 +6,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+## [2.6.75] – 2026-12-05
+
 ### Geändert
 
 - Laufwerke heißen jetzt usb0, usb1 … (wie auf der PS5) statt da0, da1 … – in der Weboberfläche, im PC-Programm und in den Meldungen. Ein nicht eingebundenes Laufwerk zeigt weiter seinen Gerätenamen.
@@ -966,7 +968,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 - App-Starter baut die Sandbox sauber ab.
 
-[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.74...HEAD
+[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.75...HEAD
+[2.6.75]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.75
 [2.6.74]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.74
 [2.6.73]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.73
 [2.6.72]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.72

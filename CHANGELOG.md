@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.75] – 2026-12-05
+
 ### Changed
 
 - Drives are now shown as usb0, usb1 … (the names the PS5 uses) instead of da0, da1 … in the web interface, the PC program and the messages. A drive that is not mounted still shows its device name.
@@ -966,7 +968,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.74...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.75...HEAD
+[2.6.75]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.75
 [2.6.74]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.74
 [2.6.73]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.73
 [2.6.72]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.72
