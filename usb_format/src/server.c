@@ -408,10 +408,51 @@ static void finish(int ok, const char *msg, const char *result) {
     plat_notify(msg ? msg : "");
 }
 
-/* "Modell (daN)" für Meldungen */
+/* Name, unter dem die PS5 das Laufwerk kennt ("usb1" = Einhängepunkt /mnt/usb1); ohne solchen Einhängepunkt der Gerätename (daN).
+ * Nur zur Anzeige - Aufträge und Zuordnungen laufen weiter über den Gerätenamen. */
+static struct { char name[16], shown[16]; } shown_memo[16];   /* zuletzt gesehener Anzeigename je Gerätename */
+static pthread_mutex_t shown_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static const char *dev_shown(const usbdev_t *d, char *buf, size_t n) {
+    snprintf(buf, n, "%s", d->name);
+    int found = 0;
+    for (int m = 0; m < d->nmounts && !found; m++) {
+        const char *p = d->mounts[m].path, *s = strrchr(p, '/');
+        if (s && !strncmp(s + 1, "usb", 3) && s[4] >= '0' && s[4] <= '9') { snprintf(buf, n, "%s", s + 1); found = 1; }
+    }
+    /* Während eines Auftrags ist der Stick oft ausgehängt (Neu-Anmelden, Prüfen): dann den zuletzt gesehenen Namen nehmen */
+    pthread_mutex_lock(&shown_lock);
+    int slot = -1;
+    for (int i = 0; i < 16; i++)
+        if (!strcmp(shown_memo[i].name, d->name)) { slot = i; break; }
+    if (found) {
+        if (slot < 0)
+            for (int i = 0; i < 16 && slot < 0; i++) if (!shown_memo[i].name[0]) slot = i;
+        if (slot < 0) slot = 0;
+        snprintf(shown_memo[slot].name, sizeof(shown_memo[slot].name), "%s", d->name);
+        snprintf(shown_memo[slot].shown, sizeof(shown_memo[slot].shown), "%s", buf);
+    } else if (slot >= 0) snprintf(buf, n, "%s", shown_memo[slot].shown);
+    pthread_mutex_unlock(&shown_lock);
+    return buf;
+}
+
+/* Anzeigename eines Orts aus seinem Pfad ("/mnt/usb1/…" -> "usb1"), sonst der Gerätename */
+static const char *path_shown(const char *dir, const char *dev, char *buf, size_t n) {
+    snprintf(buf, n, "%s", dev);
+    if (!strncmp(dir, "/mnt/usb", 8) && dir[8] >= '0' && dir[8] <= '9') {
+        size_t k = 8;
+        while (dir[k] >= '0' && dir[k] <= '9') k++;
+        if (dir[k] == '/' || !dir[k]) snprintf(buf, n, "%.*s", (int)(k - 5), dir + 5);
+    }
+    return buf;
+}
+
+/* "Modell (usbN)" für Meldungen */
 static const char *dev_title(const usbdev_t *d, char *buf, size_t n) {
-    if (d->model[0]) snprintf(buf, n, "%s (%s)", d->model, d->name);
-    else snprintf(buf, n, "%s", d->name);
+    char sh[32];
+    dev_shown(d, sh, sizeof(sh));
+    if (d->model[0]) snprintf(buf, n, "%s (%s)", d->model, sh);
+    else snprintf(buf, n, "%s", sh);
     return buf;
 }
 
@@ -587,6 +628,9 @@ static void history_job(const job_t *j, int ok, int cancelled, const char *msg) 
     if (j->dev.name[0]) {
         sb_add(&e, ",\"device\":");
         sb_str(&e, j->dev.name);
+        char shown[32];
+        sb_add(&e, ",\"usb\":");   /* Anzeigename wie auf der PS5 (usb1) */
+        sb_str(&e, dev_shown(&j->dev, shown, sizeof(shown)));
         sb_add(&e, ",\"model\":");
         sb_str(&e, j->dev.model);
         sb_add(&e, ",\"size\":%llu", (unsigned long long)j->dev.size);
@@ -1475,6 +1519,9 @@ static void api_devices(int c) {
         usbdev_t *d = &devs[i];
         sb_add(&b, "%s{\"name\":", i ? "," : "");
         sb_str(&b, d->name);
+        char shown[32];
+        sb_add(&b, ",\"usb\":");   /* Anzeigename wie auf der PS5 (usb1), sonst wie name */
+        sb_str(&b, dev_shown(d, shown, sizeof(shown)));
         sb_add(&b, ",\"model\":");
         sb_str(&b, d->model);
         sb_add(&b, ",\"format\":");
@@ -3393,6 +3440,9 @@ static void api_images(int c) {
         sb_str(&b, loc[i].root);
         sb_add(&b, ",\"device\":");
         sb_str(&b, loc[i].device);
+        char lsh[32];
+        sb_add(&b, ",\"usb\":");
+        sb_str(&b, path_shown(loc[i].dir, loc[i].device, lsh, sizeof(lsh)));
         sb_add(&b, ",\"fs\":");
         sb_str(&b, loc[i].fs);
         sb_add(&b, ",\"label\":");
@@ -3431,6 +3481,9 @@ static void api_images(int c) {
             sb_str(&b, loc[i].dir);
             sb_add(&b, ",\"device\":");
             sb_str(&b, loc[i].device);
+            char lsh[32];
+            sb_add(&b, ",\"usb\":");
+            sb_str(&b, path_shown(loc[i].dir, loc[i].device, lsh, sizeof(lsh)));
             sb_add(&b, ",\"bytes\":%llu,\"size\":%llu,\"used\":%llu,\"own\":%s,\"model\":", (unsigned long long)sb.st_size,
                    (unsigned long long)info.size, (unsigned long long)info.used, info.has_map ? "true" : "false");
             sb_str(&b, info.model);
@@ -3469,6 +3522,9 @@ static void api_images(int c) {
             sb_str(&b, loc[i].dir);
             sb_add(&b, ",\"device\":");
             sb_str(&b, loc[i].device);
+            char lsh[32];
+            sb_add(&b, ",\"usb\":");
+            sb_str(&b, path_shown(loc[i].dir, loc[i].device, lsh, sizeof(lsh)));
             sb_add(&b, ",\"ident\":");
             sb_str(&b, ps.ident);
             sb_add(&b, ",\"model\":");

@@ -747,6 +747,8 @@ function rekey(k) {
 
 /* Laufwerksname laut Geraet; bei SSD-Gehaeusen meldet sich nur der USB-Brueckenchip */
 function devTitle(d) { return d.model || tr("USB-Laufwerk"); }
+/* Name wie auf der PS5 (usb1); name (da1) bleibt der Schlüssel für Aufträge */
+function devUsb(d) { return d.usb || d.name; }
 function isBridge(model) { return /RTL92\d\d|JMS5\d\d|ASM\d{4}|ASMT|JMicron|NVME|to SATA/i.test(model || ""); }
 /* Platzhalter billiger Controller, z. B. "VendorCo ProductCode" oder "Generic Flash Disk" */
 function isGeneric(model) { return !model || /VendorCo|ProductCode|^Generic\b|Mass Storage|Flash Disk$/i.test(model); }
@@ -964,12 +966,12 @@ function renderDevices() {
     radio.tabIndex = -1;
     radio.disabled = blocked || busy;
     radio.checked = selected === devKey(d) && !selectedPlace;
-    radio.setAttribute("aria-label", devTitle(d) + ", " + d.name + ", " + fmtSize(d.size));
+    radio.setAttribute("aria-label", devTitle(d) + ", " + devUsb(d) + ", " + fmtSize(d.size));
     const body = el("div", "body");
     const top = el("div", "row");
     top.append(el("span", "n", devTitle(d)), el("span", "sz", fmtSize(d.size)));
     const meta = el("div", "m");
-    const parts = [d.name];
+    const parts = [devUsb(d)];
     if (isBridge(d.model)) parts.push(tr("SSD im USB-Gehäuse"));
     else if (d.model && isGeneric(d.model)) parts.push(tr("No-Name-Stick"));
     meta.appendChild(document.createTextNode(parts.join(" · ")));
@@ -1776,7 +1778,7 @@ function updateTabInfo() {
   const v = currentView(), d = currentDevice();
   $("n-games").textContent = v ? String(titlesOf(v).length || "") : "";
   $("n-pkg").textContent = v ? String(pkgsOfDevice(v).length || "") : "";
-  $("dzdrive").textContent = d ? q(devTitle(d)) + " (" + d.name + ", " + fmtSize(d.size) + ")" : "";
+  $("dzdrive").textContent = d ? q(devTitle(d)) + " (" + devUsb(d) + ", " + fmtSize(d.size) + ")" : "";
   $("dzwarn").textContent = d ? tr("Formatieren löscht alle Daten auf diesem Laufwerk.")
                               : tr("Oben das Laufwerk wählen, das formatiert werden soll.");
   $("tp-format").classList.toggle("calm", !d);
@@ -1858,7 +1860,7 @@ function update() {
 /* Meldung ohne den vorangestellten Gerätenamen ("SanDisk (da1): …") - nur wenn er wirklich vorn steht */
 function withoutDev(msg, d) {
   const i = msg.indexOf(": ");
-  return i > 0 && msg.slice(0, i).indexOf(d.name) >= 0 ? msg.slice(i + 2) : msg;
+  return i > 0 && (msg.slice(0, i).indexOf(devUsb(d)) >= 0 || msg.slice(0, i).indexOf(d.name) >= 0) ? msg.slice(i + 2) : msg;
 }
 
 /* Überschrift eines Prüfergebnisses - erst beim Anzeigen übersetzt, damit ein Sprachwechsel sie mitnimmt */
@@ -1948,7 +1950,7 @@ function setProgress(st) {
   $("status").classList.toggle("wait", wait);
   /* Abziehen/Einstecken: immer sagen, WELCHES Laufwerk - sonst zieht man womöglich die Spiele-SSD */
   const dev = devices.find(x => x.name === st.device);
-  const who = wait && dev ? q(devTitle(dev)) + " (" + dev.name + "): " : "";
+  const who = wait && dev ? q(devTitle(dev)) + " (" + devUsb(dev) + "): " : "";
   $("status").textContent = !st.step ? "" : wait || indet ? who + st.step + " …" : st.step + " … " + Math.round(st.percent) + " %" + (st.detail ? " · " + st.detail : "");
   const canCancel = st.busy !== false && cancellable(st);
   if (canCancel && $("cancel").hidden) { $("cancel").disabled = false; $("cancel").textContent = tr("Abbrechen"); }
@@ -2546,7 +2548,7 @@ $("start").addEventListener("click", async () => {
   notes.push(tr("Das lässt sich nicht rückgängig machen."));
   const ok = await dialog({
     title: tr("Alle Daten werden gelöscht"),
-    text: tr("{dev} wird als {fs} formatiert.", { dev: q(devTitle(d)) + " (" + d.name + ", " + fmtSize(d.size) + now + ")", fs: fsName }),
+    text: tr("{dev} wird als {fs} formatiert.", { dev: q(devTitle(d)) + " (" + devUsb(d) + ", " + fmtSize(d.size) + now + ")", fs: fsName }),
     extra, ack, text2: notes.join(" "), yes: tr("Formatieren"), yesCls: "danger solid"
   });
   if (ok === "yes") runJob("/api/format", formatBody(d));
@@ -2656,7 +2658,7 @@ function fillTargets(sel, targets, need) {
   let pick = -1;
   targets.forEach((x, i) => {
     const u = usageOf(x), small = !!(need && u && u.free < need), fat = x.format === "FAT32", mbps = readMbpsOf(x);
-    sel.add(new Option(q(devTitle(x)) + " (" + x.name + ")" + (u ? " · " + tr("{size} frei", { size: fmtSize(u.free) }) : "") +
+    sel.add(new Option(q(devTitle(x)) + " (" + devUsb(x) + ")" + (u ? " · " + tr("{size} frei", { size: fmtSize(u.free) }) : "") +
       (mbps ? " · " + tr("liest {n} MB/s", { n: Math.round(mbps) }) + (mbps < 40 ? " (" + tr("langsam") + ")" : "") : "") +
       (small ? " · " + tr("zu wenig Platz") : "") + (fat ? " · " + tr("FAT32: keine Dateien über 4 GB") : ""), x.name));
     if (pick < 0 && !small) pick = i;
@@ -3080,7 +3082,7 @@ async function loadImages() {
 function locName(device) {
   if (!device) return tr("intern");
   const x = devices.find(v => v.name === device);
-  return (x ? devTitle(x) + " (" + device + ")" : device) + (x && x.label ? " " + q(x.label) : "");
+  return (x ? devTitle(x) + " (" + devUsb(x) + ")" : device) + (x && x.label ? " " + q(x.label) : "");
 }
 
 function imgText(i) {
@@ -3166,7 +3168,7 @@ async function resumeBackup(d, p) {
   if (d.mounts.length) notes.push(tr("{dev} wird dafür kurz abgemeldet und danach von der PS5 wieder eingebunden.", { dev: q(devTitle(d)) }),
                                   tr("Spiele und Apps, die von diesem Laufwerk laufen, vorher beenden."));
   const ok = await dialog({ title: tr("Sicherung fortsetzen"), cls: "plain",
-    text: tr("{dev} wird ab {pct} % weitergesichert.", { dev: q(devTitle(d)) + " (" + d.name + ")", pct: p.used ? Math.max(1, Math.min(99, Math.floor(100 * p.done / p.used))) : 0 }),
+    text: tr("{dev} wird ab {pct} % weitergesichert.", { dev: q(devTitle(d)) + " (" + devUsb(d) + ")", pct: p.used ? Math.max(1, Math.min(99, Math.floor(100 * p.done / p.used))) : 0 }),
     extra, text2: notes.join(" "), yes: tr("Fortsetzen") });
   if (ok !== "yes") return;
   dlBackup = false;
@@ -3217,7 +3219,7 @@ $("bbackup").addEventListener("click", async () => {
                                   tr("Spiele und Apps, die von diesem Laufwerk laufen, vorher beenden."));
   notes.push(tr("Die Daten auf dem Laufwerk bleiben erhalten."));
   const ok = await dialog({ title: tr("Image sichern"), cls: "plain",
-    text: tr("{dev} wird gesichert nach: {dest}", { dev: q(devTitle(d)) + " (" + d.name + ", " + fmtSize(d.size) + ")",
+    text: tr("{dev} wird gesichert nach: {dest}", { dev: q(devTitle(d)) + " (" + devUsb(d) + ", " + fmtSize(d.size) + ")",
                                                     dest: $("imgdest").selectedOptions[0].text }),
     text2: notes.join(" "), yes: tr("Sichern") });
   if (ok !== "yes") return;
@@ -3336,7 +3338,7 @@ async function restoreAsk(d, i, file) {
   notes.push(tr("Das lässt sich nicht rückgängig machen."));
   const ok = await dialog({
     title: tr("Alle Daten werden überschrieben"),
-    text: tr("{dev} wird mit dem Image überschrieben.", { dev: q(devTitle(d)) + " (" + d.name + ", " + fmtSize(d.size) + ")" }),
+    text: tr("{dev} wird mit dem Image überschrieben.", { dev: q(devTitle(d)) + " (" + devUsb(d) + ", " + fmtSize(d.size) + ")" }),
     extra, ack: tr("Ich weiß, dass alles auf dem Laufwerk unwiderruflich überschrieben wird"), text2: notes.join(" "),
     yes: tr("Wiederherstellen"), yesCls: "danger solid"
   });
@@ -3604,7 +3606,7 @@ function historyList(entries) {
     const when = new Date((e.t || 0) * 1000);
     head.append(what, el("span", "hwhen", when.toLocaleString(LOCALE[LANG], { dateStyle: "short", timeStyle: "short" })));
     row.appendChild(head);
-    const dev = [e.model ? e.model + (e.device ? " (" + e.device + ")" : "") : e.device, e.size ? fmtSize(e.size) : "",
+    const dev = [e.model ? e.model + (e.device ? " (" + (e.usb || e.device) + ")" : "") : (e.usb || e.device), e.size ? fmtSize(e.size) : "",
                  e.fs || "", e.label ? q(e.label) : "", e.file || "",
                  e.count ? tr("{n} Spiele", { n: e.count }) : "",
                  e.secs >= 1 ? tr("{s} s", { s: Math.round(e.secs).toLocaleString(LOCALE[LANG]) }) : ""].filter(Boolean);
@@ -3680,7 +3682,7 @@ async function showDiagReport() {
              "Browser: " + navigator.userAgent, ""];
   L.push("Drives:");
   for (const d of (devs && devs.devices) || [])
-    L.push("  " + d.name + " · " + (d.model || "?") + " · " + (d.format || "?") + " · " + fmtSize(d.size) + (d.fake_real ? " · FAKE real " + fmtSize(d.fake_real) : "") +
+    L.push("  " + devUsb(d) + " · " + (d.model || "?") + " · " + (d.format || "?") + " · " + fmtSize(d.size) + (d.fake_real ? " · FAKE real " + fmtSize(d.fake_real) : "") +
            (d.mounts && d.mounts.length ? " · mounted, free " + fmtSize(d.mounts[0].free || 0) : " · not mounted"));
   if (libr) L.push("", "Library: " + libr.titles.length + " games, " + libr.pkgfiles.length + " pkg, " + libr.duplicates.length + " duplicates, " +
                    (libr.partials || []).length + " partial copies" + (libr.scanning ? " (scanning)" : ""));
@@ -3689,7 +3691,7 @@ async function showDiagReport() {
   L.push("", "Last jobs:");
   for (const e of ((hist && hist.entries) || []).slice(0, 8))
     L.push("  " + new Date((e.t || 0) * 1000).toISOString().slice(0, 16).replace("T", " ") + " · " + e.kind + " · " + (e.ok ? "ok" : e.cancelled ? "cancelled" : "FAILED") +
-           (e.device ? " · " + e.device : "") + (e.msg ? " · " + String(e.msg).slice(0, 220) : ""));
+           (e.device ? " · " + (e.usb || e.device) : "") + (e.msg ? " · " + String(e.msg).slice(0, 220) : ""));
   /* wer den Formatierer zuletzt gestoppt hat (ohne Adresse) und auffällige Zeilen des Kernel-Logs der PS5 */
   if (diag && diag.quits) {
     L.push("", "Last stops:");
@@ -4175,7 +4177,7 @@ $("bsavesload").addEventListener("click", loadSaves);
 
 /* Ort einer Sicherung als Text: intern oder Laufwerk, mit Ordner und freiem Platz */
 function savesLocText(l) {
-  const where = l.device ? (l.label ? q(l.label) + " (" + l.device + ")" : l.device) : tr("intern auf der PS5");
+  const where = l.device ? (l.label ? q(l.label) + " (" + (l.usb || l.device) + ")" : (l.usb || l.device)) : tr("intern auf der PS5");
   return where + " · " + l.dir + (l.free !== undefined ? " · " + tr("{size} frei", { size: fmtSize(l.free) }) : "");
 }
 
@@ -4379,7 +4381,7 @@ $("bsaverestore").addEventListener("click", async () => {
   const refresh = () => { yes.disabled = !checks.some(c => c.cb.checked); };
   const whereOf = b => {   /* wo die Sicherung liegt: intern oder Laufwerk (Name) - dieselbe Sicherung kann an mehreren Orten liegen */
     const l = (data.locations || []).find(x => x.dir === b.dir);
-    return l && l.device ? (l.label ? q(l.label) + " (" + l.device + ")" : l.device) : tr("intern auf der PS5");
+    return l && l.device ? (l.label ? q(l.label) + " (" + (l.usb || l.device) + ")" : (l.usb || l.device)) : tr("intern auf der PS5");
   };
   const stateOf = b => {   /* Vergleich der Sicherung mit dem Spielstand, wie er jetzt auf der PS5 liegt */
     const cur = savesList.find(x => sameSave(b, x));

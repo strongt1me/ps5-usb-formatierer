@@ -163,7 +163,7 @@ try:
             page.locator("#dlg button", has_text=label).first.click()
             page.wait_for_timeout(400)
 
-        dev("da0")
+        dev("usb0")
         page.wait_for_selector("#content .game", timeout=10000)
         names = page.locator("#content .game").all_inner_texts()
         if len(names) >= 5:
@@ -322,7 +322,7 @@ try:
         close_result()
 
         # Teilkopie anzeigen und verwerfen (liegt auf da1)
-        dev("da1")
+        dev("usb1")
         txt = page.inner_text("#content")
         check("Teilkopie eines abgebrochenen Kopierens" in txt, "Teilkopie wird auf dem Laufwerk gemeldet", txt[:200])
         page.locator("#content button:has-text('Teilkopie verwerfen')").first.click()
@@ -334,7 +334,7 @@ try:
             page.wait_for_timeout(250)
         check(not os.path.exists(W + "/mnt/usb1/.usbfmt-move"), "Teilkopie verwerfen: Zwischenordner ist weg")
         close_result()
-        dev("da0")
+        dev("usb0")
 
         # Warteschlange: zwei Kopieraufträge einstellen, dann nacheinander abarbeiten lassen
         for nm in ("Beta", "ohne"):
@@ -353,7 +353,7 @@ try:
         page.reload()   # die eingestellten Aufträge überstehen ein Neuladen der Seite
         page.wait_for_selector("#queue:not([hidden])", timeout=15000)
         check("2 Aufträge" in page.inner_text("#queue") or "2 jobs" in page.inner_text("#queue"), "Warteschlange: nach dem Neuladen noch da", page.inner_text("#queue"))
-        dev("da0")
+        dev("usb0")
         page.locator("#queue button", has_text="Warteschlange starten").click()
         for _ in range(120):
             if page.locator("#dlg:not([hidden])").count() and "Warteschlange abgearbeitet" in page.inner_text("#dlg"):
@@ -394,7 +394,7 @@ try:
         page.click("#diag")
         t = dlg_text()
         val = page.locator("#dlg textarea").input_value()
-        check("PS5-USB-Formatierer" in val and "Drives:" in val and "da0" in val and "Last jobs:" in val and "Browser:" in val and "serial" not in val.lower(),
+        check("PS5-USB-Formatierer" in val and "Drives:" in val and "usb0" in val and "Last jobs:" in val and "Browser:" in val and "serial" not in val.lower(),
               "Diagnose-Bericht: Version, Laufwerke, Aufträge, Browser (ohne Seriennummern)", val[:200])
         dlg_click("Schließen")
 
@@ -450,7 +450,7 @@ try:
                 pg.on("pageerror", lambda e: errors.append("pageerror: %s" % e))
                 pg.goto(URL)
                 pg.wait_for_selector("#devs .dev", timeout=15000)
-                for devname in ("da0", "intern"):
+                for devname in ("usb0", "intern"):
                     pg.locator("#devs .dev", has_text=devname).first.click()
                     pg.wait_for_timeout(500)
                     for tb in ("games", "pkg", "tools", "format", "saves"):
@@ -470,7 +470,7 @@ try:
         pg.on("pageerror", lambda e: errors.append("pageerror: %s" % e))
         pg.goto(URL)
         pg.wait_for_selector("#devs .dev", timeout=15000)
-        pg.locator("#devs .dev", has_text="da0").first.click()
+        pg.locator("#devs .dev", has_text="usb0").first.click()
         pg.wait_for_timeout(700)
         want = pg.evaluate("""() => [...document.querySelectorAll('button, select, input, [role=tab], [role=button], a[href]')]
             .filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && !e.disabled && !e.closest('[hidden]') && getComputedStyle(e).visibility !== 'hidden'; })

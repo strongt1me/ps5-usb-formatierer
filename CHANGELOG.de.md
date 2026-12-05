@@ -6,6 +6,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Laufwerke heißen jetzt usb0, usb1 … (wie auf der PS5) statt da0, da1 … – in der Weboberfläche, im PC-Programm und in den Meldungen. Ein nicht eingebundenes Laufwerk zeigt weiter seinen Gerätenamen.
+
 ## [2.6.74] – 2026-12-01
 
 ### Behoben

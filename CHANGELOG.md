@@ -6,6 +6,10 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Changed
+
+- Drives are now shown as usb0, usb1 … (the names the PS5 uses) instead of da0, da1 … in the web interface, the PC program and the messages. A drive that is not mounted still shows its device name.
+
 ## [2.6.74] – 2026-12-01
 
 ### Fixed

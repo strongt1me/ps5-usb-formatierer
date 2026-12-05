@@ -69,6 +69,11 @@ def save_settings(data, keep=()):
     pc_common.save_settings(APP_NAME, data, keep)
 
 
+def dev_shown(d):
+    """Name wie auf der PS5 (usb1) zur Anzeige; 'name' (da1) bleibt der Schlüssel für Aufträge"""
+    return d.get("usb") or d["name"]
+
+
 def dev_title(d):
     return d.get("model") or _("USB-Laufwerk")
 
@@ -649,7 +654,7 @@ def target_label(d, need=0, history=()):
     free = next((m.get("free") for m in d.get("mounts", []) if m.get("free") is not None), None)
     small = bool(need and free is not None and free < need)
     mbps = read_mbps(d, history)
-    text = f"{dev_title(d)} ({d['name']})" + (" · " + _("{size} frei", size=fmt_size(free)) if free is not None else "")
+    text = f"{dev_title(d)} ({dev_shown(d)})" + (" · " + _("{size} frei", size=fmt_size(free)) if free is not None else "")
     if mbps:
         text += " · " + _("liest {n} MB/s", n=round(mbps)) + (" (" + _("langsam") + ")" if mbps < 40 else "")
     if small:
@@ -671,10 +676,10 @@ def ask_move(root, dev, targets, names, pkg=False, extras="", copy_only=False, c
     frm = ttk.Frame(win, padding=(18, 14, 18, 14))
     frm.pack(fill="both", expand=True)
     shown = "\n".join("• " + n for n in names[:10]) + ("\n" + _("… und {n} weitere", n=len(names) - 10) if len(names) > 10 else "")
-    one = _("Dieses Paket wird von {name} ({dev}) auf das gewählte Laufwerk kopiert:", name=dev_title(dev), dev=dev["name"]) if pkg else \
-        _("Dieses Spiel wird von {name} ({dev}) auf das gewählte Laufwerk kopiert:", name=dev_title(dev), dev=dev["name"])
-    many = _("Diese {n} Pakete werden von {name} ({dev}) auf das gewählte Laufwerk kopiert:", n=len(names), name=dev_title(dev), dev=dev["name"]) if pkg else \
-        _("Diese {n} Spiele werden von {name} ({dev}) auf das gewählte Laufwerk kopiert:", n=len(names), name=dev_title(dev), dev=dev["name"])
+    one = _("Dieses Paket wird von {name} ({dev}) auf das gewählte Laufwerk kopiert:", name=dev_title(dev), dev=dev_shown(dev)) if pkg else \
+        _("Dieses Spiel wird von {name} ({dev}) auf das gewählte Laufwerk kopiert:", name=dev_title(dev), dev=dev_shown(dev))
+    many = _("Diese {n} Pakete werden von {name} ({dev}) auf das gewählte Laufwerk kopiert:", n=len(names), name=dev_title(dev), dev=dev_shown(dev)) if pkg else \
+        _("Diese {n} Spiele werden von {name} ({dev}) auf das gewählte Laufwerk kopiert:", n=len(names), name=dev_title(dev), dev=dev_shown(dev))
     ttk.Label(frm, text=(one if len(names) == 1 else many),
               wraplength=px(460), justify="left").pack(anchor="w")
     ttk.Label(frm, text=shown, justify="left").pack(anchor="w", pady=(px(6), px(10)))
@@ -805,13 +810,13 @@ def ask_orphans(root, dev, items):
     has_other = any(it.get("kind") != "save_old" for it in items)
     if not has_old:
         head = _("Diese Reste auf {name} ({dev}) gehören zu keinem gefundenen Spiel. Anhaken, was gelöscht werden soll:",
-                 name=dev_title(dev), dev=dev["name"])
+                 name=dev_title(dev), dev=dev_shown(dev))
     elif has_other:
         head = _("Diese Reste auf {name} ({dev}) gehören zu keinem gefundenen Spiel oder sind alte Spielstände, die ein "
-                 "Einspielen aufgehoben hat. Anhaken, was gelöscht werden soll:", name=dev_title(dev), dev=dev["name"])
+                 "Einspielen aufgehoben hat. Anhaken, was gelöscht werden soll:", name=dev_title(dev), dev=dev_shown(dev))
     else:
         head = _("Diese alten Spielstände auf {name} ({dev}) hat ein Einspielen aufgehoben. Anhaken, was gelöscht werden soll:",
-                 name=dev_title(dev), dev=dev["name"])
+                 name=dev_title(dev), dev=dev_shown(dev))
     ttk.Label(frm, text=head, wraplength=px(560), justify="left").pack(anchor="w")
     kinds = {"sidecar": _("Prüfsumme/Info ohne Spiel"), "backport": _("Backport-Ordner ohne Spiel"), "empty": _("leerer Spielordner"),
              "save_old": _("alter Spielstand, beim Einspielen aufgehoben")}
@@ -2089,7 +2094,7 @@ class App(tk.Tk):
             return
         ans = messagebox.askyesnocancel(
             _("Sicherung fortsetzen"),
-            _("{dev} wird ab {pct} % weitergesichert.", dev=f"{dev_title(dev)} ({dev['name']})", pct=self._part_pct(part)) +
+            _("{dev} wird ab {pct} % weitergesichert.", dev=f"{dev_title(dev)} ({dev_shown(dev)})", pct=self._part_pct(part)) +
             "\n\n" + self._replug_note(dev) +
             _("Mit Prüfung des bisherigen Stands: Die schon gesicherten Teile des Laufwerks werden noch einmal gelesen und "
               "verglichen. Nur so ist sicher, dass sich daran seit der Unterbrechung nichts geändert hat (empfohlen).") +
@@ -2321,7 +2326,7 @@ class App(tk.Tk):
         if not loc.get("device"):
             where = _("intern auf der PS5")
         else:
-            where = loc["device"] + (" " + quote(loc["label"]) if loc.get("label") else "")
+            where = (loc.get("usb") or loc["device"]) + (" " + quote(loc["label"]) if loc.get("label") else "")
         free = " · " + _("{size} frei", size=fmt_size(loc["free"])) if loc.get("free") is not None else ""
         return f"{where} · {loc['dir']}{free}"
 
@@ -2749,7 +2754,7 @@ class App(tk.Tk):
         if d.get("label") and fmt:
             fmt += " " + quote(d["label"])
         where = _("gesperrt") if d["locked"] else _("eingebunden") if d["mounts"] else _("frei")
-        parts = [f"{dev_title(d)} ({d['name']})", fmt_size(d["size"])] + ([fmt] if fmt else []) + [where]
+        parts = [f"{dev_title(d)} ({dev_shown(d)})", fmt_size(d["size"])] + ([fmt] if fmt else []) + [where]
         if d.get("fake_real"):
             parts.append(_("GEFÄLSCHT – echt nur {size}", size=fmt_size(d["fake_real"])))
         n = len(self.games.get(d["name"], []))
@@ -2766,7 +2771,7 @@ class App(tk.Tk):
                 pills.append((_("1 Spiel") if n == 1 else _("{n} Spiele", n=n), ""))
             if k:
                 pills.append((f"{k} PKG", ""))
-            return {"text": f"{dev_title(d)} ({d['name']})", "title": dev_title(d), "size": "", "sub": d["name"],
+            return {"text": f"{dev_title(d)} ({dev_shown(d)})", "title": dev_title(d), "size": "", "sub": dev_shown(d),
                     "pills": pills, "used": None, "last": ""}
         fmt = d.get("format") or ""
         fmt = {"leer": _("leer"), "keine Partition": _("ohne Partition"),
@@ -2779,7 +2784,7 @@ class App(tk.Tk):
         n = len(self.games.get(d["name"], []))
         if n:
             pills.append((_("1 Spiel") if n == 1 else _("{n} Spiele", n=n), ""))
-        sub = d["name"] + (" · " + quote(d["label"]) if d.get("label") else "")
+        sub = dev_shown(d) + (" · " + quote(d["label"]) if d.get("label") else "")
         used = None
         tot = sum(m.get("total", 0) for m in d["mounts"])
         if tot:
@@ -2871,8 +2876,8 @@ class App(tk.Tk):
             return
         names = [f"• {x.get('name')} ({fmt_size(x.get('size', 0))})" for x in picked]
         shown = "\n".join(names[:10]) + ("\n" + _("… und {n} weitere", n=len(names) - 10) if len(names) > 10 else "")
-        head = _("Dieses Paket wird von {name} ({dev}) gelöscht:", name=dev_title(dev), dev=dev["name"]) if len(picked) == 1 else \
-            _("Diese Pakete werden von {name} ({dev}) gelöscht:", name=dev_title(dev), dev=dev["name"])
+        head = _("Dieses Paket wird von {name} ({dev}) gelöscht:", name=dev_title(dev), dev=dev_shown(dev)) if len(picked) == 1 else \
+            _("Diese Pakete werden von {name} ({dev}) gelöscht:", name=dev_title(dev), dev=dev_shown(dev))
         if not messagebox.askokcancel(_("Pakete löschen"), f"{head}\n\n{shown}\n\n" + _("Laufende Spiele vorher beenden. Das lässt sich "
                                                                                           "nicht rückgängig machen."),
                                       icon="warning", default="cancel", parent=self):
@@ -2935,7 +2940,7 @@ class App(tk.Tk):
                 shown += "\n" + _("… und {n} weitere", n=len(copied) - 10)
             if copied and messagebox.askyesno(_("Kopie fertig – Originale löschen?"),
                                               msg + "\n\n" + shown + "\n\n" + _("Originale jetzt von {name} ({dev}) löschen?",
-                                                                                 name=dev_title(dev), dev=dev["name"]),
+                                                                                 name=dev_title(dev), dev=dev_shown(dev)),
                                               icon="warning", default="no", parent=self):
                 self._pkg_delete_keys(copied)
 
@@ -3581,7 +3586,7 @@ class App(tk.Tk):
             limit = 0   # die Prüfung testet den ganzen Stick erneut
         if not self._confirm(
                 _("Alle Daten werden gelöscht"),
-                _("{name} ({dev}, {size}) wird als {fs} formatiert.", name=dev_title(dev), dev=dev["name"],
+                _("{name} ({dev}, {size}) wird als {fs} formatiert.", name=dev_title(dev), dev=dev_shown(dev),
                   size=fmt_size(dev["size"]), fs=fs_text) + "\n\n" + replug_text +
                 _("Das lässt sich nicht rückgängig machen."),
                 _("Formatieren"), ack):
@@ -3640,9 +3645,9 @@ class App(tk.Tk):
         shown = "\n".join("• " + n for n in names[:10])
         if len(names) > 10:
             shown += "\n" + _("… und {n} weitere", n=len(names) - 10)
-        head = _("Dieses Spiel wird von {name} ({dev}) gelöscht:", name=dev_title(dev), dev=dev["name"]) \
+        head = _("Dieses Spiel wird von {name} ({dev}) gelöscht:", name=dev_title(dev), dev=dev_shown(dev)) \
             if len(names) == 1 else _("Diese {n} Spiele werden von {name} ({dev}) gelöscht:", n=len(names),
-                                      name=dev_title(dev), dev=dev["name"])
+                                      name=dev_title(dev), dev=dev_shown(dev))
         tiles = _("Die Kacheln werden auch von der PS5-Startseite entfernt.") if uninstall else \
             _("Die Kacheln bleiben auf der Startseite (ohne Spiel).")
         free = next((m.get("free") for m in dev.get("mounts", []) if m.get("free") is not None), None)
@@ -3782,7 +3787,7 @@ class App(tk.Tk):
         if (not now or (target.get("size") and now.get("size") != target["size"])
                 or (ident_then and ident_now and ident_now != ident_then)):
             return _("Unter {dev} steckt inzwischen ein anderer Datenträger als bei der Auswahl. Abgebrochen – es wurde "
-                     "nichts kopiert.", dev=target["name"])
+                     "nichts kopiert.", dev=dev_shown(target))
         return None
 
     def _queue_finish(self):
@@ -3860,7 +3865,7 @@ class App(tk.Tk):
         if not messagebox.askokcancel(
                 _("Teilkopie verwerfen"),
                 _("Die unvollständige Kopie auf {name} ({dev}) ({size}) wird gelöscht. Die Originale bleiben unberührt.",
-                  name=dev_title(dev), dev=dev["name"], size=fmt_size(part)), icon="warning", default="cancel", parent=self):
+                  name=dev_title(dev), dev=dev_shown(dev), size=fmt_size(part)), icon="warning", default="cancel", parent=self):
             return
         if self.busy or not self.api:   # während der Rückfrage begonnen oder getrennt
             return
@@ -4046,7 +4051,7 @@ class App(tk.Tk):
         if not messagebox.askokcancel(
                 _("Prüfsumme erstellen"),
                 _("Für diese Spiele auf {name} ({dev}) wird eine Prüfsummen-Datei neben dem Abbild bzw. Ordner angelegt:", name=dev_title(dev),
-                  dev=dev["name"]) + f"\n\n{shown}\n\n" +
+                  dev=dev_shown(dev)) + f"\n\n{shown}\n\n" +
                 _("Abbilder: <Name>.sha256; Ordner-Spiele: <Name>.manifest.sha256 mit einer Prüfsumme je Datei. Alles wird ganz gelesen. "
                   "Vorhandene Prüfsummen-Dateien bleiben unberührt; geschrieben wird nur die neue Datei neben dem Spiel."), parent=self):
             return
@@ -4092,7 +4097,7 @@ class App(tk.Tk):
         skipped = len(picked) - len(imgs)
         title = _("Spiele deaktivieren") if not offs else _("Spiele aktivieren") if not ons else _("Spiele umschalten")
         if not messagebox.askokcancel(
-                title, _("Auf {name} ({dev}):", name=dev_title(dev), dev=dev["name"]) + "\n\n" + "\n".join(lines) + "\n\n" +
+                title, _("Auf {name} ({dev}):", name=dev_title(dev), dev=dev_shown(dev)) + "\n\n" + "\n".join(lines) + "\n\n" +
                 _("Deaktivierte Abbilder bekommen die Endung .off – ShadowMountPlus bindet sie dann nicht mehr ein. Aktivieren "
                   "entfernt .off wieder. Es ändert sich nur der Dateiname; Inhalt und Rechte bleiben unverändert.") +
                 ("\n\n" + _("Ordner-Spiele bleiben unverändert: {n}", n=skipped) if skipped else ""), parent=self):
@@ -4130,7 +4135,7 @@ class App(tk.Tk):
         shown = "\n".join("• " + n for n in names[:10]) + ("\n" + _("… und {n} weitere", n=len(names) - 10) if len(names) > 10 else "")
         if not messagebox.askokcancel(
                 _("Spiele prüfen"),
-                _("Diese Spiele auf {name} ({dev}) werden geprüft:", name=dev_title(dev), dev=dev["name"]) + f"\n\n{shown}\n\n" +
+                _("Diese Spiele auf {name} ({dev}) werden geprüft:", name=dev_title(dev), dev=dev_shown(dev)) + f"\n\n{shown}\n\n" +
                 _("Das Spiel wird ganz gelesen und mit der Prüfsummen-Datei daneben verglichen (Abbild: .sha256, Ordner: .manifest.sha256) – "
                   "bei großen Spielen dauert das. Bei Ordnern werden geänderte, fehlende und neue Dateien gezählt. Es wird nichts verändert."), parent=self):
             return
@@ -4200,7 +4205,7 @@ class App(tk.Tk):
                 shown += "\n" + _("… und {n} weitere", n=len(copied) - 10)
             if copied and messagebox.askyesno(_("Kopie fertig – Originale löschen?"),
                                               msg + "\n\n" + shown + "\n\n" + _("Originale jetzt von {name} ({dev}) löschen?",
-                                                                                 name=dev_title(dev), dev=dev["name"]),
+                                                                                 name=dev_title(dev), dev=dev_shown(dev)),
                                               icon="warning", default="no", parent=self):
                 self._delete_keys(api, copied, [games[k] for k in copied])
 
@@ -4259,7 +4264,7 @@ class App(tk.Tk):
             where = _("intern auf der PS5")
         else:
             d = next((x for x in self.ps5_devices if x["name"] == loc["device"]), None)
-            where = (f"{dev_title(d)} ({loc['device']})" if d else loc["device"]) + \
+            where = (f"{dev_title(d)} ({loc.get('usb') or loc['device']})" if d else (loc.get('usb') or loc['device'])) + \
                 (" " + quote(loc["label"]) if loc.get("label") else "")
         free = " · " + _("{size} frei", size=fmt_size(loc["free"])) if loc.get("free") is not None else ""
         return where + free
@@ -4322,7 +4327,7 @@ class App(tk.Tk):
             return
         title = _("Image sichern")
         locs = [loc for loc in imgs.get("locations", []) if loc.get("device") != dev["name"]]
-        choice = ask_choice(self, title, _("{name} ({dev}, {size}) sichern nach:", name=dev_title(dev), dev=dev["name"],
+        choice = ask_choice(self, title, _("{name} ({dev}, {size}) sichern nach:", name=dev_title(dev), dev=dev_shown(dev),
                                            size=fmt_size(dev["size"])),
                             [self._loc_text(loc) for loc in locs] + [_("auf diesen PC (Datei speichern …)")], _("Weiter"))
         if choice is None:
@@ -4345,7 +4350,7 @@ class App(tk.Tk):
             self.settings["image_dir"] = os.path.dirname(path)
             self._save_settings()
         target = path if to_pc else self._loc_text(locs[choice])
-        if not self._confirm(title, _("{name} ({dev}, {size}) wird gesichert nach:", name=dev_title(dev), dev=dev["name"],
+        if not self._confirm(title, _("{name} ({dev}, {size}) wird gesichert nach:", name=dev_title(dev), dev=dev_shown(dev),
                                       size=fmt_size(dev["size"])) + "\n   " + target + "\n\n" + self._replug_note(dev) +
                              _("Gesichert werden nur die belegten Bereiche, gepackt mit zstd; daneben entsteht eine "
                                ".sha256-Datei. Die Daten auf dem Laufwerk bleiben erhalten."), _("Sichern")):
@@ -4459,7 +4464,7 @@ class App(tk.Tk):
             return " · ".join(x for x in (src, i.get("created", ""), fmt_size(i["size"]), where) if x)
 
         choice = ask_choice(self, title, _("{name} ({dev}, {size}) wiederherstellen aus:", name=dev_title(dev),
-                                           dev=dev["name"], size=fmt_size(dev["size"])),
+                                           dev=dev_shown(dev), size=fmt_size(dev["size"])),
                             [img_text(i) for i in images] + [_("einer Datei auf diesem PC (hochladen) …")], _("Weiter"))
         if choice is None:
             return
@@ -4505,7 +4510,7 @@ class App(tk.Tk):
         warn = (_("Darauf liegen {n} Spiele, die überschrieben werden.", n=len(games)) + "\n\n") if games else ""
         if not self._confirm(_("Alle Daten werden überschrieben"),
                              _("{name} ({dev}, {size}) wird mit dem Image überschrieben.", name=dev_title(dev),
-                               dev=dev["name"], size=fmt_size(dev["size"])) + "\n\n   " + "\n   ".join(lines) + "\n\n" +
+                               dev=dev_shown(dev), size=fmt_size(dev["size"])) + "\n\n   " + "\n   ".join(lines) + "\n\n" +
                              warn + self._replug_note(dev) +
                              (_("Die Datei wird dabei auf die PS5 hochgeladen.") + "\n\n" if path else "") +
                              _("Das lässt sich nicht rückgängig machen."), _("Wiederherstellen"),
