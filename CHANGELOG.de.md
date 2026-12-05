@@ -6,18 +6,20 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
-### Geändert
-
-- Spielstände werden genau wie im PS5 Cooling & System Center gesichert: „Sichern …“ kopiert die gewählten Titel unverändert und verschlüsselt nach `PS5-Sicherung/Spielstaende/<Datum_Zeit>` (USB-Laufwerk oder intern) mit `manifest.json` und `pruefsummen.sha256`; jede Datei wird zurückgelesen und mit ihrer Prüfsumme verglichen. Beide Programme sehen und nutzen die Sicherungen des anderen. Eine solche Sicherung passt nur zu der Konsole, auf der sie entstand.
-- „Wiederherstellen …“ zeigt Sicherungen („Sicherungen“) und ZIP-Dateien („ZIP-Dateien“) zusammen: Titel einer Sicherung lassen sich auf derselben Konsole zurückspielen, „Prüfen“ vergleicht jede Datei einer Sicherung mit ihrer Prüfsumme, ohne etwas zu ändern. Sicherungen einer anderen Konsole sind gekennzeichnet und lassen sich dort nicht zurückspielen.
-- Vor dem Zurückspielen einer Sicherung und vor dem Einspielen einer ZIP wird der jetzige Stand des Titels als eigene Sicherung abgelegt („Stand vor dem Zurückspielen“ / „Stand vor dem Einspielen“) – auf dem Laufwerk der Sicherung, am Ort der ZIP-Datei bzw. am beim Hochladen gewählten Ort. Lässt er sich nicht sichern, wird nichts geändert; beim Zurückspielen werden Dateien entfernt, die es in der Sicherung nicht gab.
-- Weboberfläche und PC-Programm sprechen bei ZIP-Dateien von „Einspielen“; der Verlauf nennt die neuen Aufträge.
+## [2.6.76] – 2026-12-05
 
 ### Hinzugefügt
 
 - „Als ZIP …“ liest je Spielstand eine ZIP-Datei aus (mit dem echten `sce_sys/param.sfo`, bei PS5-Spielständen mit `chives.json` – dasselbe Format wie Cooling Center und Garlic SaveMgr), nach `PS5-Sicherung/Spielstand-ZIP` oder als Download im Browser, für eine andere Konsole oder einen anderen Benutzer. Vorhandene Dateien werden nie überschrieben; ein abgebrochener oder gescheiterter Lauf entfernt seine ZIP-Dateien wieder. ZIP-Sicherungen älterer Fassungen (`game_saves`) erscheinen weiter unter „ZIP-Dateien“.
 - Unfertige Sicherungen (Kennzeichen `.ps5cc-unfertig`, etwa nach einem Stromausfall) werden gezählt und erwähnt, aber nicht angeboten.
 - Spielstände sichern, prüfen, zurückspielen, als ZIP auslesen und einspielen lässt sich abbrechen.
+
+### Geändert
+
+- Spielstände werden genau wie im PS5 Cooling & System Center gesichert: „Sichern …“ kopiert die gewählten Titel unverändert und verschlüsselt nach `PS5-Sicherung/Spielstaende/<Datum_Zeit>` (USB-Laufwerk oder intern) mit `manifest.json` und `pruefsummen.sha256`; jede Datei wird zurückgelesen und mit ihrer Prüfsumme verglichen. Beide Programme sehen und nutzen die Sicherungen des anderen. Eine solche Sicherung passt nur zu der Konsole, auf der sie entstand.
+- „Wiederherstellen …“ zeigt Sicherungen („Sicherungen“) und ZIP-Dateien („ZIP-Dateien“) zusammen: Titel einer Sicherung lassen sich auf derselben Konsole zurückspielen, „Prüfen“ vergleicht jede Datei einer Sicherung mit ihrer Prüfsumme, ohne etwas zu ändern. Sicherungen einer anderen Konsole sind gekennzeichnet und lassen sich dort nicht zurückspielen.
+- Vor dem Zurückspielen einer Sicherung und vor dem Einspielen einer ZIP wird der jetzige Stand des Titels als eigene Sicherung abgelegt („Stand vor dem Zurückspielen“ / „Stand vor dem Einspielen“) – auf dem Laufwerk der Sicherung, am Ort der ZIP-Datei bzw. am beim Hochladen gewählten Ort. Lässt er sich nicht sichern, wird nichts geändert; beim Zurückspielen werden Dateien entfernt, die es in der Sicherung nicht gab.
+- Weboberfläche und PC-Programm sprechen bei ZIP-Dateien von „Einspielen“; der Verlauf nennt die neuen Aufträge.
 
 ### Behoben
 
@@ -985,7 +987,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 - App-Starter baut die Sandbox sauber ab.
 
-[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.75...HEAD
+[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.76...HEAD
+[2.6.76]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.76
 [2.6.75]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.75
 [2.6.74]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.74
 [2.6.73]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.73
