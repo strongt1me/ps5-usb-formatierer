@@ -105,7 +105,7 @@ choose(last=False)
 kind, text = run(app._ps5_backup)
 check("Sichern intern auf der PS5", kind == "info" and "gesichert" in text, (kind, text))
 check("Ziele: intern, das andere eingebundene Laufwerk, dieser PC - nicht das Laufwerk selbst",
-      len(pick["options"]) == 3 and "da1" in pick["options"][1] and not any("da0" in o for o in pick["options"]),
+      len(pick["options"]) == 3 and "(usb1)" in pick["options"][1] and not any("usb0" in o or "da0" in o for o in pick["options"]),
       pick["options"])
 
 # Hochladen und zurückschreiben auf da1 (eingebunden)
