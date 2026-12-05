@@ -109,6 +109,7 @@ for n in ("a", "b"):
 
 env = dict(os.environ, USBFMT_IMAGES="%s/a.img:%s/b.img" % (W, W), USBFMT_MOUNTED="1,1", USBFMT_MOUNTROOT=W + "/mnt",
            USBFMT_DATA=W + "/cfg", USBFMT_FW="8.20", USBFMT_TARGET_FAT32="1", USBFMT_SAVES=W + "/home",
+           USBFMT_SYSDATA=W + "/sys", USBFMT_SAVEMNT_STORE=W + "/store", USBFMT_ACCOUNTS="Alex=1122334455667788;Sam=aabbccdd00112233",
            USBFMT_INTERNAL=W + "/data/homebrew", USBFMT_INTERNAL_BASE=W + "/data")
 os.makedirs(W + "/data/homebrew", exist_ok=True)
 srv = subprocess.Popen([SERVER], env=env, stdout=open(W + "/log", "w"), stderr=subprocess.STDOUT)
@@ -416,6 +417,73 @@ try:
             tab("saves")
             page.wait_for_timeout(1500)
             check(page.locator("#savespane .game, #savespane label").count() > 0, "Spielstände-Reiter zeigt Einträge", page.inner_text("#savespane")[:200], "Spielstände leer")
+
+            # wie im Cooling Center: Sichern (roh) → Prüfen → Zurückspielen, Als ZIP → Einspielen für einen gewählten Benutzer
+            def job_result(title, sec=40):
+                t = ""
+                for _ in range(sec * 4):
+                    if page.locator("#dlg:not([hidden])").count():
+                        t = page.inner_text("#dlg")
+                        if title in t:
+                            break
+                    page.wait_for_timeout(250)
+                close_result()
+                return t
+
+            page.locator("#saveslist label", has_text="Zweites Spiel").first.click()
+            page.wait_for_timeout(200)
+            page.click("#bsavedown")
+            t = dlg_text()
+            check("verschlüsselt" in t and "Spielstaende" in t, "Sichern: Dialog wie im Cooling Center (verschlüsselt, Ordner Spielstaende)", t[:300])
+            dlg_click("Sichern")
+            t = job_result("Spielstände gesichert")
+            check("zurückgelesen und geprüft" in t, "Sichern: rohe Sicherung geschrieben und geprüft", t[:300], "rohes Sichern")
+            raw = [d for d in os.listdir(W + "/mnt/usb0/PS5-Sicherung/Spielstaende")] if os.path.isdir(W + "/mnt/usb0/PS5-Sicherung/Spielstaende") else []
+            check(len(raw) == 1 and os.path.isfile(W + "/mnt/usb0/PS5-Sicherung/Spielstaende/%s/manifest.json" % (raw or ["-"])[0]),
+                  "Sichern: Ordner mit manifest.json auf dem Laufwerk (zuerst ein Laufwerk, nicht intern)", raw)
+            page.wait_for_timeout(1500)
+            check("gesichert am" in page.inner_text("#saveslist"), "Liste: Spielstand zeigt „gesichert am“ (rohe Sicherung zählt)", page.inner_text("#saveslist")[:300])
+
+            page.click("#bsaverestore")
+            t = dlg_text()
+            check("Sicherungen" in t and "Zweites Spiel" in t, "Wiederherstellen: Abschnitt „Sicherungen“ mit dem Spiel", t[:400])
+            page.locator("#dlg button", has_text="Prüfen").first.click()
+            t = job_result("Sicherung geprüft")
+            check("Prüfsummen überein" in t, "Prüfen: alle Dateien stimmen", t[:300], "Prüfen")
+
+            page.click("#bsaverestore")
+            dlg_text()
+            page.locator("#dextra .chev").first.click()
+            page.locator("#dextra label.chk", has_text="Zweites Spiel").nth(1).click()
+            check(page.is_enabled("#dyes"), "Wiederherstellen: Titel einer Sicherung wählbar", "")
+            dlg_click("Wiederherstellen")
+            t = job_result("Spielstände zurückgespielt")
+            check("Zurückgespielt: 1 Titel" in t and "vor-Zurueckspielen" in t, "Zurückspielen: ein Titel, Stand davor aufgehoben", t[:300], "Zurückspielen")
+
+            page.wait_for_timeout(1000)
+            if not page.locator("#saveslist input:checked").count():
+                page.locator("#saveslist label", has_text="Zweites Spiel").first.click()
+            page.click("#bsavezip")
+            dlg_text()
+            page.select_option("#dextra select", index=1)   # erster Ort auf der Konsole (nicht der Browser)
+            dlg_click("Auslesen")
+            t = job_result("ZIP-Dateien geschrieben")
+            check("eine je Spielstand" in t, "Als ZIP: eine ZIP-Datei je Spielstand", t[:300], "Als ZIP")
+
+            page.click("#bsaverestore")
+            t = dlg_text()
+            check("ZIP-Dateien" in t and "Als ZIP ausgelesen" in t and "Stand vor dem Zurückspielen" in t,
+                  "Wiederherstellen: ZIP-Dateien und der Stand vor dem Zurückspielen erscheinen", t[:500])
+            page.locator("#dextra label.chk:visible", has_text="Zweites Spiel").last.click()
+            page.wait_for_timeout(200)
+            check(not page.is_enabled("#dyes") and "keinem Benutzer" in page.inner_text("#dlg"),
+                  "Einspielen: ZIP ohne Benutzer verlangt die Wahl des Benutzers", page.inner_text("#dlg")[-300:])
+            page.select_option("#saveuserpick", "1c3f8a0e")
+            page.wait_for_timeout(200)
+            check(page.is_enabled("#dyes"), "Einspielen: nach der Wahl des Benutzers möglich", "")
+            dlg_click("Wiederherstellen")
+            t = job_result("Spielstand eingespielt")
+            check("vor-Einspielen" in t, "Einspielen: Stand davor als eigene Sicherung aufgehoben", t[:300], "Einspielen")
         else:
             bad("Spielstände-Reiter bei internem Speicher nicht sichtbar")
 

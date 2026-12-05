@@ -164,18 +164,6 @@ const char *saves_workdir(void) {
     return dir;
 }
 
-static void mkdirs(const char *path) {
-    char p[SP];
-    scpy(p, sizeof(p), path);
-    for (char *c = p + 1; *c; c++) {
-        if (*c != '/') continue;
-        *c = 0;
-        mkdir(p, 0777);
-        *c = '/';
-    }
-    mkdir(p, 0777);
-}
-
 static int mkdir_p(const char *path, mode_t mode) {
     char tmp[SP];
     if (snprintf(tmp, sizeof(tmp), "%s", path) >= (int)sizeof(tmp)) return ENAMETOOLONG;
@@ -563,6 +551,17 @@ int saves_title_is_app(const char *id) {
 
 static int (*g_game_check)(char *id, size_t n);
 void saves_set_game_check(int (*fn)(char *id, size_t n)) { g_game_check = fn; }
+
+int saves_game_running(char *id, size_t n) {
+    if (n) id[0] = 0;
+    return g_game_check ? g_game_check(id, n) : 0;
+}
+
+void saves_title_name(const char *title_id, char *out, size_t n) {
+    const char *home = plat_saves_dir();
+    if (n) out[0] = 0;
+    if (home && title_id && title_id[0]) title_name_of(home, title_id, out, n);
+}
 
 /* ── Spielstände auflisten ── */
 
@@ -1202,209 +1201,134 @@ done:
     return rc;
 }
 
-/* ── Sichern in eine Datei ── */
+/* ── „Als ZIP": je Spielstand eine ZIP-Datei in <Ort>/PS5-Sicherung/Spielstand-ZIP (wie das Cooling Center, savexport.c) ── */
 
-#define BACKUP_KEEP 3   /* je Spielstand und Ort: die neueste Sicherung und die zwei davor */
-
-static int is_version_name(const char *name, const char *prefix) {
-    size_t pl = strlen(prefix);
-    if (strncmp(name, prefix, pl) != 0 || name[pl] != '.' || strlen(name) != pl + 1 + 15 + 4 || strcmp(name + pl + 16, ".zip") != 0)
-        return 0;
-    for (int i = 0; i < 15; i++)
-        if (i == 8 ? name[pl + 1 + i] != '-' : !isdigit((unsigned char)name[pl + 1 + i])) return 0;
-    return 1;
-}
-
-static int cmp_str_desc(const void *a, const void *b) { return strcmp((const char *)b, (const char *)a); }
-
-static int g_rot_err;   /* Fehler beim Beiseitelegen der bisherigen Sicherung */
-static void rotate_backups(const char *dir, const char *prefix, const char *final_path, char *rotated, size_t rotsz) {
-    struct stat st;
-    g_rot_err = 0;
-    if (rotated && rotsz) rotated[0] = 0;
-    if (stat(final_path, &st) == 0 && S_ISREG(st.st_mode)) {
-        struct tm tmv;
-        char stamp[24], old[1400];
-        time_t t = st.st_mtime;
-        gmtime_r(&t, &tmv);
-        strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &tmv);
-        if (path_fmt(old, sizeof(old), "%s/%s.%s.zip", dir, prefix, stamp)) g_rot_err = ENAMETOOLONG;
-        else if (rename(final_path, old) != 0) g_rot_err = errno ? errno : EIO;
-        else if (rotated && rotsz) scpy(rotated, rotsz, old);
-    }
-    DIR *d = opendir(dir);
-    if (!d) return;
-    char (*names)[320] = malloc(sizeof(*names) * 256);
-    int n = 0;
-    struct dirent *e;
-    while (names && (e = readdir(d)) && n < 256)
-        if (is_version_name(e->d_name, prefix) && strlen(e->d_name) < sizeof(*names)) scpy(names[n++], sizeof(*names), e->d_name);
-    closedir(d);
-    if (names && n > BACKUP_KEEP - 1) {
-        qsort(names, (size_t)n, sizeof(*names), cmp_str_desc);
-        for (int i = BACKUP_KEEP - 1; i < n; i++) {
-            char p[1400];
-            if (!path_fmt(p, sizeof(p), "%s/%s", dir, names[i])) unlink(p);
-        }
-    }
-    free(names);
-}
-
-/* Dateiname für Ordner: Buchstaben, Ziffern, "_" und "-"; alles andere "_" */
-static void safe_name(char *dst, size_t n, const char *src) {
-    size_t i = 0;
-    for (; *src && i + 1 < n; src++) {
-        unsigned char c = (unsigned char)*src;
-        dst[i++] = (isalnum(c) && c < 0x80) || c == '_' || c == '-' ? (char)c : '_';
-    }
-    dst[i] = 0;
-    if (!i) scpy(dst, n, "Benutzer");
-}
-
-#define UNDO_TAG  "vorher-"
-#define UNDO_KEEP 3   /* je Spielstand: die drei neuesten Sicherungen "Stand vor dem Einspielen" */
-
-/* die ZIP-Datei, aus der gerade eingespielt wird: das Aufräumen der Stände davor lässt sie stehen, auch wenn sie selbst ein solcher
- * Stand ist (sonst wäre der Wiederherstellungspunkt weg, falls das Einspielen danach scheitert) */
-static const char *g_undo_keep;
-
-/* Hinweis der letzten Sicherung (etwa: Metadaten aus dem Spielstand selbst, Verknüpfungen nicht übernommen) */
+/* Hinweis der zuletzt geschriebenen ZIP-Datei (etwa: Metadaten aus dem Spielstand selbst, Verknüpfungen nicht übernommen) */
 static char g_last_note[600];
 const char *saves_last_note(void) { return g_last_note; }
 
-/* Sicherungen "<prefix>.vorher-<JJJJMMTT-HHMMSS>.zip" über die neuesten UNDO_KEEP hinaus löschen */
-static void prune_undo(const char *dir, const char *prefix) {
-    struct stat ks;
-    const int have_keep = g_undo_keep && stat(g_undo_keep, &ks) == 0;
+/* ZIP-Dateien, die nie fertig wurden (Strom weg, Laufwerk abgezogen): nur die eigenen, nur die unfertigen ("*.zip.partial";
+ * es läuft immer nur ein Auftrag, die Datei eines laufenden ist nie dort) */
+static void zipdir_sweep(const char *dir) {
     DIR *d = opendir(dir);
     if (!d) return;
-    char (*names)[320] = malloc(sizeof(*names) * 256);
-    int n = 0;
     struct dirent *e;
-    const size_t pl = strlen(prefix), tl = strlen(UNDO_TAG);
-    while (names && (e = readdir(d)) && n < 256) {
-        const size_t l = strlen(e->d_name);
-        if (l == pl + 1 + tl + 15 + 4 && !strncmp(e->d_name, prefix, pl) && e->d_name[pl] == '.' && !strncmp(e->d_name + pl + 1, UNDO_TAG, tl) &&
-            !strcmp(e->d_name + l - 4, ".zip"))
-            scpy(names[n++], sizeof(*names), e->d_name);
+    while ((e = readdir(d)) != NULL) {
+        const size_t n = strlen(e->d_name);
+        char p[SP];
+        struct stat st;
+        if (n > 12 && !strcmp(e->d_name + n - 12, ".zip.partial") && !path_fmt(p, sizeof(p), "%s/%s", dir, e->d_name) && lstat(p, &st) == 0 &&
+            S_ISREG(st.st_mode))
+            unlink(p);
     }
     closedir(d);
-    if (names && n > UNDO_KEEP) {
-        qsort(names, (size_t)n, sizeof(*names), cmp_str_desc);
-        for (int i = UNDO_KEEP; i < n; i++) {
-            char p[1400];
-            struct stat ps;
-            if (path_fmt(p, sizeof(p), "%s/%s", dir, names[i])) continue;
-            if (have_keep && stat(p, &ps) == 0 && ps.st_dev == ks.st_dev && ps.st_ino == ks.st_ino) continue;
-            unlink(p);
-        }
-    }
-    free(names);
 }
 
-/* eine Sicherung schreiben (ohne die Sperre: der Aufrufer hält sie). undo: als Stand vor dem Einspielen unter eigenem Namen
- * (<Titel>_<Name>.vorher-<Zeit>.zip) - die gewöhnliche Sicherung, aus der vielleicht gerade eingespielt wird, bleibt unberührt */
-static int backup_one(const save_info_t *s, const char *root, int undo, char *out, size_t outsz, char *rotated, size_t rotsz, saves_prog_fn prog,
-                      void *pctx, char *err, size_t errsz) {
+int saves_export_zip(const save_info_t *s, const char *outdir, const char *stamp, char *out, size_t outsz, saves_prog_fn prog, void *pctx,
+                     char *err, size_t errsz) {
+    if (op_enter(err, errsz)) return -1;
     int rc = -1, have_stage = 0;
-    char user[64], dir[1000], tmp[1300], final_path[1300], stamp[24] = "00000000-000000";
+    char fin[SP], tmp[SP];
+    const char *slot = !strncmp(s->save_dir, "sdimg_", 6) ? s->save_dir + 6 : s->save_dir;
     szw_t *z = NULL;
     xout_t o;
     memset(&o, 0, sizeof(o));
     prog_t p = {prog, pctx, s->size ? s->size : 1, 0, 0, 0, 0, 0};
     err[0] = 0;
-    safe_name(user, 40, s->username[0] ? s->username : s->uid);
-    {
-        time_t now = time(NULL);
-        struct tm tmv;
-        if (gmtime_r(&now, &tmv)) strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &tmv);
-    }
-    if (path_fmt(dir, sizeof(dir), "%s/%s_%s", root, user, s->uid) ||
-        (undo ? path_fmt(final_path, sizeof(final_path), "%s/%s_%s." UNDO_TAG "%s.zip", dir, s->title_id, s->save_dir, stamp)
-              : path_fmt(final_path, sizeof(final_path), "%s/%s_%s.zip", dir, s->title_id, s->save_dir)) ||
-        path_fmt(tmp, sizeof(tmp), "%s/.%s_%s.zip.tmp", dir, s->title_id, s->save_dir)) {
+    g_last_note[0] = 0;
+    if (path_fmt(fin, sizeof(fin), "%s/%s_%s_%s.zip", outdir, s->title_id, slot, stamp) || path_fmt(tmp, sizeof(tmp), "%s.partial", fin) ||
+        strlen(fin) + 3 >= outsz) {
         snprintf(err, errsz, "%s", T("Pfad zu lang"));
-        tmp[0] = 0;
         goto done;
     }
-    mkdirs(root);
-    mkdirs(dir);
+    if (!plat_path_drive_present(outdir)) {
+        snprintf(err, errsz, "%s", T("Das Laufwerk ist nicht mehr da (abgezogen oder ausgeworfen)."));
+        goto done;
+    }
     {
-        struct statvfs sv;
-        if (statvfs(root, &sv) == 0 && (uint64_t)sv.f_bavail * sv.f_frsize < s->size + FREE_MARGIN) {
-            snprintf(err, errsz, "%s", T("Am Ziel ist nicht mehr genug Platz frei."));
+        const int me = mkdir_p(outdir, 0755);
+        if (me) {
+            snprintf(err, errsz, T("Am Ziel lässt sich kein Ordner für die ZIP-Datei anlegen: %s"), strerror(me));
             goto done;
         }
     }
-    g_last_note[0] = 0;
-    const int er = export_stage(s, &p, &o, err, errsz);
-    if (er == 0) scpy(g_last_note, sizeof(g_last_note), o.note);
-    if (er == ECANCELED) { snprintf(err, errsz, "%s", T("Abgebrochen.")); goto done; }
-    if (er != 0) goto done;
-    have_stage = 1;
-    unlink(tmp);
-    z = szw_create(tmp);
-    if (!z) { snprintf(err, errsz, T("Zieldatei konnte nicht angelegt werden: %s"), strerror(errno)); goto done; }
+    zipdir_sweep(outdir);   /* ein abgezogener Stick ließ in einem früheren Lauf vielleicht seine unfertige Datei dort */
+    {
+        struct statvfs sv;
+        if (statvfs(outdir, &sv) != 0) {
+            snprintf(err, errsz, T("Der freie Platz am Ziel lässt sich nicht lesen: %s"), strerror(errno ? errno : EIO));
+            goto done;
+        }
+        if ((uint64_t)sv.f_bavail * sv.f_frsize < s->size + (32ull << 20)) {
+            snprintf(err, errsz, "%s", T("Am Ziel ist nicht genug Platz für die ZIP-Datei."));
+            goto done;
+        }
+    }
+    {
+        const int er = export_stage(s, &p, &o, err, errsz);
+        if (er == ECANCELED) { snprintf(err, errsz, "%s", T("Abgebrochen.")); goto done; }
+        if (er != 0) goto done;
+        scpy(g_last_note, sizeof(g_last_note), o.note);
+        have_stage = 1;
+    }
+    z = szw_create(tmp);   /* O_EXCL: eine fremde Datei dieses Namens bleibt unberührt */
+    if (!z) { snprintf(err, errsz, T("Die ZIP-Datei ließ sich nicht anlegen: %s"), strerror(errno ? errno : EIO)); goto done; }
     {
         char c[64];   /* die Zeit des Abbilds: die Liste der Sicherungen vergleicht sie mit dem Spielstand auf der PS5 */
         snprintf(c, sizeof(c), "usbfmt-mtime:%lld", (long long)o.img_mtime);
         szw_comment(z, c);
     }
-    const int zr = export_zip(z, "", &o, &p, 600, 1000, err, errsz);
-    if (zr == ECANCELED) { snprintf(err, errsz, "%s", T("Abgebrochen.")); goto done; }
-    if (zr != 0) goto done;
     {
-        const int fr = szw_finish(z);
-        z = NULL;
-        if (fr != SZ_OK) { snprintf(err, errsz, "%s", T("Schreibfehler: Datenträger voll oder nicht beschreibbar")); goto done; }
+        const int zr = export_zip(z, "", &o, &p, 600, 1000, err, errsz);
+        if (zr == ECANCELED) { snprintf(err, errsz, "%s", T("Abgebrochen.")); goto done; }
+        if (zr != 0) goto done;
     }
     {
-        char prefix[600];
-        if (!undo && !path_fmt(prefix, sizeof(prefix), "%s_%s", s->title_id, s->save_dir)) rotate_backups(dir, prefix, final_path, rotated, rotsz);
-        struct stat fs;
-        if (!undo && lstat(final_path, &fs) == 0) {   /* die bisherige ließ sich nicht beiseitelegen: nicht ersetzen */
-            snprintf(err, errsz, T("Die bisherige Sicherung ließ sich nicht als Vorversion beiseitelegen: %s"), strerror(g_rot_err ? g_rot_err : EIO));
-            goto done;
+        const int fr = szw_finish(z);   /* schreibt alles fest (fsync); bei einem Fehler ist die Datei weg */
+        z = NULL;
+        if (fr != SZ_OK) { snprintf(err, errsz, T("Die ZIP-Datei ließ sich nicht abschließen: %s"), strerror(errno ? errno : EIO)); goto done; }
+    }
+    {   /* eine Datei dieses Namens (dieselbe Sekunde, oder eine eigene der Person) wird nie ersetzt: dann "<Name>-2.zip" und so weiter */
+        struct stat ex;
+        if (lstat(fin, &ex) == 0) {
+            char base[SP];
+            scpy(base, sizeof(base), fin);
+            base[strlen(base) - 4] = 0;   /* ohne ".zip" */
+            int found = 0;
+            for (int k = 2; k < 100 && !found; k++) {
+                char cand[SP];
+                if (path_fmt(cand, sizeof(cand), "%s-%d.zip", base, k) || strlen(cand) >= outsz) break;
+                if (lstat(cand, &ex) != 0) { scpy(fin, sizeof(fin), cand); found = 1; }
+            }
+            if (!found) {
+                unlink(tmp);
+                snprintf(err, errsz, "%s", T("Am Ziel gibt es schon eine ZIP-Datei dieses Namens, und kein freier Name daneben fand sich."));
+                goto done;
+            }
         }
     }
-    if (rename(tmp, final_path) != 0) {
+    if (rename(tmp, fin) != 0) {
         const int re = errno ? errno : EIO;
-        if (rotated && rotated[0]) { (void)rename(rotated, final_path); rotated[0] = 0; }   /* die bisherige wieder unter ihrem Namen */
-        snprintf(err, errsz, T("Schreibfehler: %s"), strerror(re));
+        unlink(tmp);
+        snprintf(err, errsz, T("Die ZIP-Datei ließ sich nicht an ihren Platz legen: %s"), strerror(re));
         goto done;
     }
-    tmp[0] = 0;
     {   /* auch der Name im Ordner bleibt: ein Stick, der gleich nach "fertig" gezogen wird, muss die Datei unter ihrem Namen haben */
-        const int dfd = open(dir, O_RDONLY);
+        const int dfd = open(outdir, O_RDONLY);
         if (dfd >= 0) { (void)fsync(dfd); close(dfd); }
     }
-    if (undo) {
-        char prefix[600];
-        if (!path_fmt(prefix, sizeof(prefix), "%s_%s", s->title_id, s->save_dir)) prune_undo(dir, prefix);
-    }
-    scpy(out, outsz, final_path);
+    scpy(out, outsz, fin);
     rc = 0;
 done:
-    if (z) szw_abort(z);
-    if (tmp[0]) unlink(tmp);
+    if (z) szw_abort(z);   /* löscht die angefangene Datei */
     if (have_stage) xout_free(&o);
-    return rc;
-}
-
-int saves_backup_file(const save_info_t *s, const char *root, char *out, size_t outsz, char *rotated, size_t rotsz, saves_prog_fn prog,
-                      void *pctx, char *err, size_t errsz) {
-    if (rotated && rotsz) rotated[0] = 0;
-    if (op_enter(err, errsz)) return -1;
-    const int rc = backup_one(s, root, 0, out, outsz, rotated, rotsz, prog, pctx, err, errsz);
     op_leave();
     return rc;
 }
 
-int saves_backup_revert(const char *path, const char *rotated) {
+int saves_export_revert(const char *path) {
     if (!path || !path[0]) return 0;
-    if (unlink(path) != 0 && errno != ENOENT) return -1;   /* etwa ein abgezogenes Laufwerk: der Aufrufer sagt es */
-    if (rotated && rotated[0]) (void)rename(rotated, path);   /* die bisherige Sicherung wieder unter ihrem Namen */
-    return 0;
+    return unlink(path) != 0 && errno != ENOENT ? -1 : 0;   /* etwa ein abgezogenes Laufwerk: der Aufrufer sagt es */
 }
 
 /* Spielstände (Schlüssel) um alle übrigen Spielstände derselben Spiele erweitern - wie im PS5 Cooling Center: ein Spiel legt
@@ -2927,90 +2851,22 @@ static int user_exists(const char *home, const char *uid) {
            read_username(home, uid, name, sizeof(name)) == 0;
 }
 
-/* Vor dem Einspielen den jetzigen Stand des Spiels sichern (wie das Cooling Center: einmal je Spiel und Auftrag, alle seiner
- * Spielstände) - als gewöhnliche Sicherung unter undo_root, also in der Liste "Wiederherstellen" zu finden. done hält die schon
- * gesicherten Spiele dieses Auftrags ("<uid>/<Titel>#<Konsole>\n..."). 0 = gesichert oder nichts zu sichern, sonst -1 (err). */
-/* Rohkopie eines Spielstands (Abbild und bei PS4 der Schlüssel) als Stand davor, wenn er sich nicht auslesen lässt - etwa ein
- * beschädigter, der gerade ersetzt werden soll (wie das Cooling Center, dessen Stand davor immer eine Rohkopie ist). Nur auf
- * dieser PS5 brauchbar. <undo_root>/<Benutzer>_<uid>/roh/<Titel>_<Name>.<Zeit>.img (+ .bin). 0 oder -1 */
-static int undo_raw(const save_info_t *s, const char *undo_root, char *err, size_t errsz) {
-    char user[64], dir[1000], img[1300], bin[1300], stamp[24] = "00000000-000000";
-    time_t now = time(NULL);
-    struct tm tmv;
-    if (gmtime_r(&now, &tmv)) strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &tmv);
-    safe_name(user, 40, s->username[0] ? s->username : s->uid);
-    if (path_fmt(dir, sizeof(dir), "%s/%s_%s/roh", undo_root, user, s->uid) ||
-        path_fmt(img, sizeof(img), "%s/%s_%s.%s.img", dir, s->title_id, s->save_dir, stamp) ||
-        path_fmt(bin, sizeof(bin), "%s/%s_%s.%s.bin", dir, s->title_id, s->save_dir, stamp))
-        return efail(err, errsz, "%s", T("Pfad zu lang"));
-    mkdirs(dir);
-    struct statvfs sv;
-    if (statvfs(dir, &sv) == 0 && (uint64_t)sv.f_bavail * sv.f_frsize < s->size + MIN_FREE)
-        return efail(err, errsz, "%s", T("Am Ziel ist nicht mehr genug Platz frei."));
-    int e = copy_file(NULL, s->path, img, s->size, 0644);
-    if (!e && s->key_path[0]) e = copy_file(NULL, s->key_path, bin, 96, 0644);
-    if (e) {
-        unlink(img);
-        unlink(bin);
-        return efail(err, errsz, T("Schreibfehler: %s"), strerror(e));
-    }
-    /* je Spielstand bleiben die drei neuesten Rohkopien (<Titel>_<Name>.<Zeit>.img, Zeit 15 Zeichen) */
-    char prefix[600];
-    DIR *d = path_fmt(prefix, sizeof(prefix), "%s_%s.", s->title_id, s->save_dir) ? NULL : opendir(dir);
-    char (*names)[320] = d ? malloc(sizeof(*names) * 128) : NULL;
-    int nn = 0;
-    struct dirent *de;
-    const size_t pl = strlen(prefix);
-    while (names && (de = readdir(d)) && nn < 128) {
-        const size_t l = strlen(de->d_name);
-        if (l == pl + 15 + 4 && !strncmp(de->d_name, prefix, pl) && !strcmp(de->d_name + l - 4, ".img")) scpy(names[nn++], sizeof(*names), de->d_name);
-    }
-    if (d) closedir(d);
-    if (names && nn > 3) {
-        qsort(names, (size_t)nn, sizeof(*names), cmp_str_desc);
-        for (int i = 3; i < nn; i++) {
-            char p1[1400], p2[1400];
-            if (path_fmt(p1, sizeof(p1), "%s/%s", dir, names[i])) continue;
-            unlink(p1);
-            if (!path_fmt(p2, sizeof(p2), "%s", p1) && strlen(p2) > 4) { memcpy(p2 + strlen(p2) - 4, ".bin", 5); unlink(p2); }
-        }
-    }
-    free(names);
-    return 0;
-}
-
-static int undo_backup(const char *uid, const char *title, int ps4, const char *undo_root, char *done, size_t donesz, prog_t *p,
-                       int *saved, int *raw, char *err, size_t errsz) {
+/* Vor dem Einspielen den jetzigen Stand des Spiels sichern - einmal je Spiel und Auftrag (done hält die schon gesicherten Spiele:
+ * "<uid>/<Titel>#<Konsole>\n..."), über den Aufrufer (der Server: eine rohe Sicherung "…_vor-Einspielen_<Titel>" samt
+ * Spielstand-Datenbank, wie das Cooling Center). 0 = gesichert (*saved + 1) oder nichts zu sichern, ECANCELED, sonst -1 (err) */
+static int undo_once(const char *uid, const char *title, int ps4, saves_undo_fn undo, void *uctx, char *done, size_t donesz, int *saved,
+                     char *err, size_t errsz) {
     char key[64];
     snprintf(key, sizeof(key), "%s/%s#%s\n", uid, title, ps4 ? "PS4" : "PS5");
-    if (!undo_root || !undo_root[0] || (done && strstr(done, key))) return 0;
-    save_info_t *all = NULL;
-    int na = 0, rc = 0;
-    if (saves_scan(&all, &na) < 0) return efail(err, errsz, "%s", T("Die Spielstände der PS5 sind nicht erreichbar."));
-    for (int k = 0; k < na && rc == 0; k++) {
-        const save_info_t *s = &all[k];
-        if (strcmp(s->uid, uid) || strcmp(s->title_id, title) || strcmp(s->platform, ps4 ? "PS4" : "PS5")) continue;
-        char out[1300], e2[600] = "";
-        if (prog_stopped(p)) { rc = ECANCELED; break; }
-        if (backup_one(s, undo_root, 1, out, sizeof(out), NULL, 0, NULL, NULL, e2, sizeof(e2)) == 0) {
-            if (saved) (*saved)++;
-        } else if (prog_stopped(p)) {
-            rc = ECANCELED;
-        } else {
-            char e3[300] = "";
-            if (undo_raw(s, undo_root, e3, sizeof(e3)) == 0) {   /* ließ sich nicht auslesen: dann wenigstens roh */
-                if (raw) (*raw)++;
-            } else {
-                char both[1000];
-                snprintf(both, sizeof(both), "%s %s", e2, e3);
-                efail(err, errsz, T("Der jetzige Stand ließ sich nicht sichern, deshalb wurde nichts eingespielt. %s"), both);
-                rc = -1;
-            }
-        }
-    }
-    free(all);
-    if (rc == 0 && done && strlen(done) + strlen(key) < donesz) snprintf(done + strlen(done), donesz - strlen(done), "%s", key);
-    return rc;
+    if (done && strstr(done, key)) return 0;
+    int made = 0;
+    char e2[700] = "";
+    const int r = undo(uctx, uid, title, ps4, &made, e2, sizeof(e2));
+    if (r == ECANCELED) return ECANCELED;
+    if (r != 0) return efail(err, errsz, T("Der jetzige Stand ließ sich nicht sichern, deshalb wurde nichts eingespielt. %s"), e2);
+    if (made && saved) (*saved)++;
+    if (done && strlen(done) + strlen(key) < donesz) snprintf(done + strlen(done), donesz - strlen(done), "%s", key);
+    return 0;
 }
 
 int saves_target_uid(const char *uid, const char *fallback_uid, char *out, size_t n, char *err, size_t errsz) {
@@ -3046,13 +2902,17 @@ static void note_merge(char *note, size_t notesz, char *add) {
     }
 }
 
-int saves_restore_file(const char *zip_path, const char *uid, const char *fallback_uid, const char *undo_root, char *undo_done,
+int saves_restore_file(const char *zip_path, const char *uid, const char *fallback_uid, saves_undo_fn undo, void *undo_ctx, char *undo_done,
                        size_t undo_donesz, int *count, saves_prog_fn prog, void *pctx, char *note, size_t notesz, char *err, size_t errsz) {
     if (count) *count = 0;
     if (note && notesz) note[0] = 0;
     err[0] = 0;
     const char *home = plat_saves_dir();
     if (!home) { snprintf(err, errsz, "%s", T("Die Spielstände der PS5 sind nicht erreichbar.")); return -1; }
+    if (!undo) {   /* wie das Cooling Center: ohne Sicherung des Stands davor wird nichts eingespielt */
+        snprintf(err, errsz, "%s", T("Es gibt kein Ziel für die Sicherung des jetzigen Stands. Ohne Sicherung wird nichts eingespielt."));
+        return -1;
+    }
     char target[16] = "";
     if (saves_target_uid(uid, fallback_uid, target, sizeof(target), err, errsz) != 0) return -1;
     if (op_enter(err, errsz)) return -1;
@@ -3103,7 +2963,7 @@ int saves_restore_file(const char *zip_path, const char *uid, const char *fallba
     }
     /* der jetzige Stand jedes betroffenen Spiels, bevor etwas ersetzt wird */
     {
-        int saved = 0, raw = 0;
+        int saved = 0;
         for (int i = 0; i < nr; i++) {
             iinfo_t info;
             chives_t geo;
@@ -3112,20 +2972,13 @@ int saves_restore_file(const char *zip_path, const char *uid, const char *fallba
             inspect_root(z, roots[i], &info, &geo, &sfo, &sl);
             free(sfo);
             chives_free(&geo);
-            g_undo_keep = zip_path;
-            const int ur = undo_backup(target, info.title_id, info.ps4, undo_root, undo_done, undo_donesz, &p, &saved, &raw, err, errsz);
-            g_undo_keep = NULL;
+            const int ur = undo_once(target, info.title_id, info.ps4, undo, undo_ctx, undo_done, undo_donesz, &saved, err, errsz);
             if (ur == ECANCELED) { snprintf(err, errsz, "%s", T("Abgebrochen.")); goto done; }
             if (ur != 0) goto done;
         }
         if (saved && note && notesz) {
             const size_t on = strlen(note);
-            snprintf(note + on, notesz - on, T("%sDer Stand davor ist gesichert (%d Spielstände, in der Liste „Wiederherstellen“)."), on ? " " : "", saved);
-        }
-        if (raw && note && notesz) {
-            const size_t on = strlen(note);
-            snprintf(note + on, notesz - on, T("%s%d Spielstände ließen sich nicht auslesen; von ihnen liegt eine Rohkopie im Ordner „roh“ der Sicherungen (nur auf dieser PS5 brauchbar)."),
-                     on ? " " : "", raw);
+            snprintf(note + on, notesz - on, "%s%s", on ? " " : "", T("Der Stand davor ist als eigene Sicherung aufgehoben („vor-Einspielen“)."));
         }
     }
     /* noch einmal, direkt vor dem Ersetzen (das Sichern des Stands davor dauert): ein Spiel könnte den Spielstand gerade benutzen */
@@ -3229,18 +3082,19 @@ static int backup_info(const char *fp, const struct stat *st, const char *home, 
     return rc;
 }
 
-int saves_list_backups(const char *root, save_backup_t **out, int *count) {
+int saves_list_backups(const char *root, int flat, save_backup_t **out, int *count) {
     *out = NULL;
     *count = 0;
     DIR *rd = opendir(root);
     if (!rd) return -1;
     const char *home = plat_saves_dir();
     save_backup_t *arr = NULL;
-    int n = 0, cap = 0;
+    int n = 0, cap = 0, once = 0;
     struct dirent *ue;
-    while ((ue = readdir(rd)) && n < SAVES_MAX) {
+    while (n < SAVES_MAX && (flat ? !once++ : (ue = readdir(rd)) != NULL)) {
         char ud[1000];
-        if (ue->d_name[0] == '.' || path_fmt(ud, sizeof(ud), "%s/%s", root, ue->d_name)) continue;
+        if (flat) scpy(ud, sizeof(ud), root);   /* die ZIP-Dateien liegen direkt im Ordner */
+        else if (ue->d_name[0] == '.' || path_fmt(ud, sizeof(ud), "%s/%s", root, ue->d_name)) continue;
         DIR *dd = opendir(ud);
         struct dirent *fe;
         while (dd && (fe = readdir(dd)) && n < SAVES_MAX) {

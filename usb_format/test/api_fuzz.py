@@ -21,11 +21,12 @@ ROUTES = ["/api/backup", "/api/backup/download", "/api/backup/resume", "/api/can
           "/api/library/sizes", "/api/move", "/api/orphans", "/api/orphans/delete", "/api/partials/discard",
           "/api/pkg/delete", "/api/restore", "/api/restore/upload", "/api/saves", "/api/saves/backup",
           "/api/saves/backups", "/api/saves/download", "/api/saves/locations", "/api/saves/restore",
+          "/api/saves/raw/backup", "/api/saves/raw/verify", "/api/saves/raw/restore",
           "/api/saves/users", "/api/settings", "/api/speed", "/api/status", "/api/system", "/api/tile", "/", "/help",
           "/bg.jpg", "/avatar.png", "/api/nichts", "/api/../etc/passwd", "//api//info"]
 FIELDS = ["device", "size", "keys", "key", "path", "dest", "label", "fs", "replug", "repair", "uninstall", "ident",
           "lang", "confirm", "cluster", "scheme", "verify", "full", "folders", "limit", "extras", "theme", "scale_tv",
-          "scale_pc", "user", "users", "titles", "keep", "to", "copy", "pkgs", "tv", "pc", "refresh", "job"]
+          "scale_pc", "user", "users", "titles", "keep", "to", "copy", "pkgs", "tv", "pc", "refresh", "job", "root", "all", "paths", "uid"]
 STRINGS = ["da0", "da1", "da9", "", "../../etc/passwd", "/mnt/usb0/../../etc", "a" * 5000, "%00", "äöü\U0001F600",
            "1,2,3", ",,,", "ffffffff", "zzzz", "0", "-1", "18446744073709551616", "exfat", "fat32", "ntfs", "ext4", "hfsplus",
            "nan", "1e309", "\\u0000", "\"", "{}", "download", "PPSA00011", "true", "dark", "250", "9" * 40,

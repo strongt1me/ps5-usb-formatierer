@@ -114,4 +114,13 @@ void plat_fw_version(char *out, size_t n);
 /* Liegt path auf einem FAT32-Datenträger (einzelne Dateien höchstens 4 GB)? (Host: USBFMT_TARGET_FAT32 gesetzt) */
 int  plat_path_fat32(const char *path);
 
+/* Modell der Konsole (sceKernelGetHwModelName, sonst "PlayStation 5") und die letzten vier Zeichen der Seriennummer als
+ * "••••XXXX" (leer, wenn unbekannt) - genau wie das PS5 Cooling Center, dessen Sicherungen sich daran der Konsole zuordnen
+ * (Host: USBFMT_MODEL, USBFMT_SERIAL) */
+void plat_console_info(char *model, size_t mn, char *masked, size_t sn);
+
+/* Ist das Laufwerk eines Pfads unter /mnt/usbN bzw. /mnt/extN noch eingehängt? 1 für alle anderen Pfade. Ein abgezogener Stick
+ * lässt seinen Einhängepunkt als leeren Ordner der Systempartition zurück (Host: immer 1) */
+int  plat_path_drive_present(const char *path);
+
 #endif

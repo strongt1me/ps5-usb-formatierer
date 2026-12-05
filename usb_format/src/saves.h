@@ -55,30 +55,41 @@ int  saves_cleanup_stale(void);
 /* aufgehobene alte Spielstände ("…-JJJJMMTT-hhmmss.usbfmt-alt": Abbild, Schlüssel, Bild) - für "Aufräumen"; add je Datei */
 void saves_kept_list(void (*add)(void *ctx, const char *path), void *ctx);
 
-/* Spielstand als ZIP nach <root>/<Benutzer>_<uid>/<Titel>_<Name>.zip (erst daneben, dann umbenannt; die zwei vorigen bleiben
- * als <Titel>_<Name>.<JJJJMMTT-HHMMSS>.zip). Fortschritt: done von s->size. 0 = ok, sonst Fehlertext in err */
-int  saves_backup_file(const save_info_t *s, const char *root, char *out, size_t outsz, char *rotated, size_t rotsz, saves_prog_fn prog,
-                       void *pctx, char *err, size_t errsz);
-/* eine eben geschriebene Sicherung zurücknehmen (wie das Cooling Center bei einem gescheiterten Lauf): path löschen, die dabei
- * zur Vorversion gewordene Sicherung rotated (aus saves_backup_file, "" = keine) wieder unter ihren Namen */
-/* Hinweis der zuletzt geschriebenen Sicherung ("" = keiner); gilt bis zur nächsten */
+/* Ordner der ZIP-Dateien auf einem Ort (wie das Cooling Center): <Ort>/PS5-Sicherung/Spielstand-ZIP */
+#define SAVES_ZIPDIR "PS5-Sicherung/Spielstand-ZIP"
+/* „Als ZIP" wie das Cooling Center: der Spielstand als <outdir>/<Titel>_<Name>_<stamp>.zip (Name ohne "sdimg_", stamp
+ * JJJJMMTT-hhmmss in UTC, einer je Auftrag); erst "<Datei>.partial", dann umbenannt; eine Datei dieses Namens wird nie ersetzt
+ * (dann "-2" … "-99"). Fortschritt: done von s->size. 0 = ok und out = Pfad, sonst Fehlertext in err */
+int  saves_export_zip(const save_info_t *s, const char *outdir, const char *stamp, char *out, size_t outsz, saves_prog_fn prog, void *pctx,
+                      char *err, size_t errsz);
+/* eine eben geschriebene ZIP-Datei zurücknehmen (wie das Cooling Center: ein Lauf, der scheitert oder abgebrochen wird, nimmt
+ * alle seine ZIP-Dateien zurück). -1: ließ sich nicht löschen */
+int  saves_export_revert(const char *path);
+/* Hinweis der zuletzt geschriebenen ZIP-Datei ("" = keiner); gilt bis zur nächsten */
 const char *saves_last_note(void);
-int  saves_backup_revert(const char *path, const char *rotated);   /* -1: ließ sich nicht löschen */
 
 /* Läuft ein Spiel? (der Server meldet es: id = Titel). Das Einspielen fragt direkt vor dem Ersetzen noch einmal, nach der
  * Sicherung des Stands davor - wie das Cooling Center */
 void saves_set_game_check(int (*fn)(char *id, size_t n));
+/* Läuft ein Spiel (oder eine App)? 1 und id = Titel; 0 ohne Prüfung (saves_set_game_check nicht gesetzt) */
+int  saves_game_running(char *id, size_t n);
+/* Name eines Titels aus der Beschreibung der Konsole (appmeta: param.json bzw. param.sfo); leer, wenn unbekannt */
+void saves_title_name(const char *title_id, char *out, size_t n);
 
 /* Apps (YouTube, Browser, Systemanwendungen) bleiben unberührt: nicht gelistet, nicht gesichert, nie eingespielt (wie das
  * Cooling Center: param.json applicationCategoryType 0 bzw. param.sfo CATEGORY "g..." = Spiel, NPXS = App, unbekannt = Spiel) */
 int  saves_title_is_app(const char *title_id);
 
+/* Den jetzigen Stand eines Spiels vor dem Einspielen sichern (der Server: eine rohe Sicherung "…_vor-Einspielen_<Titel>" samt
+ * Spielstand-Datenbank, wie das Cooling Center). 0 = gesichert (*made = 1) oder nichts zu sichern (*made = 0), ECANCELED,
+ * sonst -1 mit Fehlertext in err */
+typedef int (*saves_undo_fn)(void *ctx, const char *uid, const char *title, int ps4, int *made, char *err, size_t errsz);
+
 /* Alle Spielstände einer ZIP-Datei (dieser App, des Cooling Center oder von Garlic SaveMgr) für den Benutzer uid einspielen.
  * uid NULL/leer: fallback_uid, sonst der einzige Benutzer der Konsole. Vorher wird der jetzige Stand jedes betroffenen Spiels
- * unter undo_root gesichert (<Titel>_<Name>.vorher-<Zeit>.zip; einmal je Spiel und Auftrag: undo_done merkt sich die Spiele,
- * NULL = keine solche Sicherung); scheitert das, wird nichts eingespielt. *count = eingespielte; note = Hinweise trotz Erfolg.
- * Fortschritt: done von total (Promille). 0 = ok, sonst Fehlertext in err */
-int  saves_restore_file(const char *zip_path, const char *uid, const char *fallback_uid, const char *undo_root, char *undo_done,
+ * über undo gesichert (einmal je Spiel und Auftrag: undo_done merkt sich die Spiele); ohne undo oder wenn das scheitert, wird nichts
+ * eingespielt. *count = eingespielte; note = Hinweise trotz Erfolg. Fortschritt: done von total (Promille). 0 = ok, sonst Fehlertext in err */
+int  saves_restore_file(const char *zip_path, const char *uid, const char *fallback_uid, saves_undo_fn undo, void *undo_ctx, char *undo_done,
                         size_t undo_donesz, int *count, saves_prog_fn prog, void *pctx, char *note, size_t notesz, char *err, size_t errsz);
 
 /* Benutzer, für den eingespielt wird: uid, sonst fallback_uid (wenn es ihn gibt), sonst der einzige Benutzer der PS5. 0 = out gefüllt */
@@ -108,8 +119,9 @@ typedef struct {
     time_t   mtime;         /* Zeit der Sicherungsdatei */
     int64_t  save_mtime;    /* jüngste Dateizeit im Spielstand (0 = unbekannt) */
 } save_backup_t;
-/* Sicherungen unter <root>/<Ordner>/<Datei>.zip auflisten (nur solche mit einem Spielstand im Wurzelordner) */
-int  saves_list_backups(const char *root, save_backup_t **out, int *count);
+/* Sicherungen unter <root>/<Ordner>/<Datei>.zip auflisten (nur solche mit einem Spielstand im Wurzelordner); flat: <root>/<Datei>.zip
+ * (der ZIP-Ordner des Cooling Center, ohne Benutzer) */
+int  saves_list_backups(const char *root, int flat, save_backup_t **out, int *count);
 
 /* Arbeitsordner für Zwischendateien (PS5: /data/usb_format/save_tmp) */
 const char *saves_workdir(void);

@@ -270,61 +270,101 @@ try:
           and not [f for f in os.listdir(os.path.join(DATA, "save_tmp")) if f.startswith("sdimg_")], data[:200].decode("utf-8", "replace"))
 
     # ------------------------------------------------------------------ Sichern und Liste der Sicherungen
-    print("== Sichern ==")
+    print("== Als ZIP ==")
     st, j = jreq("GET", "/api/saves/locations")
-    dest = j["locations"][0]["dir"] if st == 200 and j.get("locations") else ""
-    st, j, res = run_job("POST", "/api/saves/backup", {"keys": K1 + "\n" + KP, "dest": dest})
-    check("Sichern: Auftrag ok", st == 202 and res and res.get("ok"), str(res)[:300])
-    z1 = os.path.join(dest, "Alex_" + ALEX, "PPSA01234_sdimg_SAVEDATA00.zip")
-    zp = os.path.join(dest, "Alex_" + ALEX, "CUSA00001_sdimg_PS4DATA.zip")
-    check("Sicherungen liegen in <Benutzer>_<uid>/", os.path.exists(z1) and os.path.exists(zp))
+    L0 = j["locations"][0] if st == 200 and j.get("locations") else {}
+    root, zdir, dest = L0.get("root", ""), L0.get("zipdir", ""), L0.get("dir", "")
+    check("Orte: Ordner wie das Cooling Center", zdir == root + "/PS5-Sicherung/Spielstand-ZIP" and L0.get("rawdir") == root + "/PS5-Sicherung/Spielstaende"
+          and L0.get("internal") is True, str(L0))
+
+    def zips(tid, slot):
+        """die ZIP-Dateien eines Spielstands im ZIP-Ordner, älteste zuerst"""
+        pat = re.compile(r"%s_%s_\d{8}-\d{6}(-\d+)?\.zip" % (tid, slot))
+        return sorted((f for f in os.listdir(zdir) if pat.fullmatch(f)), key=lambda f: (os.path.getmtime(os.path.join(zdir, f)), f)) if os.path.isdir(zdir) else []
+
+    st, j, res = run_job("POST", "/api/saves/backup", {"keys": K1 + "\n" + KP, "root": root})
+    check("Als ZIP: Auftrag ok", st == 202 and res and res.get("ok") and "ZIP-Dateien geschrieben: 2" in res.get("message", ""), str(res)[:300])
+    z1 = os.path.join(zdir, zips("PPSA01234", "SAVEDATA00")[-1]) if zips("PPSA01234", "SAVEDATA00") else ""
+    zp = os.path.join(zdir, zips("CUSA00001", "PS4DATA")[-1]) if zips("CUSA00001", "PS4DATA") else ""
+    check("ZIP-Dateien liegen in PS5-Sicherung/Spielstand-ZIP als <Titel>_<Name>_<Zeit>.zip", z1 and zp and os.path.exists(z1) and os.path.exists(zp),
+          str(os.listdir(zdir) if os.path.isdir(zdir) else None))
+    check("... keine .partial übrig", not [f for f in os.listdir(zdir) if f.endswith(".partial")])
     st, j, res = run_job("POST", "/api/saves/backup", {"keys": ALEX + "/PPSA09999/sdimg_EXTRA2", "dest": dest})
-    check("Sichern eines Spielstands sichert alle Spielstände des Spiels, je eine ZIP",
-          res and res.get("ok") and all(os.path.exists(os.path.join(dest, "Alex_" + ALEX, "PPSA09999_sdimg_%s.zip" % n)) for n in ("EXTRA", "EXTRA2")), str(res)[:300])
-    check("Sicherung = dasselbe Format wie der Download", os.path.exists(z1) and "chives.json" in zipfile.ZipFile(z1).namelist() and "metadata.json" not in zipfile.ZipFile(z1).namelist())
+    check("ein Spielstand gewählt: alle Spielstände des Spiels, je eine ZIP (auch über \"dest\" älterer Oberflächen)",
+          res and res.get("ok") and len(zips("PPSA09999", "EXTRA")) == 1 and len(zips("PPSA09999", "EXTRA2")) == 1, str(res)[:300])
+    check("ZIP = dasselbe Format wie der Download", z1 and "chives.json" in zipfile.ZipFile(z1).namelist() and "metadata.json" not in zipfile.ZipFile(z1).namelist())
     st, j = jreq("GET", "/api/saves/backups")
     bk = {b["save_dir"] + "/" + b["title_id"]: b for b in j.get("backups", [])}
     b1 = bk.get("sdimg_SAVEDATA00/PPSA01234", {})
-    check("Sicherungsliste: Titel, Name, Benutzer, Konsole, Spielname", b1.get("uid") == ALEX and b1.get("username") == "Alex" and b1.get("platform") == "PS5"
-          and b1.get("title_name") == 'Beispiel-Spiel: Die "Rückkehr"' and b1.get("size", 0) > 1000, str(b1))
-    check("Sicherungsliste: Zeit des Spielstands = Zeit des Abbilds (Kommentar der ZIP)",
+    check("Liste: Titel, Name, Konsole, Spielname, Ort; ohne Benutzer (der ZIP-Ordner hat keinen)", b1.get("uid") == "" and b1.get("platform") == "PS5"
+          and b1.get("title_name") == 'Beispiel-Spiel: Die "Rückkehr"' and b1.get("size", 0) > 1000 and b1.get("loc") == 0 and b1.get("dir") == zdir, str(b1))
+    check("Liste: Zeit des Spielstands = Zeit des Abbilds (Kommentar der ZIP)",
           b1.get("save_mtime") == int(os.path.getmtime(img_path(ALEX, "PPSA01234", "SAVEDATA00"))), "%s %s" % (b1.get("save_mtime"), os.path.getmtime(img_path(ALEX, "PPSA01234", "SAVEDATA00"))))
-    check("Sicherungsliste: PS4", bk.get("sdimg_PS4DATA/CUSA00001", {}).get("platform") == "PS4", str(list(bk)))
-    for _ in range(3):
-        time.sleep(1.1)
-        run_job("POST", "/api/saves/backup", {"keys": K1, "dest": dest})
-    vers = [f for f in os.listdir(os.path.dirname(z1)) if re.fullmatch(r"PPSA01234_sdimg_SAVEDATA00\.\d{8}-\d{6}\.zip", f)]
-    check("die neueste und zwei Vorversionen bleiben", len(vers) == 2, str(vers))
+    check("Liste: PS4", bk.get("sdimg_PS4DATA/CUSA00001", {}).get("platform") == "PS4", str(list(bk)))
+    time.sleep(1.1)
+    run_job("POST", "/api/saves/backup", {"keys": K1, "root": root})
+    check("eine neue ZIP ersetzt keine frühere (beide bleiben)", len(zips("PPSA01234", "SAVEDATA00")) == 2, str(zips("PPSA01234", "SAVEDATA00")))
+    now = int(time.time())
+    taken = [os.path.join(zdir, "PPSA07890_SAVEDATA00_%s.zip" % time.strftime("%Y%m%d-%H%M%S", time.gmtime(now + k))) for k in range(8)]
+    for f in taken:
+        open(f, "wb").write(b"eigene Datei")
+    st, j, res = run_job("POST", "/api/saves/backup", {"keys": ALEX + "/PPSA07890/sdimg_SAVEDATA00", "root": root})
+    check("eine Datei dieses Namens wird nie ersetzt: die ZIP heißt dann <Name>-2.zip", res and res.get("ok") and all(open(f, "rb").read() == b"eigene Datei" for f in taken)
+          and any(f.endswith("-2.zip") for f in zips("PPSA07890", "SAVEDATA00")), str(zips("PPSA07890", "SAVEDATA00")))
+    for f in os.listdir(zdir):
+        if f.startswith("PPSA07890_"):
+            os.unlink(os.path.join(zdir, f))
+    # ältere Fassungen: <Ort>/game_saves/<Benutzer>_<uid>/<Datei>.zip - bleibt sichtbar und einspielbar
+    legacy = os.path.join(dest, "Alex_" + ALEX, "PPSA01234_sdimg_SAVEDATA00.zip")
+    os.makedirs(os.path.dirname(legacy), exist_ok=True)
+    shutil.copyfile(z1, legacy)
+    bl = [b for b in jreq("GET", "/api/saves/backups")[1].get("backups", []) if b["path"] == legacy]
+    check("ZIP-Sicherungen älterer Fassungen (game_saves/<Benutzer>_<uid>) bleiben in der Liste, mit Benutzer", bl and bl[0]["uid"] == ALEX and bl[0]["username"] == "Alex", str(bl))
     alt = os.path.join(dest, "Alex_" + ALEX, "alt.zip")
     with zipfile.ZipFile(alt, "w") as z:
         z.writestr("metadata.json", "{}")
         z.writestr("PPSA01234_sdimg_SAVEDATA00.img", b"\2" * 8192)
     check("Sicherungen im alten Format (Container) werden nicht mehr angeboten", not any(b["path"] == alt for b in jreq("GET", "/api/saves/backups")[1].get("backups", [])))
     os.makedirs(os.path.join(SAND, "PPSA11111_000"))
-    check("Sichern bei laufendem Spiel 409", jreq("POST", "/api/saves/backup", {"keys": K1, "dest": dest})[0] == 409)
+    check("Als ZIP bei laufendem Spiel 409", jreq("POST", "/api/saves/backup", {"keys": K1, "root": root})[0] == 409)
     shutil.rmtree(os.path.join(SAND, "PPSA11111_000"))
+    check("unbekannter Ort: 404", jreq("POST", "/api/saves/backup", {"keys": K1, "root": "/tmp"})[0] == 404)
+    RAWB = os.path.join(root, "PS5-Sicherung", "Spielstaende")
+
+    def undos(tid):
+        """rohe Sicherungen des Stands vor dem Einspielen (wie das Cooling Center)"""
+        return sorted(d for d in os.listdir(RAWB) if re.fullmatch(r"\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_vor-Einspielen_%s(-\d+)?" % tid, d)) if os.path.isdir(RAWB) else []
 
     # ------------------------------------------------------------------ Einspielen (eigener Spielstand zurück)
     print("== Einspielen ==")
     p1 = img_path(ALEX, "PPSA01234", "SAVEDATA00")
     old_id = ident(p1)
+    old_img = open(p1, "rb").read()
     st, j, res = run_job("POST", "/api/saves/restore", {"paths": z1})
-    check("Einspielen aus der Sicherung: Auftrag ok", st == 202 and res and res.get("ok"), str(res)[:400])
-    vz = sorted(f for f in os.listdir(os.path.dirname(z1)) if re.fullmatch(r"PPSA01234_sdimg_SAVEDATA00\.\d{8}-\d{6}\.zip", f))
+    check("ZIP ohne Benutzer, mehrere Benutzer an der Konsole: Rückfrage, nichts verändert", res and not res.get("ok") and "Benutzer" in res.get("message", "")
+          and ident(p1) == old_id and not undos("PPSA01234"), str(res)[:300])
+    st, j, res = run_job("POST", "/api/saves/restore", {"paths": z1, "uid": ALEX})
+    check("Einspielen aus der ZIP-Datei: Auftrag ok", st == 202 and res and res.get("ok"), str(res)[:400])
+    vz = zips("PPSA01234", "SAVEDATA00")
     snap_r = tree()
-    st, j, rd = run_job("POST", "/api/saves/restore", {"paths": z1 + "\n" + os.path.join(os.path.dirname(z1), vz[0])}) if vz else (0, {}, None)
+    st, j, rd = run_job("POST", "/api/saves/restore", {"paths": z1 + "\n" + os.path.join(zdir, vz[-1]), "uid": ALEX}) if len(vz) > 1 else (0, {}, None)
     st, j, rj = run_job("POST", "/api/saves/restore", {"paths": z1, "uid": "../x"})
     check("ungültige uid beim Einspielen aus Sicherungen: 400", st == 400, str(j)[:200])
-    check("zwei Sicherungen desselben Spielstands auf einmal: abgelehnt, nichts verändert", rd and not rd.get("ok") and "denselben" in rd.get("message", "")
+    check("zwei ZIP-Dateien desselben Spielstands auf einmal: abgelehnt, nichts verändert", rd and not rd.get("ok") and "denselben" in rd.get("message", "")
           and tree() == snap_r, str(rd)[:300])
     new_id = ident(p1)
     check("ein NEUES Abbild ersetzt das alte (andere Kennung)", new_id and new_id != old_id, "%s %s" % (old_id, new_id))
-    undo = [f for f in os.listdir(os.path.dirname(z1)) if re.fullmatch(r"PPSA01234_sdimg_SAVEDATA00\.vorher-\d{8}-\d{6}\.zip", f)]
-    check("Stand davor gesichert (….vorher-<Zeit>.zip), die Quelle der Wiederherstellung bleibt", len(undo) == 1 and os.path.exists(z1), str(undo))
-    check("... die Sicherung des Stands davor enthält den alten Spielstand", undo and
-          zipfile.ZipFile(os.path.join(os.path.dirname(z1), undo[0])).read("data/main.sav") == want["data/main.sav"])
+    ud = undos("PPSA01234")
+    check("Stand davor als rohe Sicherung „…_vor-Einspielen_<Titel>“ (wie das Cooling Center), die ZIP-Datei bleibt", len(ud) == 1 and os.path.exists(z1), str(ud))
+    mu = json.load(open(os.path.join(RAWB, ud[0], "manifest.json"), encoding="utf-8")) if ud else {}
+    check("... Art undo, der Titel des Benutzers samt Spielstand-Datenbank", mu.get("kind") == "undo" and [(t["uid"], t["id"]) for t in mu.get("titles", [])] == [(ALEX, "PPSA01234")]
+          and any(f["p"].endswith("/db/user/savedata.db") for f in mu.get("system", [])), str(mu)[:400])
+    uimg = os.path.join(RAWB, ud[0], "home", ALEX, "savedata_prospero", "PPSA01234", "sdimg_SAVEDATA00") if ud else ""
+    check("... sie enthält das alte Abbild, Byte für Byte", ud and os.path.exists(uimg) and open(uimg, "rb").read() == old_img)
     check("... Meldung nennt den gesicherten Stand", "Stand davor" in (res or {}).get("message", ""), (res or {}).get("message", "")[:300])
-    check("... und er steht in der Liste der Sicherungen", any(b["path"].endswith(undo[0]) for b in jreq("GET", "/api/saves/backups")[1].get("backups", [])) if undo else False)
+    check("... und sie steht in der Liste der Sicherungen (roh, Art undo)", any(b["path"].endswith(ud[0]) and b["kind"] == "undo" for b in jreq("GET", "/api/saves/backups")[1].get("raw", [])) if ud else False)
+    st, j, res = run_job("POST", "/api/saves/restore", {"paths": legacy})
+    check("ZIP älterer Fassung (game_saves): eingespielt für den Benutzer ihres Ordners", res and res.get("ok"), str(res)[:300])
     got = stored(p1)
     check("neues Abbild enthält die Dateien", all(got.get(k) == v for k, v in want.items()), str(sorted(got)))
     ns = got.get("sce_sys/param.sfo", b"")
@@ -394,37 +434,31 @@ try:
                                                         "backup_header_count": 1, "fs_ext": 0}}))])
     st, hd, body = upload(appzip, ALEX)
     check("Spielstand einer App wird nicht eingespielt", st == 500 and "App" in body.decode("utf-8", "replace"), body[:200].decode("utf-8", "replace"))
-    adir = os.path.join(dest, "Alex_" + ALEX)
-    ze = os.path.join(adir, "PPSA09999_sdimg_EXTRA.zip")
-    before_e = open(ze, "rb").read()
-    vers_e = sorted(os.listdir(adir))
+    vers_e = sorted(os.listdir(zdir))
     id2 = ident(img_path(ALEX, "PPSA09999", "EXTRA2"))
     os.rename(os.path.join(STORE, id2 + ".param"), os.path.join(STORE, id2 + ".param.weg"))   # EXTRA2 lässt sich nicht auslesen
     os.rename(os.path.join(STORE, id2), os.path.join(STORE, id2 + ".weg"))
     time.sleep(1.1)
-    st, j, res = run_job("POST", "/api/saves/backup", {"keys": ALEX + "/PPSA09999/sdimg_EXTRA", "dest": dest})
+    st, j, res = run_job("POST", "/api/saves/backup", {"keys": ALEX + "/PPSA09999/sdimg_EXTRA", "root": root})
     check("ein Spielstand des Spiels scheitert: Auftrag scheitert, Meldung sagt es", res and not res.get("ok") and "entfernt" in res.get("message", ""), str(res)[:300])
-    check("... die eben geschriebene Sicherung des anderen Spielstands ist zurückgenommen, die bisherige wieder da",
-          open(ze, "rb").read() == before_e and sorted(os.listdir(adir)) == vers_e, str(sorted(set(os.listdir(adir)) ^ set(vers_e))))
+    check("... alle ZIP-Dateien dieses Laufs sind zurückgenommen, die früheren unberührt (wie das Cooling Center)",
+          sorted(os.listdir(zdir)) == vers_e, str(sorted(set(os.listdir(zdir)) ^ set(vers_e))))
     os.rename(os.path.join(STORE, id2 + ".param.weg"), os.path.join(STORE, id2 + ".param"))
     os.rename(os.path.join(STORE, id2 + ".weg"), os.path.join(STORE, id2))
 
     print("== mehrere Dateien eines Spiels (Reihe) ==")
-    adir = os.path.join(dest, "Alex_" + ALEX)
-    def undos(slot):
-        return [f for f in os.listdir(adir) if re.fullmatch(r"PPSA09999_sdimg_%s\.vorher-\d{8}-\d{6}\.zip" % slot, f)]
-    u0 = (len(undos("EXTRA")), len(undos("EXTRA2")))
+    u0 = len(undos("PPSA09999"))
     time.sleep(1.1)
-    za, zb = (open(os.path.join(adir, "PPSA09999_sdimg_%s.zip" % n), "rb").read() for n in ("EXTRA", "EXTRA2"))
+    za, zb = (open(os.path.join(zdir, zips("PPSA09999", n)[-1]), "rb").read() for n in ("EXTRA", "EXTRA2"))
     ra = upload(za, ALEX, "reihe1")
     rb = upload(zb, ALEX, "reihe1")
     check("zwei Dateien einer Reihe: beide eingespielt", ra[0] == 200 and rb[0] == 200, "%s %s" % (ra[0], rb[0]))
-    u1 = (len(undos("EXTRA")), len(undos("EXTRA2")))
-    check("... der Stand davor nur einmal je Spiel gesichert (beide Spielstände, einmal)", u1 == (u0[0] + 1, u0[1] + 1), "%s -> %s" % (u0, u1))
+    u1 = len(undos("PPSA09999"))
+    check("... der Stand davor nur einmal je Spiel gesichert (eine rohe Sicherung des Titels, intern)", u1 == u0 + 1, "%s -> %s" % (u0, u1))
     time.sleep(1.1)
     upload(za, ALEX, "reihe2")
-    u2 = (len(undos("EXTRA")), len(undos("EXTRA2")))
-    check("... eine neue Reihe sichert wieder", u2 == (min(u1[0] + 1, 3), min(u1[1] + 1, 3)), "%s -> %s" % (u1, u2))
+    u2 = len(undos("PPSA09999"))
+    check("... eine neue Reihe sichert wieder", u2 == u1 + 1, "%s -> %s" % (u1, u2))
     rd2 = upload(za, ALEX, "reihe2")
     check("derselbe Spielstand zweimal in einer Reihe: 409 (Konflikt, kein Serverfehler)", rd2[0] == 409 and "denselben" in rd2[2].decode("utf-8", "replace"),
           "%s %s" % (rd2[0], rd2[2][:200]))
@@ -436,7 +470,7 @@ try:
     print("== PS4 ==")
     pp = img_path(ALEX, "CUSA00001", "PS4DATA", ps4=True)
     oldbin = open(os.path.join(os.path.dirname(pp), "PS4DATA.bin"), "rb").read()
-    st, j, res = run_job("POST", "/api/saves/restore", {"paths": zp})
+    st, j, res = run_job("POST", "/api/saves/restore", {"paths": zp, "uid": ALEX})
     check("PS4 eingespielt", st == 202 and res and res.get("ok"), str(res)[:300])
     newbin = open(os.path.join(os.path.dirname(pp), "PS4DATA.bin"), "rb").read()
     check("PS4: neuer Schlüssel in PS4DATA.bin (96 Byte)", newbin != oldbin and len(newbin) == 96)
@@ -606,7 +640,7 @@ try:
     check("Aufräumen: von Sams Datenbank-Kopien bleiben die zehn neuesten", len(left_sam) == 10, str(len(left_sam)))
 
     # Abbrechen während des Einspielens
-    st, j = jreq("POST", "/api/saves/restore", {"paths": z1})
+    st, j = jreq("POST", "/api/saves/restore", {"paths": z1, "uid": ALEX})
     time.sleep(0.05)
     jreq("POST", "/api/cancel", {})
     res = wait_job()
@@ -618,7 +652,7 @@ try:
     jn = (jreq("GET", "/api/status")[1] or {}).get("job") or 0
     st, j = jreq("POST", "/api/cancel", {"job": jn})
     check("Abbrechen eines beendeten Auftrags (mit Nummer): 409", st == 409, "%s %s" % (st, j))
-    st, j, res = run_job("POST", "/api/saves/restore", {"paths": z1})
+    st, j, res = run_job("POST", "/api/saves/restore", {"paths": z1, "uid": ALEX})
     check("... der nächste Auftrag wird davon nicht abgebrochen", bool(res and res.get("ok")), str(res)[:200])
 
     # aufgehobener alter Spielstand (ein Einspielen konnte ihn nicht zurücklegen): in "Aufräumen" sichtbar und auf Wunsch löschbar

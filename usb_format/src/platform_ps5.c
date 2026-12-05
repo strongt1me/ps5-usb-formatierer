@@ -88,6 +88,33 @@ int plat_path_fat32(const char *path) {
     return statfs(path, &sf) == 0 && strstr(sf.f_fstypename, "msdos") != NULL;
 }
 
+/* wie das PS5 Cooling Center (sysinfo.c): fest aus libkernel_sys gebunden */
+int sceKernelGetHwModelName(char *out);
+int sceKernelGetHwSerialNumber(char *out);
+
+void plat_console_info(char *model, size_t mn, char *masked, size_t sn) {
+    char m[256] = {0}, s[256] = {0};
+    if (sceKernelGetHwModelName(m) == 0 && m[0]) snprintf(model, mn, "%.127s", m);   /* das Cooling Center hält 128 Byte */
+    else snprintf(model, mn, "PlayStation 5");
+    if (sn) masked[0] = 0;
+    if (sceKernelGetHwSerialNumber(s) == 0 && s[0]) {
+        const size_t n = strlen(s);
+        snprintf(masked, sn, "\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2%s", n > 4 ? s + n - 4 : s);   /* "••••" + Ende */
+    }
+}
+
+int plat_path_drive_present(const char *path) {
+    if (!path || (strncmp(path, "/mnt/usb", 8) && strncmp(path, "/mnt/ext", 8))) return 1;
+    const char *e = strchr(path + 5, '/');
+    const size_t l = e ? (size_t)(e - path) : strlen(path);
+    char mnt[32];
+    if (l >= sizeof(mnt)) return 0;
+    memcpy(mnt, path, l);
+    mnt[l] = 0;
+    struct statfs sf;
+    return statfs(mnt, &sf) == 0 && !strcmp(sf.f_mntonname, mnt);
+}
+
 /* Symbol aus einer Sony-Bibliothek suchen statt fest binden: Fehlt eines unter dem erwarteten Namen, bricht der
  * Lader sonst schon vor main() ab und der Payload stirbt ohne Meldung. Die Bibliothek bleibt gelinkt (geladen),
  * gesucht wird zur Laufzeit auf vier Wegen (wie im PS5 Temperatur Studio, dynsym.c). */

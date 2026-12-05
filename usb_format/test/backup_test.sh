@@ -50,12 +50,18 @@ curl -s "$U/api/images" >"$W/img"
     && ok "Orte: intern und beide eingebundenen Laufwerke" || bad "Orte" "$(cat "$W/img")"
 [ "$(q 'd["locations"][1]["device"] + " " + str(d["locations"][0]["free"] > 0)' <"$W/img")" = "da0 True" ] \
     && ok "Orte: Gerät und freier Platz" || bad "Orte: Gerät/frei" "$(cat "$W/img")"
+[ "$(q '"|".join(l["usb"] for l in d["locations"])' <"$W/img")" = "|usb0|usb1" ] \
+    && ok "Orte: Anzeigename wie auf der PS5 (usb0, usb1)" || bad "Orte: Anzeigename" "$(cat "$W/img")"
+curl -s "$U/api/devices" >"$W/devs"
+[ "$(q '" ".join(x["name"] + "=" + x["usb"] for x in d["devices"])' <"$W/devs")" = "da0=usb0 da1=usb1 da2=da2" ] \
+    && ok "Laufwerke: usb0/usb1 für eingebundene, nicht eingebundenes behält daN" || bad "Laufwerke: Anzeigename" "$(cat "$W/devs")"
 
 # ---------------------------------------------------------------- Sichern nach intern
 code=$(post "{\"device\":\"da0\",\"size\":$SA,\"ident\":\"a.img\",\"replug\":true,\"dest\":\"$W/data/usbfmt-backup\"}" backup)
 [ "$code" = 202 ] && wait_job && [ "$(q 'd["ok"]' <"$W/st")" = True ] && ok "Sichern nach intern: $(q 'd["message"]' <"$W/st")" \
     || bad "Sichern nach intern ($code)" "$(cat "$W/body" "$W/st")"
 IMG=$(q 'd["result"]["file"]' <"$W/st")
+grep -q "SanDisk Ultra (usb0) gesichert" "$W/st" && ok "Meldung nennt usb0, obwohl der Stick dabei ausgehängt war" || bad "Meldung: Anzeigename" "$(cat "$W/st")"
 [ -s "$IMG" ] && [ -z "$(ls "$W/data/usbfmt-backup"/*.part 2>/dev/null)" ] && ok "Datei $(basename "$IMG"), keine .part übrig" || bad "Datei fehlt"
 case "$(basename "$IMG")" in SanDisk_Ultra_QUELLE_20*.img.zst) ok "Name aus Modell, Bezeichnung und Zeit";; *) bad "Name: $IMG";; esac
 (cd "$(dirname "$IMG")" && sha256sum -c --quiet "$(basename "$IMG").sha256") && ok ".sha256 stimmt" || bad ".sha256"

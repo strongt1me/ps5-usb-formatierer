@@ -325,6 +325,23 @@ const char *plat_saves_dir(void) { return getenv("USBFMT_SAVES"); }
 
 const char *plat_sys_data_dir(void) { return getenv("USBFMT_SYSDATA"); }
 
+/* nachgebildete Konsole: USBFMT_MODEL (sonst "CFI-1216A"), USBFMT_SERIAL (sonst "E00000001234"; "" = unbekannt) */
+void plat_console_info(char *model, size_t mn, char *masked, size_t sn) {
+    const char *m = getenv("USBFMT_MODEL"), *s = getenv("USBFMT_SERIAL");
+    snprintf(model, mn, "%s", m && m[0] ? m : "CFI-1216A");
+    if (!s) s = "E00000001234";
+    if (sn) masked[0] = 0;
+    if (s[0]) {
+        const size_t n = strlen(s);
+        snprintf(masked, sn, "\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2%s", n > 4 ? s + n - 4 : s);
+    }
+}
+
+int plat_path_drive_present(const char *path) {
+    (void)path;
+    return 1;
+}
+
 /* nachgebildete Registry: USBFMT_ACCOUNTS="Name=hex;Name2=hex" */
 int plat_account_id(const char *username, uint64_t *id) {
     const char *s = getenv("USBFMT_ACCOUNTS");

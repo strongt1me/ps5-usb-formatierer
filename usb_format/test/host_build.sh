@@ -41,4 +41,4 @@ gcc -Wall -Wextra -Werror -O2 -DUSBFMT_HOST "-DUSBFMT_VERSION=\"$(cat ../VERSION
     -isystem third_party/sqlite3 -isystem third_party/cjson -isystem third_party/libdeflate ${HOST_CFLAGS:-} "$@" -o "$OUT" \
     src/main.c src/server.c src/mkfs.c src/hfsplus.c src/upcase.c src/i18n.c src/i18n_table.c src/extfs.c src/fsdetect.c src/fsread.c src/vollabel.c \
     src/devtest.c src/library.c src/smpapi.c src/sha256.c src/imgbak.c src/saves.c src/savesfo.c src/chives.c src/savezip.c src/savedb.c \
-    src/savemnt.c src/platform_host.c $OBJS $SAVE3P "$T3P/zstd_all.o" -lpthread -lm
+    src/savemnt.c src/saveraw.c src/platform_host.c $OBJS $SAVE3P "$T3P/zstd_all.o" -lpthread -lm

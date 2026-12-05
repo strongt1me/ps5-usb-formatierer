@@ -515,29 +515,46 @@ class Api:
         return self._call("/api/library/sizes", timeout=15)
 
     def saves_locations(self):
-        """Orte für Spielstand-Sicherungen auf der PS5 (intern /data/game_saves, USB <Laufwerk>/game_saves)"""
+        """Orte für Spielstand-Aufträge auf der PS5 (intern und je Laufwerk): root, rawdir (Sichern), zipdir (Als ZIP), free …"""
         return self._call("/api/saves/locations", timeout=15).get("locations") or []
 
     def saves_backups(self):
-        """Auf der PS5 gefundene Sicherungen: (Liste von Einträgen mit path, username, title_name, dir, ...), Orte"""
+        """Auf der PS5 gefundene Sicherungen: {"backups": ZIP-Dateien, "raw": rohe Sicherungen (Cooling-Center-Format),
+        "raw_unfinished": Anzahl unfertiger, "locations": Orte (Index "loc" der Einträge)}"""
         r = self._call("/api/saves/backups", timeout=30)
-        return r.get("backups") or [], r.get("locations") or []
+        return {"backups": r.get("backups") or [], "raw": r.get("raw") or [], "raw_unfinished": r.get("raw_unfinished") or 0,
+                "locations": r.get("locations") or []}
 
-    def backup_saves(self, keys, dest):
-        """Spielstände auf der PS5 sichern (Auftrag "save_backup")"""
-        return self._call("/api/saves/backup", {"keys": "\n".join(keys), "dest": dest})
+    def backup_saves(self, keys, root):
+        """Spielstände als ZIP auslesen, je Spielstand eine Datei nach <root>/PS5-Sicherung/Spielstand-ZIP (Auftrag "save_backup")"""
+        return self._call("/api/saves/backup", {"keys": "\n".join(keys), "root": root})
+
+    def raw_backup(self, root, titles):
+        """Spielstände wie im Cooling Center sichern (verschlüsselt, wie die Konsole sie ablegt) nach
+        <root>/PS5-Sicherung/Spielstaende/<Zeit>; titles: ["uid/Titel", …] (Auftrag "save_raw_backup")"""
+        return self._call("/api/saves/raw/backup", {"root": root, "titles": "\n".join(titles)})
+
+    def raw_verify(self, path):
+        """Jede Datei einer Sicherung mit ihrer Prüfsumme vergleichen (Auftrag "save_raw_verify")"""
+        return self._call("/api/saves/raw/verify", {"path": path})
+
+    def raw_restore(self, path, titles):
+        """Titel ["uid/Titel", …] aus einer Sicherung zurückspielen (Auftrag "save_raw_restore")"""
+        return self._call("/api/saves/raw/restore", {"path": path, "titles": "\n".join(titles)})
 
     def restore_saves(self, paths, uid=""):
-        """Sicherungen auf der PS5 einspielen (Auftrag "save_restore"); uid: für diesen Benutzer, leer = Benutzer der Sicherung"""
+        """ZIP-Dateien auf der PS5 einspielen (Auftrag "save_restore"); uid: für diesen Benutzer, leer = Benutzer der Sicherung"""
         body = {"paths": "\n".join(paths)}
         if uid:
             body["uid"] = uid
         return self._call("/api/saves/restore", body)
 
-    def restore_save(self, path, uid="", batch=""):
+    def restore_save(self, path, uid="", batch="", root=""):
         """Spielstand-ZIP hochladen; die PS5 spielt ihn für den Benutzer uid ein (Auftrag "save_restore", Antwort erst am Ende).
-        batch: Kennung einer Reihe von Dateien - der Stand vor dem Einspielen wird je Spiel nur einmal gesichert"""
-        q = urllib.parse.urlencode({"lang": i18n.lang(), **({"uid": uid} if uid else {}), **({"batch": batch} if batch else {})})
+        batch: Kennung einer Reihe von Dateien - der Stand vor dem Einspielen wird je Spiel nur einmal gesichert;
+        root: Ort für diese Sicherung des Stands davor (leer: intern)"""
+        q = urllib.parse.urlencode({"lang": i18n.lang(), **({"uid": uid} if uid else {}), **({"batch": batch} if batch else {}),
+                                    **({"root": root} if root else {})})
         with open(path, "rb") as f:
             req = urllib.request.Request(f"{self.base}/api/saves/restore/upload?{q}", data=f,
                                          method="POST", headers={"Content-Type": "application/zip",
@@ -894,17 +911,39 @@ def _when(t):
     return date_text(t)
 
 
-def save_backup_state(save, backups):
-    """(Text, Warnung) zum Stand der Sicherung eines Spielstands; None, solange die Sicherungen nicht geladen sind"""
+def save_backup_state(save, backups, raw=()):
+    """(Text, Warnung) zum Stand der Sicherung eines Spielstands; None, solange die Sicherungen nicht geladen sind.
+    Zählt die ZIP-Dateien (Stand des Spielstands darin) und die rohen Sicherungen dieser Konsole (ganzer Titel, Zeit des
+    Sicherns; nicht die Stände vor dem Zurückspielen/Einspielen)"""
     if backups is None:
         return None
-    mine = [b for b in backups if _same_save(b, save)]
-    if not mine:
+    best = None   # (Zeit der Sicherung, Stand des Spielstands darin)
+    for b in backups:
+        if _same_save(b, save) and (best is None or (b.get("time") or 0) > best[0]):
+            best = (b.get("time") or 0, b.get("save_mtime") or 0)
+    for b in raw or ():
+        if b.get("this_console") and b.get("kind") != "undo" and (best is None or (b.get("created") or 0) > best[0]) and \
+                any(t.get("uid") == save.get("uid") and t.get("id") == save.get("title_id") for t in b.get("titles") or ()):
+            best = (b.get("created") or 0, b.get("created") or 0)
+    if best is None:
         return _("noch nie gesichert"), True
-    b = max(mine, key=lambda x: x.get("time") or 0)
-    if (b.get("save_mtime") or 0) > 0 and (save.get("mtime") or 0) > b["save_mtime"] + 1:
-        return _("geändert seit {date}", date=date_text(b.get("time"), with_time=False)), True
-    return _when(b.get("time")), False
+    if best[1] > 0 and (save.get("mtime") or 0) > best[1] + 1:
+        return _("geändert seit {date}", date=date_text(best[0], with_time=False)), True
+    return _when(best[0]), False
+
+
+def raw_vs_current(b, t, saves):
+    """Titel t einer rohen Sicherung b gegen den Spielstand, wie er jetzt auf der PS5 liegt (geändert seit dem Sichern?)"""
+    cur = [x.get("mtime") or 0 for x in saves if x.get("uid") == t.get("uid") and x.get("title_id") == t.get("id")]
+    if not b.get("this_console") or not cur or not max(cur) > 0:
+        return ""
+    return _("älter als der aktuelle Stand") if max(cur) > (b.get("created") or 0) + 1 else _("entspricht dem aktuellen Stand")
+
+
+def raw_backup_head(b):
+    """Überschrift einer rohen Sicherung: die ersten drei Spiele, dann "+N" (sonst das Datum)"""
+    names = [t.get("name") or t.get("id", "") for t in b.get("titles") or []]
+    return ", ".join(names[:3]) + (f" +{len(names) - 3}" if len(names) > 3 else "") or date_text(b.get("created"))
 
 
 def backup_vs_current(b, saves):
@@ -965,9 +1004,12 @@ def ask_save_user(root, users, from_backup, default_uid=""):
     return result["v"]
 
 
-def ask_backups(root, backups, locations=(), saves=()):
-    """Gefundene Sicherungen (nach Benutzer gruppiert, mehrere markierbar). Liefert ("paths", [Pfade]), ("file", None)
-    für "Datei vom PC wählen …" oder None (abgebrochen)."""
+def ask_backups(root, data, saves=()):
+    """Sicherungen zum Wiederherstellen, wie im Cooling Center zwei Arten: die Sicherungen (roh, nur für diese Konsole; Titel
+    zurückspielen, jede Sicherung prüfbar) und ZIP-Dateien (einspielen, nach Benutzer gruppiert, mehrere markierbar).
+    data: Antwort von saves_backups(). Liefert ("raw", Pfad, ["uid/Titel", …]), ("verify", Pfad), ("paths", [Pfade]),
+    ("file", None) für "Datei vom PC wählen …" oder None (abgebrochen)."""
+    backups, raw, locations = data.get("backups") or [], data.get("raw") or [], data.get("locations") or []
     px = ui_theme.px
     win = tk.Toplevel(root)
     win.withdraw()
@@ -975,89 +1017,171 @@ def ask_backups(root, backups, locations=(), saves=()):
     win.transient(root)
     frm = ttk.Frame(win, padding=(18, 14, 18, 14))
     frm.pack(fill="both", expand=True)
-    ttk.Label(frm, text=_("Gefundene Sicherungen auf der PS5 – markieren, was zurückgeschrieben werden soll. Ein "
-                          "vorhandener Spielstand mit gleichem Namen wird ersetzt.") if backups
+    ttk.Label(frm, text=_("Markieren, was zurück auf die Konsole soll. Ein vorhandener Spielstand wird ersetzt; der jetzige Stand "
+                          "wird vorher gesichert.") if backups or raw
               else _("Keine Sicherungen auf der PS5 gefunden."), wraplength=560, justify="left").pack(anchor="w")
     imgs = check_images(win)
-    checked = set()
+    checked = set()   # angehakte Zeilen: Titel einer rohen Sicherung (iid r<i>t<k>) bzw. ZIP-Dateien (iid = Pfad)
     result = {"v": None}
-    users = {}
-    for b in backups:
-        users.setdefault(b.get("username") or b.get("uid", ""), []).append(b)
-    if backups:
+    rawrow = {}       # iid -> (rohe Sicherung, Titel; None bei der Kopfzeile der Sicherung)
+    zips = {}         # iid -> ZIP-Eintrag
+    tree = None
+
+    def where(i):   # wo die Sicherung liegt: intern oder Laufwerk (Name)
+        loc = locations[i] if isinstance(i, int) and 0 <= i < len(locations) else None
+        return (loc.get("label") or loc.get("usb") or loc.get("device")) if loc and loc.get("device") else _("intern auf der PS5")
+
+    if backups or raw:
         box = ttk.Frame(frm)
         box.pack(fill="both", expand=True, pady=(10, 0))
         box.columnconfigure(0, weight=1)
-        tree = ttk.Treeview(box, columns=("meta",), show="tree", height=min(12, len(backups) + len(users)),
-                            selectmode="none", style="Games.Treeview")
-        tree.column("#0", width=px(380), minwidth=160, stretch=True)
-        tree.column("meta", width=px(200), minwidth=120, anchor="e", stretch=False)
+        tree = ttk.Treeview(box, columns=("meta",), show="tree", height=12, selectmode="none", style="Games.Treeview")
+        tree.column("#0", width=px(360), minwidth=160, stretch=True)
+        tree.column("meta", width=px(300), minwidth=120, anchor="e", stretch=False)
         tree.grid(row=0, column=0, sticky="nsew")
         sb = ttk.Scrollbar(box, orient="vertical", command=tree.yview)
         sb.grid(row=0, column=1, sticky="ns", padx=(px(4), 0))
         tree.configure(yscrollcommand=sb.set)
-        def where_of(b):   # wo die Sicherung liegt (dieselbe kann an mehreren Orten liegen)
-            loc = next((x for x in locations if x.get("dir") == b.get("dir")), None)
-            return (loc.get("label") or loc.get("device")) if loc and loc.get("device") else _("intern auf der PS5")
-
-        for ui, (who, items) in enumerate(users.items()):
-            tree.insert("", "end", iid=f"u{ui}", text=who, open=True)
-            for b in items:
-                when = date_text(b.get("time"))
-                tree.insert(f"u{ui}", "end", iid=b["path"], text=b.get("title_name") or b.get("title_id", ""),
-                            values=(" · ".join(x for x in (b.get("platform") or "PS5", fmt_size(b.get("size", 0)), when, b.get("save_dir", "").removeprefix("sdimg_"), where_of(b), backup_vs_current(b, saves)) if x),),
-                            image=imgs[False])
+        if raw:
+            tree.insert("", "end", iid="sec_raw", text=_("Sicherungen"), open=True, values=(_("verschlüsselt, nur für diese Konsole"),))
+            for bi, b in enumerate(raw):
+                titles, users = b.get("titles") or [], b.get("users") or []
+                tags = []
+                if b.get("kind") == "undo":
+                    tags.append(_("Stand vor dem Einspielen") if "vor-Einspielen" in (b.get("name") or "") else _("Stand vor dem Zurückspielen"))
+                if not b.get("this_console"):
+                    tags.append(_("andere Konsole"))
+                meta = " · ".join(x for x in (date_text(b.get("created")), where(b.get("loc")), _("{n} Titel", n=len(titles)),
+                                              fmt_size(b.get("bytes") or 0), *tags) if x)
+                hid = f"r{bi}"
+                tree.insert("sec_raw", "end", iid=hid, text=raw_backup_head(b), values=(meta,), open=False)
+                rawrow[hid] = (b, None)
+                for ti, t in enumerate(titles):
+                    u = next((x for x in users if x.get("uid") == t.get("uid")), None)
+                    sub = " · ".join(x for x in (t.get("platform") or "PS5", u.get("name") if u and len(users) > 1 else "",
+                                                 fmt_size(t.get("bytes") or 0), raw_vs_current(b, t, saves)) if x)
+                    tid = f"r{bi}t{ti}"
+                    kw = {"image": imgs[False]} if b.get("this_console") else {}   # von einer anderen Konsole: nicht zurückspielbar
+                    tree.insert(hid, "end", iid=tid, text=t.get("name") or t.get("id", ""), values=(sub,), **kw)
+                    rawrow[tid] = (b, t)
+        if backups:
+            tree.insert("", "end", iid="sec_zip", text=_("ZIP-Dateien"), open=True)
+            users = {}
+            for b in backups:
+                users.setdefault(b.get("username") or b.get("uid") or _("Als ZIP ausgelesen"), []).append(b)
+            for ui, (who, items) in enumerate(users.items()):
+                tree.insert("sec_zip", "end", iid=f"u{ui}", text=who, open=True)
+                for b in items:
+                    when = date_text(b.get("time"))
+                    tree.insert(f"u{ui}", "end", iid=b["path"], text=b.get("title_name") or b.get("title_id", ""),
+                                values=(" · ".join(x for x in (b.get("platform") or "PS5", fmt_size(b.get("size", 0)), when, b.get("save_dir", "").removeprefix("sdimg_"), where(b.get("loc")), backup_vs_current(b, saves)) if x),),
+                                image=imgs[False])
+                    zips[b["path"]] = b
+        if data.get("raw_unfinished"):   # wie im Cooling Center: zeigen, nicht löschen
+            ttk.Label(frm, style="Hint.TLabel", wraplength=560, justify="left",
+                      text=_("Unfertige Sicherungen auf den Laufwerken: {n} (zum Beispiel nach einem Stromausfall mitten im Sichern). "
+                             "Sie sind unbrauchbar und belegen Platz; zu erkennen an der Datei .ps5cc-unfertig im Ordner unter "
+                             "PS5-Sicherung/Spielstaende – am PC oder per FTP lassen sie sich entfernen.", n=data["raw_unfinished"])
+                      ).pack(anchor="w", pady=(6, 0))
 
     ok_btn = ttk.Button(frm, text=_("Wiederherstellen"), style="Accent.TButton")
+    btns = ttk.Frame(frm)
+    verify_btn = ttk.Button(btns, text=_("Sicherung prüfen"))
+
+    def focused_raw():
+        iid = tree.focus() if tree is not None else ""
+        return rawrow[iid][0] if iid in rawrow else None
 
     def sync():
         ok_btn.state(["!disabled"] if checked else ["disabled"])
+        verify_btn.state(["!disabled"] if focused_raw() else ["disabled"])
+
+    def set_row(iid, on):
+        (checked.add if on else checked.discard)(iid)
+        tree.item(iid, image=imgs[on])
 
     def toggle(iid):
-        if not iid or not tree.exists(iid):
+        if not iid or not tree.exists(iid) or iid.startswith("sec_"):
             return
-        kids = tree.get_children(iid)
-        if kids:   # Benutzerzeile: alle seine Sicherungen
-            on = not all(k in checked for k in kids)
-            seen = []   # von mehreren Versionen desselben Spielstands nur die neueste (die Liste ist je Spielstand neueste zuerst)
-            for k in kids:
-                b = next(x for x in backups if x["path"] == k)
-                if on and any(_same_save(b, o) for o in seen):
-                    (checked.discard)(k)
-                    tree.item(k, image=imgs[False])
-                    continue
-                seen.append(b)
-                (checked.add if on else checked.discard)(k)
-                tree.item(k, image=imgs[on])
+        if iid in rawrow:
+            b, t = rawrow[iid]
+            if t is None:   # Kopfzeile einer Sicherung: auf- und zuklappen (Titel werden einzeln gewählt, wie im Cooling Center)
+                tree.item(iid, open=not tree.item(iid, "open"))
+                return
+            if not b.get("this_console"):
+                return
+            on = iid not in checked
+            if on:   # auf einmal nur Titel einer Sicherung (ein Auftrag je Sicherung) und keine ZIP-Datei
+                for k in list(checked):
+                    if k in zips or (k in rawrow and rawrow[k][0] is not b):
+                        set_row(k, False)
+            set_row(iid, on)
         else:
-            if iid not in checked:   # höchstens eine Version je Spielstand
-                me = next(x for x in backups if x["path"] == iid)
-                for o in backups:
-                    if o["path"] in checked and o["path"] != iid and _same_save(o, me):
-                        checked.discard(o["path"])
-                        tree.item(o["path"], image=imgs[False])
-            (checked.discard if iid in checked else checked.add)(iid)
-            tree.item(iid, image=imgs[iid in checked])
-        sync()
+            for k in [k for k in checked if k in rawrow]:   # ZIP-Dateien und Sicherungen nicht gemischt
+                set_row(k, False)
+            kids = tree.get_children(iid)
+            if kids:   # Benutzerzeile: alle seine ZIP-Dateien
+                on = not all(k in checked for k in kids)
+                seen = []   # von mehreren Versionen desselben Spielstands nur die neueste (die Liste ist je Spielstand neueste zuerst)
+                for k in kids:
+                    b = zips[k]
+                    if on and any(_same_save(b, o) for o in seen):
+                        set_row(k, False)
+                        continue
+                    seen.append(b)
+                    set_row(k, on)
+            else:
+                if iid not in checked:   # höchstens eine Version je Spielstand
+                    me = zips[iid]
+                    for o in backups:
+                        if o["path"] in checked and o["path"] != iid and _same_save(o, me):
+                            set_row(o["path"], False)
+                set_row(iid, iid not in checked)
 
-    if backups:
+    if tree is not None:
         def click(e):
             if tree.identify_region(e.x, e.y) in ("tree", "cell"):
-                toggle(tree.identify_row(e.y))
+                iid = tree.identify_row(e.y)
+                if iid:
+                    tree.focus(iid)
+                toggle(iid)
+                sync()
+            return "break"
+
+        def key_toggle(_e):
+            toggle(tree.focus())
+            sync()
             return "break"
 
         tree.bind("<Button-1>", click)
-        tree.bind("<space>", lambda e: toggle(tree.focus()))
+        tree.bind("<space>", key_toggle)
+        tree.bind("<<TreeviewSelect>>", lambda e: sync())
+        tree.bind("<KeyRelease>", lambda e: sync())
 
     def done(v):
         result["v"] = v
         win.destroy()
 
-    btns = ttk.Frame(frm)
+    def accept():
+        rsel = [k for k in rawrow if k in checked]   # in der Reihenfolge der Liste
+        if rsel:
+            b = rawrow[rsel[0]][0]
+            done(("raw", b["path"], [f"{rawrow[k][1]['uid']}/{rawrow[k][1]['id']}" for k in rsel]))
+        elif checked:
+            done(("paths", [b["path"] for b in backups if b["path"] in checked]))
+
+    def verify():
+        b = focused_raw()
+        if b:
+            done(("verify", b["path"]))
+
     btns.pack(fill="x", pady=(16, 0))
     ttk.Button(btns, text=_("Datei vom PC wählen …"), command=lambda: done(("file", None))).pack(side="left")
+    if raw:
+        verify_btn.configure(command=verify)
+        verify_btn.pack(side="left", padx=(6, 0))
     ttk.Button(btns, text=_("Abbrechen"), command=lambda: done(None)).pack(side="right")
-    ok_btn.configure(command=lambda: done(("paths", [b["path"] for ub in users.values() for b in ub if b["path"] in checked])))
+    ok_btn.configure(command=accept)
     ok_btn.pack(in_=btns, side="right", padx=(0, 6))
     sync()
     win.bind("<Escape>", lambda e: done(None))
@@ -1630,12 +1754,15 @@ class App(tk.Tk):
         self.saves_hint.grid(row=4, column=0, sticky="w", pady=(px(4), 0))
         sa = ttk.Frame(sc)
         sa.grid(row=5, column=0, sticky="e", pady=(px(8), 0))
-        self.saves_down_btn = ttk.Button(sa, text=_("Sichern …"), command=self._saves_download,
+        self.saves_down_btn = ttk.Button(sa, text=_("Sichern …"), command=self._saves_backup,
                                          style="Accent.TButton")
         self.saves_down_btn.pack(side="left")
+        self.saves_zip_btn = ttk.Button(sa, text=_("Als ZIP …"), command=self._saves_download)
+        self.saves_zip_btn.pack(side="left", padx=(px(8), 0))
         self.saves_rest_btn = ttk.Button(sa, text=_("Wiederherstellen …"), command=self._saves_restore)
         self.saves_rest_btn.pack(side="left", padx=(px(8), 0))
-        self._saves_backups = None   # gefundene Sicherungen (None: noch nicht geladen)
+        self._saves_backups = None   # gefundene ZIP-Dateien (None: noch nicht geladen)
+        self._saves_raw = []         # rohe Sicherungen (Cooling-Center-Format)
         self._saves_data = []      # [{key, title_id, title_name, save_dir, uid, username, size}]
         self._saves_users = []     # [{uid, username}]
 
@@ -2203,7 +2330,7 @@ class App(tk.Tk):
                 self.q.put(("saves_loaded_err", str(e)))
                 return
             try:   # wann wurde was zuletzt gesichert? (liest Dateien auf der PS5, darum nachträglich)
-                self.q.put(("saves_backups", api.saves_backups()[0]))
+                self.q.put(("saves_backups", api.saves_backups()))
             except (ConnectionError, ApiError):
                 self.q.put(("saves_backups", None))
 
@@ -2243,7 +2370,7 @@ class App(tk.Tk):
             first = items[0]
             name = first.get("title_name") or first.get("title_id", "")
             who = first.get("username") or first.get("uid", "")
-            st1 = [save_backup_state(x, self._saves_backups) for x in items]
+            st1 = [save_backup_state(x, self._saves_backups, self._saves_raw) for x in items]
             if len(items) == 1:
                 tree.insert("", "end", iid=first["key"], text="  " + name,
                             values=(who, plat or "PS5", fmt_size(first["size"]) if first.get("size") else "", st1[0][0] if st1[0] else ""),
@@ -2322,63 +2449,121 @@ class App(tk.Tk):
         return [x for x in self._saves_data if x["key"] in self.saves_checked]
 
     @staticmethod
-    def _saves_loc_text(loc):
+    def _saves_loc_text(loc, folder):
         if not loc.get("device"):
             where = _("intern auf der PS5")
         else:
             where = (loc.get("usb") or loc["device"]) + (" " + quote(loc["label"]) if loc.get("label") else "")
         free = " · " + _("{size} frei", size=fmt_size(loc["free"])) if loc.get("free") is not None else ""
-        return f"{where} · {loc['dir']}{free}"
+        return f"{where} · {folder}{free}"
 
-    def _saves_download(self):
-        """Markierte Spielstände sichern: auf den PC (ZIP) oder auf die PS5 (intern / USB, Ordner game_saves)"""
+    @staticmethod
+    def _saves_locs_ext_first(locs):
+        """Orte, Laufwerke zuerst: besser auf einen Stick oder eine Platte als auf den Speicher, der die Spielstände selbst
+        hält (wie im Cooling Center)"""
+        return [x for x in locs if x.get("device")] + [x for x in locs if not x.get("device")]
+
+    def _saves_games(self, picked):
+        """Alle Spielstände der Spiele, zu denen die gewählten gehören (wie im Cooling Center wird immer das ganze Spiel
+        genommen), und je Spiel ein Schlüssel für die Anfrage"""
+        game = lambda x: (x.get("uid"), x.get("title_id"), x.get("platform") or "PS5")
+        games = {game(x) for x in picked}
+        allsaves = [x for x in self._saves_data if game(x) in games] or picked
+        keys, seen = [], set()
+        for x in picked:
+            if game(x) not in seen:
+                seen.add(game(x))
+                keys.append(x["key"])
+        return allsaves, keys
+
+    def _saves_start(self, title, start, done_title, fail, reload=True):
+        """Spielstand-Auftrag auf der PS5 starten (start(api)) und bis zum Ende verfolgen; fail(e): Text, wenn er nicht anläuft"""
+        api = self.api
+
+        def done(ok, msg, result):
+            (messagebox.showinfo if ok else messagebox.showerror)(title, msg, parent=self)
+            if reload:
+                self._load_saves()
+
+        def work():
+            try:
+                start(api)
+            except (ConnectionError, ApiError) as e:
+                self.q.put(("error", fail(e)))
+                return
+            self._follow(api, foreign=False, done_title=done_title, after=done)
+
+        self.pbar["value"] = 0
+        self._run(work)
+
+    def _saves_backup(self):
+        """Sichern wie im Cooling Center: die Spielstände genau so kopieren, wie die Konsole sie ablegt (verschlüsselt), nach
+        <Ort>/PS5-Sicherung/Spielstaende/<Zeit> - immer ganze Titel, jede Datei zurückgelesen und geprüft; passt nur zu dieser Konsole"""
         picked = self._saves_picked()
         if self.busy or not picked or not self.api:
             return
         api = self.api
         try:
-            locs = self._call_bg(api.saves_locations)
+            locs = self._saves_locs_ext_first(self._call_bg(api.saves_locations))
         except (ConnectionError, ApiError) as e:
             messagebox.showerror(_("Spielstände sichern"), str(e), parent=self)
             return
-        game = lambda x: (x.get("uid"), x.get("title_id"), x.get("platform") or "PS5")
-        games = {game(x) for x in picked}
-        allsaves = [x for x in self._saves_data if game(x) in games] or picked   # immer alle Spielstände der gewählten Spiele
-        total = fmt_size(sum(x.get("size", 0) for x in allsaves))
+        if not locs:
+            messagebox.showerror(_("Spielstände sichern"), _("Kein Ziel für die Sicherung gefunden."), parent=self)
+            return
+        allsaves, _keys = self._saves_games(picked)
+        titles = list(dict.fromkeys(f"{x['uid']}/{x['title_id']}" for x in allsaves))
+        need = sum(x.get("size", 0) for x in allsaves)
         pick = ask_choice(self, _("Spielstände sichern"),
-                          _("Zu sichern: {n} ({size}) – immer alle Spielstände der gewählten Spiele. Die Spielstände auf der PS5 "
-                            "bleiben unverändert.", n=len(allsaves), size=total),
-                          [_("Auf diesen PC (ZIP-Datei speichern …)")] + [self._saves_loc_text(l) for l in locs],
-                          _("Sichern"))
+                          _("Kopiert die Spielstände genau so, wie die Konsole sie ablegt: verschlüsselt, nichts wird entschlüsselt "
+                            "oder verändert. Eine Sicherung passt zu dieser Konsole und ihren Benutzern; auf einer anderen ließe sie "
+                            "sich nicht öffnen (dafür gibt es „Als ZIP“).")
+                          + "\n\n" + _("Zu sichern: {n} Titel ({size}) – immer alle Spielstände der gewählten Spiele. Jede Datei wird "
+                                       "geschrieben, zurückgelesen und geprüft.", n=len(titles), size=fmt_size(need))
+                          + "\n\n" + _("Wohin soll gesichert werden?"),
+                          [self._saves_loc_text(x, x.get("rawdir") or "") for x in locs], _("Sichern"))
         if pick is None or self.busy or api is not self.api:   # während der Auswahl begonnen oder andere PS5
             return
-        keys, seen = [], set()
-        for x in picked:   # ein Schlüssel je Spiel
-            if game(x) not in seen:
-                seen.add(game(x))
-                keys.append(x["key"])
+        loc = locs[pick]
+        if loc.get("free") is not None and loc["free"] < need + (64 << 20):   # wie im Cooling Center: 64 MB Luft
+            messagebox.showerror(_("Spielstände sichern"), _("Auf dem Ziel ist zu wenig Platz."), parent=self)
+            return
+        self._saves_start(_("Spielstände sichern"), lambda a: a.raw_backup(loc["root"], titles), _("Spielstände gesichert."),
+                          lambda e: _("Sichern konnte nicht gestartet werden: {e}", e=e))
+
+    def _saves_download(self):
+        """Als ZIP wie im Cooling Center: für eine andere Konsole liest die Konsole jeden Spielstand mit ihren eigenen Mitteln
+        aus, je Spielstand eine ZIP-Datei (unverschlüsselt) - auf diesen PC oder nach <Ort>/PS5-Sicherung/Spielstand-ZIP"""
+        picked = self._saves_picked()
+        if self.busy or not picked or not self.api:
+            return
+        api = self.api
+        try:
+            locs = self._saves_locs_ext_first(self._call_bg(api.saves_locations))
+        except (ConnectionError, ApiError) as e:
+            messagebox.showerror(_("Spielstände als ZIP auslesen"), str(e), parent=self)
+            return
+        allsaves, keys = self._saves_games(picked)
+        total = fmt_size(sum(x.get("size", 0) for x in allsaves))
+        pick = ask_choice(self, _("Spielstände als ZIP auslesen"),
+                          _("Für eine andere Konsole: Die Konsole liest jeden Spielstand mit ihren eigenen Mitteln aus, je Spielstand "
+                            "entsteht eine ZIP-Datei. Sie ist nicht verschlüsselt – wie den Spielstand selbst behandeln und nur bewusst "
+                            "weitergeben.")
+                          + "\n\n" + _("Auszulesen: {n} ({size}) – immer alle Spielstände der gewählten Spiele. Die Spielstände auf "
+                                       "der PS5 bleiben unverändert.", n=len(allsaves), size=total),
+                          [_("Auf diesen PC (ZIP-Datei speichern …)")] + [self._saves_loc_text(x, x.get("zipdir") or "") for x in locs],
+                          _("Auslesen"))
+        if pick is None or self.busy or api is not self.api:   # während der Auswahl begonnen oder andere PS5
+            return
         if pick > 0:
-            dest = locs[pick - 1]["dir"]
-
-            def done(ok, msg, result):
-                (messagebox.showinfo if ok else messagebox.showerror)(_("Spielstände sichern"), msg, parent=self)
-                self._load_saves()
-
-            def work():
-                try:
-                    api.backup_saves(keys, dest)
-                except (ConnectionError, ApiError) as e:
-                    self.q.put(("error", _("Sichern konnte nicht gestartet werden: {e}", e=e)))
-                    return
-                self._follow(api, foreign=False, done_title=_("Spielstände gesichert."), after=done)
-
-            self.pbar["value"] = 0
-            self._run(work)
+            root = locs[pick - 1]["root"]
+            self._saves_start(_("Spielstände als ZIP auslesen"), lambda a: a.backup_saves(keys, root), _("ZIP-Dateien geschrieben."),
+                              lambda e: _("Auslesen konnte nicht gestartet werden: {e}", e=e))
             return
         name = safe_file_name(f"{picked[0]['title_id']}_{picked[0]['save_dir']}.zip", "Spielstaende.zip") \
             if len(allsaves) == 1 else "Spielstaende.zip"   # Angaben der PS5: nur ein sauberer Dateiname
         path = filedialog.asksaveasfilename(
-            parent=self, title=_("Spielstände sichern"), defaultextension=".zip",
+            parent=self, title=_("Spielstände als ZIP auslesen"), defaultextension=".zip",
             filetypes=[(_("ZIP-Sicherung"), "*.zip"), (_("Alle Dateien"), "*.*")],
             initialdir=self.settings.get("image_dir") or os.path.expanduser("~"), initialfile=name)
         if not path or self.busy or api is not self.api:
@@ -2391,30 +2576,51 @@ class App(tk.Tk):
             self.download = (threading.current_thread(), abort, path + ".part")   # Schließen fragt nach und räumt auf
             try:
                 n = api.download_save(keys, path, abort)
-                self.q.put(("saves_msg", True, _("Spielstände gesichert.") + " " + fmt_size(n)))
+                self.q.put(("saves_msg", True, _("ZIP-Datei gespeichert: {size}", size=fmt_size(n))))
             except (ConnectionError, ApiError, OSError) as e:
                 self.q.put(("saves_msg", False, str(e) or type(e).__name__))
 
         self._run(work_pc)
 
     def _saves_restore(self):
-        """Wiederherstellen: gefundene Sicherungen auf der PS5 zum Markieren, oder eine ZIP-Datei vom PC"""
+        """Wiederherstellen wie im Cooling Center: Titel aus einer Sicherung zurückspielen (oder die Sicherung prüfen),
+        ZIP-Dateien auf der PS5 einspielen oder ZIP-Dateien vom PC hochladen und einspielen"""
         if self.busy or not self.api:
             return
         api = self.api
         try:
-            backups, locations = self._call_bg(api.saves_backups)
+            data = self._call_bg(api.saves_backups)
         except (ConnectionError, ApiError) as e:
             messagebox.showerror(_("Spielstand wiederherstellen"), str(e), parent=self)
             return
-        res = ask_backups(self, backups, locations, self._saves_data)
-        if not res:
+        res = ask_backups(self, data, self._saves_data)
+        if not res or self.busy or api is not self.api:
             return
-        kind, paths = res
+        kind = res[0]
+        if kind == "verify":
+            path = res[1]
+            self._saves_start(_("Sicherung prüfen"), lambda a: a.raw_verify(path), _("Sicherung geprüft."),
+                              lambda e: _("Prüfen konnte nicht gestartet werden: {e}", e=e), reload=False)
+            return
+        if kind == "raw":
+            path, titles = res[1], res[2]
+            if not messagebox.askokcancel(
+                    _("Spielstände zurückspielen"),
+                    _("{n} Titel werden aus der Sicherung zurückgespielt. Ein vorhandener Spielstand wird ersetzt; der jetzige Stand "
+                      "wird vorher als eigene Sicherung abgelegt („Stand vor dem Zurückspielen“).", n=len(titles))
+                    + "\n\n" + _("Laufende Spiele vorher beenden."),
+                    icon="warning", default="cancel", parent=self):
+                return
+            if self.busy or api is not self.api:
+                return
+            self._saves_start(_("Spielstände zurückspielen"), lambda a: a.raw_restore(path, titles), _("Spielstände zurückgespielt."),
+                              lambda e: _("Wiederherstellen konnte nicht gestartet werden: {e}", e=e))
+            return
+        paths = res[1] if kind == "paths" else []
         files = []
         if kind == "file":   # mehrere Dateien möglich (die Spielstände eines Spiels, wie im Cooling Center)
             files = list(filedialog.askopenfilenames(
-                parent=self, title=_("Spielstand wiederherstellen"),
+                parent=self, title=_("Spielstand einspielen"),
                 filetypes=[(_("ZIP-Sicherung"), "*.zip"), (_("Alle Dateien"), "*.*")],
                 initialdir=self.settings.get("image_dir") or os.path.expanduser("~")))
             if not files:
@@ -2422,20 +2628,32 @@ class App(tk.Tk):
         users = self._saves_users
         cur = self.saves_user_cb.current()
         pre = users[cur - 1]["uid"] if 0 < cur <= len(users) else ""
+        # mit „Als ZIP“ ausgelesene Dateien gehören keinem Benutzer: dann gibt es "Benutzer der Sicherung" nicht
+        own = kind == "paths" and all(b.get("uid") for b in data["backups"] if b["path"] in paths)
         if kind == "file" and len(users) == 1:
             uid = users[0]["uid"]
-        elif kind == "file" and not users:
-            uid = ""   # keine Benutzer bekannt: der Server nimmt den einzigen oder sagt, was fehlt
-        elif kind == "paths" and len(users) < 2:
-            uid = ""
+        elif not users or (kind == "paths" and len(users) < 2):
+            uid = ""   # der Server nimmt den Benutzer der Sicherung bzw. den einzigen oder sagt, was fehlt
         else:
-            uid = ask_save_user(self, users, kind == "paths", pre)
+            uid = ask_save_user(self, users, own, pre)
             if uid is None:
                 return
-        if not messagebox.askokcancel(
-                _("Spielstand wiederherstellen"),
-                _("Ein vorhandener Spielstand mit gleichem Namen wird ersetzt – der bisherige Stand wird vorher bei den "
-                  "Sicherungen auf der PS5 abgelegt.")
+        root = ""
+        if kind == "file":   # wie im Cooling Center: der jetzige Stand wird vorher gesichert - wohin?
+            locs = self._saves_locs_ext_first(data["locations"])
+            pick = ask_choice(self, _("Spielstand einspielen"),
+                              _("Die Konsole legt für den Spielstand ein eigenes Abbild an; ein vorhandener Spielstand mit gleichem "
+                                "Namen wird ersetzt. Der jetzige Stand des Titels wird vorher als eigene Sicherung abgelegt („Stand vor "
+                                "dem Einspielen“).") + "\n\n" + _("Laufende Spiele vorher beenden.")
+                              + "\n\n" + _("Der jetzige Stand wird vorher gesichert nach"),
+                              [self._saves_loc_text(x, x.get("rawdir") or "") for x in locs], _("Einspielen"))
+            if pick is None:
+                return
+            root = locs[pick]["root"] if locs else ""
+        elif not messagebox.askokcancel(
+                _("Spielstand einspielen"),
+                _("Ein vorhandener Spielstand mit gleichem Namen wird ersetzt – der jetzige Stand des Titels wird vorher am Ort der "
+                  "ZIP-Datei als eigene Sicherung abgelegt („Stand vor dem Einspielen“).")
                 + "\n\n" + _("Laufende Spiele vorher beenden."),
                 icon="warning", default="cancel", parent=self):
             return
@@ -2444,20 +2662,12 @@ class App(tk.Tk):
         state = {}
 
         def done(ok, msg, result):
-            (messagebox.showinfo if ok else messagebox.showerror)(_("Spielstand wiederherstellen"), msg, parent=self)
+            (messagebox.showinfo if ok else messagebox.showerror)(_("Spielstand einspielen"), msg, parent=self)
             self._load_saves()
 
         if kind == "paths":
-            def work_ps5():
-                try:
-                    api.restore_saves(paths, uid)
-                except (ConnectionError, ApiError) as e:
-                    self.q.put(("error", _("Wiederherstellen konnte nicht gestartet werden: {e}", e=e)))
-                    return
-                self._follow(api, foreign=False, done_title=_("Spielstand wiederhergestellt."), after=done)
-
-            self.pbar["value"] = 0
-            self._run(work_ps5)
+            self._saves_start(_("Spielstand einspielen"), lambda a: a.restore_saves(paths, uid), _("Spielstand eingespielt."),
+                              lambda e: _("Wiederherstellen konnte nicht gestartet werden: {e}", e=e))
             return
 
         batch = "pc" + uuid.uuid4().hex[:16]
@@ -2498,7 +2708,7 @@ class App(tk.Tk):
 
                 def upload(path=path):
                     try:
-                        api.restore_save(path, uid, batch)
+                        api.restore_save(path, uid, batch, root)
                     except TimeoutError:   # die Antwort kommt erst am Ende des Auftrags: dann zählt der Status, nicht die Antwort
                         state["timeout"] = True
                     except Exception as e:   # auch http.client.HTTPException: nie stumm enden
@@ -2523,7 +2733,7 @@ class App(tk.Tk):
                     log.append((os.path.basename(path), False, state.get("error") or _("Das Hochladen hat nicht begonnen.")))
                     break
                 if len(files) == 1:
-                    self._follow(api, foreign=False, done_title=_("Spielstand wiederhergestellt."), after=done)
+                    self._follow(api, foreign=False, done_title=_("Spielstand eingespielt."), after=done)
                     return
                 ok, msg = poll_job(seq, t)
                 t.join(10)
@@ -2535,7 +2745,7 @@ class App(tk.Tk):
             if left:
                 lines.append(_("Nicht hochgeladen: {names}", names=", ".join(left)))
             all_ok = len(log) == len(files) and all(ok for _n, ok, _m in log)
-            self.q.put(("finished", all_ok, "\n".join(lines), False, _("Spielstand wiederhergestellt."), {}, done))
+            self.q.put(("finished", all_ok, "\n".join(lines), False, _("Spielstand eingespielt."), {}, done))
 
         self.pbar["value"] = 0
         self._run(work)
@@ -2695,6 +2905,7 @@ class App(tk.Tk):
         enable(self.img_reload_btn, idle and self.api)
         has_save = bool(self.saves_checked)
         enable(self.saves_down_btn, idle and not pc and self.api and has_save)
+        enable(self.saves_zip_btn, idle and not pc and self.api and has_save)
         enable(self.saves_all_chk, idle and not pc and self.api)
         enable(self.saves_rest_btn, idle and not pc and self.api)
         enable(self.saves_reload_btn, idle and self.api)
@@ -3679,7 +3890,7 @@ class App(tk.Tk):
         self._run(work)
 
     def _queue_add(self, pkg, keys, target, verify, extras, names):
-        label = ", ".join(n for n in names[:2] if n) + (" …" if len(names) > 2 else "") + " → " + target["name"]
+        label = ", ".join(n for n in names[:2] if n) + (" …" if len(names) > 2 else "") + " → " + dev_shown(target)
         self.copy_queue.append({"pkg": pkg, "keys": keys, "device": target["name"], "ident": target.get("ident") or "",
                                 "size": target.get("size") or 0, "place": bool(target.get("place")),
                                 "verify": verify, "extras": extras, "label": label})
@@ -4944,7 +5155,8 @@ class App(tk.Tk):
                         g["size"] = known[g["key"]] = msg[2][g["key"]]
                 self._show_games()
         elif kind == "saves_backups":
-            self._saves_backups = msg[1]
+            self._saves_backups = msg[1]["backups"] if msg[1] else None
+            self._saves_raw = msg[1]["raw"] if msg[1] else []
             self._render_saves_tree()
         elif kind == "saves_loaded_err":
             self.saves_hint.configure(text=msg[1])

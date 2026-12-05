@@ -27,6 +27,14 @@ int plat_account_id(const char *username, uint64_t *id) { (void)username; *id = 
 int plat_save_service_enter(uint64_t authid) { (void)authid; return 0; }
 void plat_save_service_leave(void) {}
 void *plat_dynsym(const char *module, const char *symbol) { (void)module; (void)symbol; return NULL; }
+int plat_path_drive_present(const char *path) { (void)path; return 1; }
+
+/* der Stand davor (im Server eine rohe Sicherung): hier gibt es nichts zu sichern */
+static int no_undo(void *ctx, const char *uid, const char *title, int ps4, int *made, char *err, size_t errsz) {
+    (void)ctx; (void)uid; (void)title; (void)ps4; (void)err; (void)errsz;
+    *made = 0;
+    return 0;
+}
 
 static uint64_t rng = 88172645463325252ull;
 static uint32_t rnd(void) {
@@ -99,7 +107,7 @@ int main(int argc, char **argv) {
         fwrite(m, 1, (size_t)len, f);
         fclose(f);
         char err[600] = "", note[600] = "";
-        if (saves_restore_file(path, "1c3f8a0e", NULL, NULL, NULL, 0, NULL, NULL, NULL, note, sizeof(note), err, sizeof(err)) == 0) ok++;
+        if (saves_restore_file(path, "1c3f8a0e", NULL, no_undo, NULL, NULL, 0, NULL, NULL, NULL, note, sizeof(note), err, sizeof(err)) == 0) ok++;
         else rej++;
     }
     long n1 = 0;

@@ -1637,12 +1637,6 @@
   "es": "No se encontraron partidas.",
   "fr": "Aucune sauvegarde trouvée."
  },
- "Spielstand wiederhergestellt": {
-  "en": "Save game restored",
-  "it": "Salvataggio ripristinato",
-  "es": "Partida restaurada",
-  "fr": "Sauvegarde restaurée"
- },
  "Spielstände gesichert": {
   "en": "Save games backed up",
   "it": "Salvataggi salvati",
@@ -1690,12 +1684,6 @@
   "it": "Nessun backup trovato in: {dirs}",
   "es": "No se encontraron copias en: {dirs}",
   "fr": "Aucune sauvegarde trouvée dans : {dirs}"
- },
- "Gefundene Sicherungen auf der PS5 – markieren, was zurückgeschrieben werden soll. Ein vorhandener Spielstand mit gleichem Namen wird ersetzt.": {
-  "en": "Backups found on the PS5 – tick what should be written back. An existing save game with the same name will be replaced.",
-  "it": "Backup trovati sulla PS5 – seleziona cosa riscrivere. Un salvataggio esistente con lo stesso nome verrà sostituito.",
-  "es": "Copias encontradas en la PS5 – marca lo que se debe volver a escribir. Se sustituirá una partida existente con el mismo nombre.",
-  "fr": "Sauvegardes trouvées sur la PS5 – cochez ce qui doit être réécrit. Une sauvegarde existante du même nom sera remplacée."
  },
  "Sichern …": {
   "en": "Back up …",
@@ -3221,12 +3209,6 @@
   "es": "Importar para:",
   "fr": "Importer pour :"
  },
- "Zu sichern: {n} ({size}) – immer alle Spielstände der gewählten Spiele. Die Spielstände auf der PS5 bleiben unverändert.": {
-  "en": "To back up: {n} ({size}) – always all saves of the chosen games. The saves on the PS5 stay unchanged.",
-  "it": "Da salvare: {n} ({size}) – sempre tutti i salvataggi dei giochi scelti. I salvataggi sulla PS5 restano invariati.",
-  "es": "Para copiar: {n} ({size}) – siempre todas las partidas de los juegos elegidos. Las partidas de la PS5 no se modifican.",
-  "fr": "À sauvegarder : {n} ({size}) – toujours toutes les sauvegardes des jeux choisis. Les sauvegardes de la PS5 restent inchangées."
- },
  "Nicht hochgeladen: {names}": {
   "en": "Not uploaded: {names}",
   "it": "Non caricati: {names}",
@@ -3238,12 +3220,6 @@
   "it": "vecchio salvataggio, conservato da un ripristino",
   "es": "partida antigua, conservada por una restauración",
   "fr": "ancienne sauvegarde, conservée par une restauration"
- },
- "Ein vorhandener Spielstand mit gleichem Namen wird ersetzt – der bisherige Stand wird vorher bei den Sicherungen auf der PS5 abgelegt.": {
-  "en": "An existing save with the same name will be replaced – its current state is stored with the backups on the PS5 first.",
-  "it": "Un salvataggio esistente con lo stesso nome verrà sostituito: lo stato attuale viene prima conservato tra i backup sulla PS5.",
-  "es": "Una partida existente con el mismo nombre se reemplazará: su estado actual se guarda antes con las copias de seguridad en la PS5.",
-  "fr": "Une sauvegarde existante du même nom sera remplacée – son état actuel est d'abord conservé avec les sauvegardes sur la PS5."
  },
  "Diese Reste auf {dev} gehören zu keinem gefundenen Spiel oder sind alte Spielstände, die ein Einspielen aufgehoben hat. Anhaken, was gelöscht werden soll:": {
   "en": "These leftovers on {dev} belong to no game that was found, or are old saves kept by a restore. Tick what should be deleted:",
@@ -3268,5 +3244,227 @@
   "it": "Elimina i vecchi salvataggi solo quando il salvataggio ripristinato funziona nel gioco.",
   "es": "Elimina las partidas antiguas solo cuando la partida restaurada funcione en el juego.",
   "fr": "Ne supprimez les anciennes sauvegardes que lorsque la sauvegarde restaurée fonctionne dans le jeu."
+ },
+ "Sicherung geprüft": {
+  "en": "Backup checked",
+  "it": "Backup verificato",
+  "es": "Copia comprobada",
+  "fr": "Sauvegarde vérifiée"
+ },
+ "Prüfen fehlgeschlagen": {
+  "en": "Check failed",
+  "it": "Verifica non riuscita",
+  "es": "Error al comprobar",
+  "fr": "Échec de la vérification"
+ },
+ "Spielstände zurückgespielt": {
+  "en": "Save games restored",
+  "it": "Salvataggi ripristinati",
+  "es": "Partidas restauradas",
+  "fr": "Sauvegardes restaurées"
+ },
+ "Zurückspielen fehlgeschlagen": {
+  "en": "Restore failed",
+  "it": "Ripristino non riuscito",
+  "es": "Error al restaurar",
+  "fr": "Échec de la restauration"
+ },
+ "ZIP-Dateien geschrieben": {
+  "en": "ZIP files written",
+  "it": "File ZIP scritti",
+  "es": "Archivos ZIP escritos",
+  "fr": "Fichiers ZIP écrits"
+ },
+ "Auslesen fehlgeschlagen": {
+  "en": "Export failed",
+  "it": "Esportazione non riuscita",
+  "es": "Error al exportar",
+  "fr": "Échec de l'export"
+ },
+ "Spielstand eingespielt": {
+  "en": "Save imported",
+  "it": "Salvataggio importato",
+  "es": "Partida importada",
+  "fr": "Sauvegarde importée"
+ },
+ "Einspielen fehlgeschlagen": {
+  "en": "Import failed",
+  "it": "Importazione non riuscita",
+  "es": "Error al importar",
+  "fr": "Échec de l'import"
+ },
+ "Spielstand einspielen (ZIP)": {
+  "en": "Import save (ZIP)",
+  "it": "Importa salvataggio (ZIP)",
+  "es": "Importar partida (ZIP)",
+  "fr": "Importer une sauvegarde (ZIP)"
+ },
+ "Spielstände als ZIP auslesen": {
+  "en": "Export save games as ZIP",
+  "it": "Esporta salvataggi come ZIP",
+  "es": "Exportar partidas como ZIP",
+  "fr": "Exporter les sauvegardes en ZIP"
+ },
+ "Spielstand-Sicherung prüfen": {
+  "en": "Check save game backup",
+  "it": "Verifica backup dei salvataggi",
+  "es": "Comprobar copia de partidas",
+  "fr": "Vérifier la sauvegarde des parties"
+ },
+ "Spielstände zurückspielen": {
+  "en": "Restore save games",
+  "it": "Ripristina salvataggi",
+  "es": "Restaurar partidas",
+  "fr": "Restaurer les sauvegardes"
+ },
+ "Wohin soll gesichert werden?": {
+  "en": "Where should the backup go?",
+  "it": "Dove salvare il backup?",
+  "es": "¿Dónde guardar la copia?",
+  "fr": "Où enregistrer la sauvegarde ?"
+ },
+ "Kopiert die Spielstände genau so, wie die Konsole sie ablegt: verschlüsselt, nichts wird entschlüsselt oder verändert. Eine Sicherung passt zu dieser Konsole und ihren Benutzern; auf einer anderen ließe sie sich nicht öffnen (dafür gibt es „Als ZIP“).": {
+  "en": "Copies the save games exactly as the console stores them: encrypted, nothing is decrypted or changed. A backup belongs to this console and its users; another console could not open it (that is what “As ZIP” is for).",
+  "it": "Copia i salvataggi esattamente come li conserva la console: cifrati, nulla viene decifrato o modificato. Un backup appartiene a questa console e ai suoi utenti; un'altra console non potrebbe aprirlo (per questo c'è «Come ZIP»).",
+  "es": "Copia las partidas tal y como las guarda la consola: cifradas, no se descifra ni se cambia nada. Una copia pertenece a esta consola y a sus usuarios; otra consola no podría abrirla (para eso está «Como ZIP»).",
+  "fr": "Copie les sauvegardes exactement comme la console les stocke : chiffrées, rien n'est déchiffré ni modifié. Une sauvegarde appartient à cette console et à ses utilisateurs ; une autre console ne pourrait pas l'ouvrir (c'est à cela que sert « En ZIP »)."
+ },
+ "Zu sichern: {n} Titel ({size}) – immer alle Spielstände der gewählten Spiele. Jede Datei wird geschrieben, zurückgelesen und geprüft.": {
+  "en": "To back up: {n} titles ({size}) – always all saves of the chosen games. Every file is written, read back and checked.",
+  "it": "Da salvare: {n} titoli ({size}) – sempre tutti i salvataggi dei giochi scelti. Ogni file viene scritto, riletto e verificato.",
+  "es": "A copiar: {n} títulos ({size}) – siempre todas las partidas de los juegos elegidos. Cada archivo se escribe, se vuelve a leer y se comprueba.",
+  "fr": "À sauvegarder : {n} titres ({size}) – toujours toutes les sauvegardes des jeux choisis. Chaque fichier est écrit, relu et vérifié."
+ },
+ "Auf dem Ziel ist zu wenig Platz.": {
+  "en": "Not enough space at the destination.",
+  "it": "Spazio insufficiente nella destinazione.",
+  "es": "No hay espacio suficiente en el destino.",
+  "fr": "Pas assez de place à la destination."
+ },
+ "Für eine andere Konsole: Die Konsole liest jeden Spielstand mit ihren eigenen Mitteln aus, je Spielstand entsteht eine ZIP-Datei. Sie ist nicht verschlüsselt – wie den Spielstand selbst behandeln und nur bewusst weitergeben.": {
+  "en": "For another console: the console reads out each save with its own means, one ZIP file per save. It is not encrypted – treat it like the save itself and only pass it on deliberately.",
+  "it": "Per un'altra console: la console legge ogni salvataggio con i propri mezzi, un file ZIP per salvataggio. Non è cifrato – trattalo come il salvataggio stesso e condividilo solo consapevolmente.",
+  "es": "Para otra consola: la consola lee cada partida con sus propios medios, un archivo ZIP por partida. No está cifrado – trátalo como la partida misma y compártelo solo a conciencia.",
+  "fr": "Pour une autre console : la console lit chaque sauvegarde avec ses propres moyens, un fichier ZIP par sauvegarde. Il n'est pas chiffré – traitez-le comme la sauvegarde elle-même et ne le transmettez qu'en connaissance de cause."
+ },
+ "Auszulesen: {n} ({size}) – immer alle Spielstände der gewählten Spiele. Die Spielstände auf der PS5 bleiben unverändert.": {
+  "en": "To export: {n} ({size}) – always all saves of the chosen games. The saves on the PS5 stay unchanged.",
+  "it": "Da esportare: {n} ({size}) – sempre tutti i salvataggi dei giochi scelti. I salvataggi sulla PS5 restano invariati.",
+  "es": "A exportar: {n} ({size}) – siempre todas las partidas de los juegos elegidos. Las partidas de la PS5 no cambian.",
+  "fr": "À exporter : {n} ({size}) – toujours toutes les sauvegardes des jeux choisis. Les sauvegardes sur la PS5 restent inchangées."
+ },
+ "Auslesen": {
+  "en": "Export",
+  "it": "Esporta",
+  "es": "Exportar",
+  "fr": "Exporter"
+ },
+ "Der jetzige Stand wird vorher gesichert nach": {
+  "en": "The current state is backed up first to",
+  "it": "Lo stato attuale viene prima salvato in",
+  "es": "El estado actual se copia antes en",
+  "fr": "L'état actuel est d'abord sauvegardé dans"
+ },
+ "Spielstand einspielen": {
+  "en": "Import save",
+  "it": "Importa salvataggio",
+  "es": "Importar partida",
+  "fr": "Importer une sauvegarde"
+ },
+ "Die Konsole legt für den Spielstand ein eigenes Abbild an; ein vorhandener Spielstand mit gleichem Namen wird ersetzt. Der jetzige Stand des Titels wird vorher als eigene Sicherung abgelegt („Stand vor dem Einspielen“).": {
+  "en": "The console creates its own image for the save; an existing save with the same name is replaced. The title's current state is kept first as a backup of its own (“State before import”).",
+  "it": "La console crea un'immagine propria per il salvataggio; un salvataggio esistente con lo stesso nome viene sostituito. Lo stato attuale del titolo viene prima conservato come backup a sé («Stato prima dell'importazione»).",
+  "es": "La consola crea una imagen propia para la partida; una partida existente con el mismo nombre se sustituye. El estado actual del título se guarda antes como copia propia («Estado antes de importar»).",
+  "fr": "La console crée sa propre image pour la sauvegarde ; une sauvegarde existante du même nom est remplacée. L'état actuel du titre est d'abord conservé comme sauvegarde à part (« État avant l'import »)."
+ },
+ "Einspielen": {
+  "en": "Import",
+  "it": "Importa",
+  "es": "Importar",
+  "fr": "Importer"
+ },
+ "Diese ZIP-Dateien gehören keinem Benutzer: wählen, für wen sie eingespielt werden.": {
+  "en": "These ZIP files belong to no user: choose who they are imported for.",
+  "it": "Questi file ZIP non appartengono a nessun utente: scegli per chi importarli.",
+  "es": "Estos archivos ZIP no pertenecen a ningún usuario: elige para quién se importan.",
+  "fr": "Ces fichiers ZIP n'appartiennent à aucun utilisateur : choisissez pour qui les importer."
+ },
+ "Sicherungen": {
+  "en": "Backups",
+  "it": "Backup",
+  "es": "Copias",
+  "fr": "Sauvegardes"
+ },
+ "Verschlüsselt, genau so, wie die Konsole sie ablegt – zurückspielen lässt sich nur auf dieser Konsole. Der jetzige Stand eines Titels wird vorher als eigene Sicherung abgelegt.": {
+  "en": "Encrypted, exactly as the console stores them – they can only be restored on this console. A title's current state is kept first as a backup of its own.",
+  "it": "Cifrati, esattamente come li conserva la console – si possono ripristinare solo su questa console. Lo stato attuale di un titolo viene prima conservato come backup a sé.",
+  "es": "Cifradas, tal y como las guarda la consola – solo se pueden restaurar en esta consola. El estado actual de un título se guarda antes como copia propia.",
+  "fr": "Chiffrées, exactement comme la console les stocke – elles ne peuvent être restaurées que sur cette console. L'état actuel d'un titre est d'abord conservé comme sauvegarde à part."
+ },
+ "Stand vor dem Einspielen": {
+  "en": "State before import",
+  "it": "Stato prima dell'importazione",
+  "es": "Estado antes de importar",
+  "fr": "État avant l'import"
+ },
+ "Stand vor dem Zurückspielen": {
+  "en": "State before restore",
+  "it": "Stato prima del ripristino",
+  "es": "Estado antes de restaurar",
+  "fr": "État avant la restauration"
+ },
+ "andere Konsole": {
+  "en": "other console",
+  "it": "altra console",
+  "es": "otra consola",
+  "fr": "autre console"
+ },
+ "{n} Titel": {
+  "en": "{n} titles",
+  "it": "{n} titoli",
+  "es": "{n} títulos",
+  "fr": "{n} titres"
+ },
+ "{n} Benutzer": {
+  "en": "{n} users",
+  "it": "{n} utenti",
+  "es": "{n} usuarios",
+  "fr": "{n} utilisateurs"
+ },
+ "ZIP-Dateien": {
+  "en": "ZIP files",
+  "it": "File ZIP",
+  "es": "Archivos ZIP",
+  "fr": "Fichiers ZIP"
+ },
+ "Werden eingespielt: Die Konsole legt dafür ein eigenes Abbild an. Der jetzige Stand eines Titels wird vorher am selben Ort als eigene Sicherung abgelegt.": {
+  "en": "Are imported: the console creates its own image for them. A title's current state is kept first at the same place as a backup of its own.",
+  "it": "Vengono importati: la console crea un'immagine propria. Lo stato attuale di un titolo viene prima conservato nello stesso posto come backup a sé.",
+  "es": "Se importan: la consola crea una imagen propia. El estado actual de un título se guarda antes en el mismo lugar como copia propia.",
+  "fr": "Sont importés : la console crée sa propre image. L'état actuel d'un titre est d'abord conservé au même endroit comme sauvegarde à part."
+ },
+ "Als ZIP ausgelesen": {
+  "en": "Exported as ZIP",
+  "it": "Esportati come ZIP",
+  "es": "Exportadas como ZIP",
+  "fr": "Exportées en ZIP"
+ },
+ "Unfertige Sicherungen auf den Laufwerken: {n} (zum Beispiel nach einem Stromausfall mitten im Sichern). Sie sind unbrauchbar und belegen Platz; zu erkennen an der Datei .ps5cc-unfertig im Ordner unter PS5-Sicherung/Spielstaende – am PC oder per FTP lassen sie sich entfernen.": {
+  "en": "Unfinished backups on the drives: {n} (for example after a power cut in the middle of a backup). They are unusable and take up space; they can be recognised by the file .ps5cc-unfertig in the folder under PS5-Sicherung/Spielstaende – they can be removed on a PC or via FTP.",
+  "it": "Backup incompleti sulle unità: {n} (ad esempio dopo un'interruzione di corrente durante il backup). Sono inutilizzabili e occupano spazio; si riconoscono dal file .ps5cc-unfertig nella cartella sotto PS5-Sicherung/Spielstaende – si possono rimuovere dal PC o via FTP.",
+  "es": "Copias sin terminar en las unidades: {n} (por ejemplo, tras un corte de luz en mitad de la copia). No sirven y ocupan espacio; se reconocen por el archivo .ps5cc-unfertig en la carpeta bajo PS5-Sicherung/Spielstaende – se pueden quitar desde el PC o por FTP.",
+  "fr": "Sauvegardes inachevées sur les lecteurs : {n} (par exemple après une coupure de courant pendant la sauvegarde). Elles sont inutilisables et prennent de la place ; on les reconnaît au fichier .ps5cc-unfertig dans le dossier sous PS5-Sicherung/Spielstaende – on peut les supprimer sur PC ou par FTP."
+ },
+ "Markieren, was zurück auf die Konsole soll. Ein vorhandener Spielstand wird ersetzt; der jetzige Stand wird vorher gesichert.": {
+  "en": "Tick what should go back onto the console. An existing save is replaced; the current state is backed up first.",
+  "it": "Seleziona cosa deve tornare sulla console. Un salvataggio esistente viene sostituito; lo stato attuale viene prima salvato.",
+  "es": "Marca lo que debe volver a la consola. Una partida existente se sustituye; el estado actual se copia antes.",
+  "fr": "Cochez ce qui doit revenir sur la console. Une sauvegarde existante est remplacée ; l'état actuel est d'abord sauvegardé."
+ },
+ "Als ZIP …": {
+  "en": "As ZIP …",
+  "it": "Come ZIP …",
+  "es": "Como ZIP …",
+  "fr": "En ZIP …"
  }
 }

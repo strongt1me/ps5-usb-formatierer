@@ -68,7 +68,8 @@ lines = csv_text.lstrip("\ufeff").split("\r\n")
 check(csv_text.startswith("\ufefftime;where;kind") and lines[1].split(";")[1:4] == ["PS5", "speed", "failed"] and '"M;1"' in lines[2]
       and '"a ""b"""' in lines[2] and ";88;" in lines[1], "history_csv: neueste zuerst, Semikolon, Anführungszeichen", csv_text[:200])
 check(all(pc_common.history_kind(k) != k for k in ("move", "game_verify", "game_checksum", "partial_discard", "orphan_delete",
-                                                    "game_compare", "pkg_delete", "save_backup", "save_restore")),
+                                                    "game_compare", "pkg_delete", "save_backup", "save_restore",
+                                                    "save_raw_backup", "save_raw_verify", "save_raw_restore")),
       "history_kind: alle Auftragsarten des Formatierers haben einen Namen")
 
 # Tempo-Verlauf je Datenträger (neueste Einträge zuerst, wie im Verlauf)

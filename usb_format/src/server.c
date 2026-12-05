@@ -82,6 +82,8 @@
 #include "mkfs.h"
 #include "platform.h"
 #include "saves.h"
+#include "saveraw.h"
+#include "cJSON.h"
 #include "fsread.h"
 #include "sha256.h"
 #include "server.h"
@@ -324,9 +326,10 @@ static void set_flags(int cancellable, int replug) {
 
 enum { JOB_FORMAT = 1, JOB_SPEED, JOB_CHECK, JOB_LABEL, JOB_DELETE, JOB_BACKUP, JOB_RESTORE, JOB_TILE, JOB_VERIFY,
        JOB_SAVE_RESTORE, JOB_SAVE_BACKUP, JOB_MOVE, JOB_PKGDEL, JOB_GVERIFY, JOB_GSUM, JOB_PARTDEL, JOB_ORPHDEL, JOB_GCMP,
-       JOB_EJECT, JOB_GTOGGLE, JOB_GMOUNT, JOB_GCONTENT };
+       JOB_EJECT, JOB_GTOGGLE, JOB_GMOUNT, JOB_GCONTENT, JOB_SAVE_RAW_BACKUP, JOB_SAVE_RAW_VERIFY, JOB_SAVE_RAW_RESTORE };
 static const char *const JOB_KIND[] = {"", "format", "speed", "check", "label", "delete", "backup", "restore",
-                                       "tile", "verify", "save_restore", "save_backup", "move", "pkg_delete", "game_verify", "game_checksum", "partial_discard", "orphan_delete", "game_compare", "eject", "game_toggle", "game_mount", "content_uninstall"};
+                                       "tile", "verify", "save_restore", "save_backup", "move", "pkg_delete", "game_verify", "game_checksum", "partial_discard", "orphan_delete", "game_compare", "eject", "game_toggle", "game_mount", "content_uninstall",
+                                       "save_raw_backup", "save_raw_verify", "save_raw_restore"};
 
 #define LIB_EXTRAS_MAX 8
 
@@ -408,42 +411,59 @@ static void finish(int ok, const char *msg, const char *result) {
     plat_notify(msg ? msg : "");
 }
 
-/* Name, unter dem die PS5 das Laufwerk kennt ("usb1" = Einhängepunkt /mnt/usb1); ohne solchen Einhängepunkt der Gerätename (daN).
- * Nur zur Anzeige - Aufträge und Zuordnungen laufen weiter über den Gerätenamen. */
-static struct { char name[16], shown[16]; } shown_memo[16];   /* zuletzt gesehener Anzeigename je Gerätename */
-static pthread_mutex_t shown_lock = PTHREAD_MUTEX_INITIALIZER;
-
-static const char *dev_shown(const usbdev_t *d, char *buf, size_t n) {
-    snprintf(buf, n, "%s", d->name);
-    int found = 0;
-    for (int m = 0; m < d->nmounts && !found; m++) {
-        const char *p = d->mounts[m].path, *s = strrchr(p, '/');
-        if (s && !strncmp(s + 1, "usb", 3) && s[4] >= '0' && s[4] <= '9') { snprintf(buf, n, "%s", s + 1); found = 1; }
+/* Name, unter dem die PS5 ein Laufwerk kennt: "usb1" für den Einhängepunkt /mnt/usb1 (oder einen Ort darunter).
+ * Nur zur Anzeige - Aufträge und Zuordnungen laufen weiter über den Gerätenamen (daN). 1 = Name in buf */
+static int usb_of_path(const char *dir, char *buf, size_t n) {
+    /* an der PS5 steht /mnt/usbN vorn; der Host-Bau hängt unter einem Testordner ein (<ordner>/mnt/usbN) */
+    for (const char *p = strstr(dir, "/mnt/usb"); p; p = strstr(p + 1, "/mnt/usb")) {
+        size_t k = 8;
+        if (p[k] < '0' || p[k] > '9') continue;
+        while (p[k] >= '0' && p[k] <= '9') k++;
+        if (p[k] && p[k] != '/') continue;
+        snprintf(buf, n, "%.*s", (int)(k - 5), p + 5);
+        return 1;
     }
-    /* Während eines Auftrags ist der Stick oft ausgehängt (Neu-Anmelden, Prüfen): dann den zuletzt gesehenen Namen nehmen */
-    pthread_mutex_lock(&shown_lock);
-    int slot = -1;
-    for (int i = 0; i < 16; i++)
-        if (!strcmp(shown_memo[i].name, d->name)) { slot = i; break; }
-    if (found) {
-        if (slot < 0)
-            for (int i = 0; i < 16 && slot < 0; i++) if (!shown_memo[i].name[0]) slot = i;
-        if (slot < 0) slot = 0;
-        snprintf(shown_memo[slot].name, sizeof(shown_memo[slot].name), "%s", d->name);
-        snprintf(shown_memo[slot].shown, sizeof(shown_memo[slot].shown), "%s", buf);
-    } else if (slot >= 0) snprintf(buf, n, "%s", shown_memo[slot].shown);
-    pthread_mutex_unlock(&shown_lock);
+    return 0;
+}
+
+/* Anzeigename eines Orts aus seinem Pfad, sonst der Gerätename */
+static const char *path_shown(const char *dir, const char *dev, char *buf, size_t n) {
+    if (!usb_of_path(dir, buf, n)) snprintf(buf, n, "%s", dev);
     return buf;
 }
 
-/* Anzeigename eines Orts aus seinem Pfad ("/mnt/usb1/…" -> "usb1"), sonst der Gerätename */
-static const char *path_shown(const char *dir, const char *dev, char *buf, size_t n) {
-    snprintf(buf, n, "%s", dev);
-    if (!strncmp(dir, "/mnt/usb", 8) && dir[8] >= '0' && dir[8] <= '9') {
-        size_t k = 8;
-        while (dir[k] >= '0' && dir[k] <= '9') k++;
-        if (dir[k] == '/' || !dir[k]) snprintf(buf, n, "%.*s", (int)(k - 5), dir + 5);
-    }
+/* Zuletzt gesehener Anzeigename je Stick (Größe + Seriennummer, ohne Seriennummer Größe + Gerätename): Während eines Auftrags
+ * ist der Stick oft ausgehängt (Neu-Anmelden, Prüfen) - die Meldung soll trotzdem "usb0" nennen. Ein anderer Stick, der danach
+ * unter demselben daN auftaucht, erbt den Namen nicht. */
+static struct { char name[16], ident[64], shown[16]; uint64_t size; } shown_memo[16];
+static unsigned shown_next;
+static pthread_mutex_t shown_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int memo_same(int i, const usbdev_t *d) {
+    if (!shown_memo[i].shown[0] || shown_memo[i].size != d->size) return 0;
+    if (shown_memo[i].ident[0] || d->ident[0]) return strcmp(shown_memo[i].ident, d->ident) == 0;
+    return strcmp(shown_memo[i].name, d->name) == 0;
+}
+
+static const char *dev_shown(const usbdev_t *d, char *buf, size_t n) {
+    int found = 0;
+    for (int m = 0; m < d->nmounts && !found; m++) found = usb_of_path(d->mounts[m].path, buf, n);
+    if (!found) snprintf(buf, n, "%s", d->name);
+    if (!d->size) return buf;   /* ohne Größe lässt sich der Stick nicht wiedererkennen */
+    pthread_mutex_lock(&shown_lock);
+    int slot = -1;
+    for (int i = 0; i < 16 && slot < 0; i++)
+        if (memo_same(i, d)) slot = i;
+    if (found) {
+        for (int i = 0; i < 16 && slot < 0; i++)
+            if (!shown_memo[i].shown[0]) slot = i;
+        if (slot < 0) slot = (int)(shown_next++ % 16);
+        snprintf(shown_memo[slot].name, sizeof(shown_memo[slot].name), "%s", d->name);
+        snprintf(shown_memo[slot].ident, sizeof(shown_memo[slot].ident), "%s", d->ident);
+        snprintf(shown_memo[slot].shown, sizeof(shown_memo[slot].shown), "%s", buf);
+        shown_memo[slot].size = d->size;
+    } else if (slot >= 0) snprintf(buf, n, "%s", shown_memo[slot].shown);
+    pthread_mutex_unlock(&shown_lock);
     return buf;
 }
 
@@ -502,6 +522,8 @@ static void job_release(int fd) {
 static int job_acquire(job_t *j, char *err, size_t n) {
     on_progress("Laufwerk öffnen", 0);
     acq_replug = 0;
+    char shown[32];
+    dev_shown(&j->dev, shown, sizeof(shown));   /* Namen wie auf der PS5 (usb0) merken, solange der Stick noch eingebunden ist */
     if (!j->replug) return plat_open_rw(&j->dev, err, n);
     char gid[16];
     if (game_running(gid, sizeof(gid))) {   /* seit der Anfrage gestartet? Unmittelbar vor dem Abmelden noch einmal */
@@ -4312,16 +4334,27 @@ out:
     free(sel);
 }
 
+/* "dir": der Ordner der ZIP-Sicherungen älterer Fassungen (game_saves, nur noch gelesen), "zipdir": „Als ZIP", "rawdir": die
+ * geprüften Sicherungen (beides im Ordner PS5-Sicherung wie das Cooling Center) */
 static void saves_loc_json(sbuf_t *b, const imgloc_t *l, int first) {
     struct statvfs vs;
     char dir[300];
     snprintf(dir, sizeof(dir), "%s/" SAVES_DIR, l->root);
     sb_add(b, "%s{\"dir\":", first ? "" : ",");
     sb_str(b, dir);
-    sb_add(b, ",\"root\":");
+    snprintf(dir, sizeof(dir), "%s/" SAVES_ZIPDIR, l->root);
+    sb_add(b, ",\"zipdir\":");
+    sb_str(b, dir);
+    snprintf(dir, sizeof(dir), "%s/" SAVERAW_DIR, l->root);
+    sb_add(b, ",\"rawdir\":");
+    sb_str(b, dir);
+    sb_add(b, ",\"internal\":%s,\"root\":", l->device[0] ? "false" : "true");
     sb_str(b, l->root);
     sb_add(b, ",\"device\":");
     sb_str(b, l->device);
+    char lsh[32];
+    sb_add(b, ",\"usb\":");   /* Anzeigename wie auf der PS5 (usb1) */
+    sb_str(b, path_shown(l->root, l->device, lsh, sizeof(lsh)));
     sb_add(b, ",\"fs\":");
     sb_str(b, l->fs);
     sb_add(b, ",\"label\":");
@@ -4346,8 +4379,9 @@ static void api_saves_locations(int c) {
     free(b.p);
 }
 
-/* GET /api/saves/backups  → {"locations":[…],"backups":[{"path","dir","uid","username","title_id","title_name","save_dir",
- * "size","time"},…]}: Sicherungen in <Ort>/game_saves/<Benutzer>_<uid>/<Datei>.zip */
+/* GET /api/saves/backups  → {"locations":[…],"backups":[{"path","dir","loc","uid","username","title_id","title_name","save_dir",
+ * "size","time"},…],"raw":[…],"raw_unfinished":n,"console":"…"}: ZIP-Dateien in <Ort>/PS5-Sicherung/Spielstand-ZIP/<Datei>.zip
+ * (ohne Benutzer) und älterer Fassungen in <Ort>/game_saves/<Benutzer>_<uid>/<Datei>.zip; "loc" = Index in "locations" */
 static void api_saves_backups(int c) {
     imgloc_t *loc = calloc(MAX_LOCS, sizeof(*loc));
     if (!loc) { respond_error(c, 500, "Kein Speicher"); return; }
@@ -4357,17 +4391,18 @@ static void api_saves_backups(int c) {
     for (int i = 0; i < nl; i++) saves_loc_json(&b, &loc[i], !i);
     sb_add(&b, "],\"backups\":[");
     int first = 1;
-    for (int i = 0; i < nl; i++) {
+    for (int i = 0; i < 2 * nl; i++) {
+        const int li = i / 2, flat = !(i % 2);   /* je Ort zuerst der ZIP-Ordner, dann game_saves */
         char dir[300];
         save_backup_t *bk = NULL;
         int nb = 0;
-        snprintf(dir, sizeof(dir), "%s/" SAVES_DIR, loc[i].root);
-        if (saves_list_backups(dir, &bk, &nb) < 0) continue;
+        snprintf(dir, sizeof(dir), flat ? "%s/" SAVES_ZIPDIR : "%s/" SAVES_DIR, loc[li].root);
+        if (saves_list_backups(dir, flat, &bk, &nb) < 0) continue;
         for (int k = 0; k < nb; k++) {
             sb_add(&b, "%s{\"path\":", first ? "" : ",");
             first = 0;
             sb_str(&b, bk[k].path);
-            sb_add(&b, ",\"dir\":");
+            sb_add(&b, ",\"loc\":%d,\"dir\":", li);
             sb_str(&b, dir);
             sb_add(&b, ",\"uid\":");
             sb_str(&b, bk[k].uid);
@@ -4386,7 +4421,21 @@ static void api_saves_backups(int c) {
         }
         free(bk);
     }
-    sb_add(&b, "]}");
+    sb_add(&b, "]");
+    {   /* rohe Sicherungen (Cooling-Center-Format) aller Orte; "loc" = Index in "locations" */
+        const char *bases[MAX_LOCS];
+        for (int i = 0; i < nl; i++) bases[i] = loc[i].root;
+        unsigned unf = 0;
+        cJSON *raw = saveraw_list(bases, nl, &unf);
+        char *rt = raw ? cJSON_PrintUnformatted(raw) : NULL;
+        cJSON_Delete(raw);
+        char cid[160];
+        saveraw_console_id(cid, sizeof(cid));
+        sb_add(&b, ",\"raw\":%s,\"raw_unfinished\":%u,\"console\":", rt ? rt : "[]", unf);
+        sb_str(&b, cid);
+        free(rt);
+    }
+    sb_add(&b, "}");
     free(loc);
     respond_json(c, 200, &b);
     free(b.p);
@@ -4428,15 +4477,22 @@ static void sprog_step(sprog_t *p, int idx, const char *what, const char *name) 
     on_progress(p->step, p->total ? (int)(p->base * 100 / p->total) > 0 ? (int)(p->base * 100 / p->total) : 1 : 1);
 }
 
-/* Worker: Spielstände (Schlüssel in saves_list) nach saves_dest sichern */
+/* Worker: „Als ZIP" - die Spielstände (Schlüssel in saves_list) als je eine ZIP-Datei nach <saves_dest>/PS5-Sicherung/Spielstand-ZIP
+ * (wie das Cooling Center: <Titel>_<Name>_<Zeit>.zip; ein Lauf, der scheitert oder abgebrochen wird, nimmt alle seine ZIP-Dateien zurück) */
 static void *save_backup_worker(void *arg) {
     job_t *j = arg;
     i18n_set(j->lang);
     sbuf_t msg = {0}, res = {0};
-    char *part[SAVES_SELMAX], err[600] = "";
+    char *part[SAVES_SELMAX], err[600] = "", outdir[400], stamp[24] = "00000000-000000";
     int np = split_lines(j->saves_list, part, SAVES_SELMAX), done = 0, ok = 0;
-    struct { char path[1300], rot[1400]; } *made = NULL;
+    char (*made)[1300] = NULL;
     char notes[1200] = "";
+    snprintf(outdir, sizeof(outdir), "%.299s/" SAVES_ZIPDIR, j->saves_dest);
+    {   /* eine Zeit für den ganzen Lauf, in UTC wie das Cooling Center */
+        const time_t now = time(NULL);
+        struct tm tmv;
+        if (gmtime_r(&now, &tmv)) strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &tmv);
+    }
     save_info_t *all = NULL;
     int na = 0;
     sprog_t sp;
@@ -4451,29 +4507,22 @@ static void *save_backup_worker(void *arg) {
     sp.n = np;
     set_flags(1, 0);   /* "Abbrechen" zeigen */
     for (int i = 0; i < np; i++) sp.total += sel[i]->size;   /* Gesamtgröße für den Fortschritt */
-    /* je Spiel ganz oder gar nicht (wie das Cooling Center): scheitert ein Spielstand oder wird abgebrochen, werden die schon
-     * geschriebenen Sicherungen dieses Spiels zurückgenommen (die bisherigen bekommen ihren Namen wieder) */
     made = calloc((size_t)np, sizeof(*made));
     if (!made) { sb_add(&msg, "%s", T("Kein Speicher")); goto fin; }
-    int gs = 0;   /* erster Spielstand des aktuellen Spiels */
     for (int i = 0; i < np; i++) {
         const save_info_t *hit = sel[i];
-        if (i && (strcmp(hit->uid, sel[i - 1]->uid) || strcmp(hit->title_id, sel[i - 1]->title_id) || strcmp(hit->platform, sel[i - 1]->platform))) gs = i;
         char shown[330];
         snprintf(shown, sizeof(shown), "%s (%s)", hit->title_name, hit->username[0] ? hit->username : hit->uid);
-        sprog_step(&sp, i, N_("Sichern"), shown);
-        if (saves_backup_file(hit, j->saves_dest, made[i].path, sizeof(made[i].path), made[i].rot, sizeof(made[i].rot), sprog_cb, &sp, err,
-                              sizeof(err)) != 0) {
+        sprog_step(&sp, i, N_("Als ZIP"), shown);
+        if (saves_export_zip(hit, outdir, stamp, made[i], sizeof(made[i]), sprog_cb, &sp, err, sizeof(err)) != 0) {
             int left = 0;   /* was sich nicht zurücknehmen ließ (ein abgezogenes Laufwerk): gesagt, nicht verschwiegen */
-            for (int k = gs; k < i; k++) left += saves_backup_revert(made[k].path, made[k].rot) != 0;
-            done -= i - gs;
-            if (__atomic_load_n(&cancel_requested, __ATOMIC_RELAXED)) {
-                sb_tr(&msg, "Abgebrochen – gesichert: %d von %d.", done, np);
-                goto fin;
+            for (int k = 0; k < i; k++) left += saves_export_revert(made[k]) != 0;
+            if (__atomic_load_n(&cancel_requested, __ATOMIC_RELAXED)) sb_add(&msg, "%s", T("Abgebrochen – das Angefangene ist entfernt."));
+            else {
+                if (np > 1) sb_tr(&msg, "Spielstand %d von %d: ", i + 1, np);
+                sb_add(&msg, "%s", err[0] ? err : T("Sichern fehlgeschlagen"));
+                if (i) sb_add(&msg, " %s", T("Die schon geschriebenen ZIP-Dateien dieses Laufs wurden wieder entfernt."));
             }
-            if (done) sb_tr(&msg, "%d von %d Spielständen gesichert, dann Fehler: ", done, np);
-            sb_add(&msg, "%s", err[0] ? err : T("Sichern fehlgeschlagen"));
-            if (i > gs) sb_add(&msg, " %s", T("Die schon gesicherten Spielstände dieses Spiels wurden wieder entfernt."));
             if (left) { sb_add(&msg, " "); sb_tr(&msg, "%d davon ließen sich nicht entfernen und liegen noch im Ordner.", left); }
             goto fin;
         }
@@ -4485,10 +4534,10 @@ static void *save_backup_worker(void *arg) {
         }
     }
     ok = 1;
-    sb_tr(&msg, "Spielstände gesichert: %d (nach: %s)", done, j->saves_dest);
+    sb_tr(&msg, "ZIP-Dateien geschrieben: %d, eine je Spielstand (nach: %s).", done, outdir);
     if (notes[0]) sb_add(&msg, " %s", notes);
     sb_add(&res, "{\"count\":%d,\"dir\":", done);
-    sb_str(&res, j->saves_dest);
+    sb_str(&res, outdir);
     sb_add(&res, "}");
 fin:
     free(made);
@@ -4507,24 +4556,35 @@ static const imgloc_t *saves_loc_by_dir(const char *dir, const imgloc_t *loc, in
     return NULL;
 }
 
-/* POST /api/saves/backup  {"keys":"<Schlüssel>\n<Schlüssel>…","dest":"<Ort>/game_saves"} */
+/* Wurzel eines der Orte (intern /data, sonst ein eingebundenes USB-Laufwerk); NULL = keiner */
+static const imgloc_t *loc_by_root(const char *root, const imgloc_t *loc, int n) {
+    for (int i = 0; root && i < n; i++)
+        if (!strcmp(loc[i].root, root)) return &loc[i];
+    return NULL;
+}
+
+/* POST /api/saves/backup  {"keys":"<Schlüssel>\n<Schlüssel>…","root":"<Ort>"}: „Als ZIP" nach <Ort>/PS5-Sicherung/Spielstand-ZIP
+ * ("dest":"<Ort>/game_saves" älterer Oberflächen meint denselben Ort) */
 static void api_saves_backup(int c, const char *body) {
-    char *keys = json_text(body, "keys"), *dest = json_text(body, "dest");
+    char *keys = json_text(body, "keys"), *root = json_text(body, "root"), *dest = root ? NULL : json_text(body, "dest");
     imgloc_t *loc = calloc(MAX_LOCS, sizeof(*loc));
     int nl = loc ? img_locations(loc, MAX_LOCS) : 0;
-    if (!keys || !dest || !keys[0] || !loc || !saves_loc_by_dir(dest, loc, nl)) {
-        respond_error(c, 400, "keys und dest erforderlich");
+    if (!keys || !keys[0] || !loc || (!root && !dest)) {
+        respond_error(c, 400, "keys und root erforderlich");
         goto out;
     }
+    const imgloc_t *L = root ? loc_by_root(root, loc, nl) : saves_loc_by_dir(dest, loc, nl);
+    if (!L) { respond_error(c, 404, T("Dieses Ziel gibt es an der Konsole gerade nicht.")); goto out; }
     if (saves_game_check(c)) goto out;
     job_t *j = new_job(c, JOB_SAVE_BACKUP);
     if (!j) goto out;
     j->saves_list = keys;
     keys = NULL;
-    snprintf(j->saves_dest, sizeof(j->saves_dest), "%.299s", dest);
+    snprintf(j->saves_dest, sizeof(j->saves_dest), "%.299s", L->root);
     start_job(c, j, save_backup_worker);
 out:
     free(keys);
+    free(root);
     free(dest);
     free(loc);
 }
@@ -4547,24 +4607,57 @@ static int rprog_cb(void *ctx, uint64_t done, uint64_t total) {
     return 0;
 }
 
-/* Ordner für den Stand vor dem Einspielen: game_saves auf der internen Platte (dort, wo auch "Sichern" intern hinschreibt) */
-static void saves_undo_root(char *out, size_t n) {
+/* Stand vor dem Einspielen: eine rohe Sicherung "…_vor-Einspielen_<Titel>" auf base (wie das Cooling Center; raw_undo_import steht
+ * bei der rohen Sicherung weiter unten). lo/hi: sein Abschnitt im Fortschritt des Auftrags (Prozent) */
+typedef struct { const char *base; int lo, hi; } rawundo_t;
+static int raw_undo_import(void *ctx, const char *uid, const char *title, int ps4, int *made, char *err, size_t errsz);
+
+/* Wurzel des internen Orts (dort kommt der Stand vor dem Einspielen einer hochgeladenen Datei hin); "" = keiner */
+static void saves_internal_root(char *out, size_t n) {
     imgloc_t *loc = calloc(MAX_LOCS, sizeof(*loc));
     const int nl = loc ? img_locations(loc, MAX_LOCS) : 0;
     out[0] = 0;
     for (int i = 0; i < nl && !out[0]; i++)
-        if (!loc[i].device[0]) snprintf(out, n, "%s/" SAVES_DIR, loc[i].root);
+        if (!loc[i].device[0]) snprintf(out, n, "%s", loc[i].root);
     free(loc);
 }
 
-/* Worker: Sicherungen (Pfade in saves_list) zurückschreiben */
+/* Ort einer ZIP-Datei: <Ort>/PS5-Sicherung/Spielstand-ZIP/<Datei>.zip oder (ältere Fassungen) <Ort>/game_saves/<Benutzer>_<uid>/<Datei>.zip,
+ * keine Verknüpfung hinaus. Index in loc, sonst -1 */
+static int saves_zip_loc(const char *path, const imgloc_t *loc, int n) {
+    const size_t l = strlen(path);
+    const char *last = strrchr(path, '/');   /* NULL bei Pfaden ohne Schrägstrich: nie dereferenzieren */
+    if (l < 5 || strcmp(path + l - 4, ".zip") != 0 || strstr(path, "/../") || !last || last[1] == '.') return -1;
+    char *rp = realpath(path, NULL);
+    int hit = -1;
+    struct stat sb;
+    for (int i = 0; rp && i < n && hit < 0; i++)
+        for (int flat = 0; flat < 2 && hit < 0; flat++) {
+            char d[300];
+            snprintf(d, sizeof(d), flat ? "%s/" SAVES_ZIPDIR : "%s/" SAVES_DIR, loc[i].root);
+            char *rd = realpath(d, NULL);
+            const size_t dl = rd ? strlen(rd) : 0;
+            if (rd && !strncmp(rp, rd, dl) && rp[dl] == '/') {
+                const char *rest = rp + dl + 1, *sl = strchr(rest, '/');
+                const int shape = flat ? !sl : sl && !strchr(sl + 1, '/');   /* flach: <Datei>.zip, sonst <Ordner>/<Datei>.zip */
+                if (shape && !stat(rp, &sb) && S_ISREG(sb.st_mode)) hit = i;
+            }
+            free(rd);
+        }
+    free(rp);
+    return hit;
+}
+
+/* Worker: ZIP-Dateien (Pfade in saves_list) einspielen; der Stand davor kommt als rohe Sicherung auf den Ort der jeweiligen Datei */
 static void *save_restore_worker(void *arg) {
     job_t *j = arg;
     i18n_set(j->lang);
     sbuf_t msg = {0}, res = {0};
-    char *part[SAVES_SELMAX], err[600] = "", note[1500] = "", undo_root[300] = "", undo_done[2048] = "";
+    char *part[SAVES_SELMAX], err[600] = "", note[1500] = "", undo_done[2048] = "";
     int np = split_lines(j->saves_list, part, SAVES_SELMAX), total = 0, ok = 0;
-    saves_undo_root(undo_root, sizeof(undo_root));
+    imgloc_t *loc = calloc(MAX_LOCS, sizeof(*loc));
+    const int nl = loc ? img_locations(loc, MAX_LOCS) : 0;
+    rawundo_t ux = {NULL, 0, 0};
     saves_housekeeping();
     rprog_t rp;
     memset(&rp, 0, sizeof(rp));
@@ -4608,9 +4701,18 @@ static void *save_restore_worker(void *arg) {
         on_progress(rp.step, (i * 100) / rp.n > 0 ? (i * 100) / rp.n : 1);
         char fb[16] = "", n1[1200] = "";
         saves_backup_uid(part[i], fb, sizeof(fb));
-        const int rr = saves_restore_file(part[i], j->saves_uid, fb, undo_root[0] ? undo_root : NULL, undo_done, sizeof(undo_done), &cnt,
+        const int li = saves_zip_loc(part[i], loc, nl);
+        if (li < 0) {
+            if (total) sb_tr(&msg, "Spielstände wiederhergestellt: %d, dann Fehler: ", total);
+            sb_add(&msg, "%s", T("Diese ZIP-Datei gibt es nicht (mehr)."));
+            goto fin;
+        }
+        ux.base = loc[li].root;
+        ux.lo = i * 100 / rp.n;   /* das erste Drittel des Abschnitts dieser Datei */
+        ux.hi = ux.lo + (100 / rp.n / 3 > 0 ? 100 / rp.n / 3 : 1);
+        const int rr = saves_restore_file(part[i], j->saves_uid, fb, raw_undo_import, &ux, undo_done, sizeof(undo_done), &cnt,
                                           rprog_cb, &rp, n1, sizeof(n1), err, sizeof(err));
-        if (n1[0]) { const size_t on = strlen(note); snprintf(note + on, sizeof(note) - on, "%s%s", on ? " " : "", n1); }
+        if (n1[0] && !strstr(note, n1)) { const size_t on = strlen(note); snprintf(note + on, sizeof(note) - on, "%s%s", on ? " " : "", n1); }
         if (rr != 0) {
             total += cnt;
             if (__atomic_load_n(&cancel_requested, __ATOMIC_RELAXED)) {
@@ -4627,35 +4729,13 @@ static void *save_restore_worker(void *arg) {
     sb_tr(&msg, "Spielstände wiederhergestellt: %d.", total);
 fin:
     if (note[0]) sb_add(&msg, " %s", note);
+    free(loc);
     job_done(j, ok, &msg, &res, 0);
     return NULL;
 }
 
-/* Sicherung direkt in <Ort>/game_saves/<Benutzer>_<uid>/<Datei>.zip (keine Verknüpfung hinaus)? */
-static int saves_path_ok(const char *path, const imgloc_t *loc, int n) {
-    size_t l = strlen(path);
-    const char *last = strrchr(path, '/');   /* NULL bei Pfaden ohne Schrägstrich: nie dereferenzieren */
-    if (l < 5 || strcmp(path + l - 4, ".zip") != 0 || strstr(path, "/../") || !last || last[1] == '.') return 0;
-    char *rp = realpath(path, NULL);
-    int hit = 0;
-    struct stat sb;
-    for (int i = 0; rp && i < n && !hit; i++) {
-        char d[300];
-        snprintf(d, sizeof(d), "%s/" SAVES_DIR, loc[i].root);
-        char *rd = realpath(d, NULL);
-        size_t dl = rd ? strlen(rd) : 0;
-        if (rd && !strncmp(rp, rd, dl) && rp[dl] == '/') {
-            const char *rest = rp + dl + 1, *sl = strchr(rest, '/');
-            hit = sl && !strchr(sl + 1, '/') && !stat(rp, &sb) && S_ISREG(sb.st_mode);
-        }
-        free(rd);
-    }
-    free(rp);
-    return hit;
-}
-
-/* POST /api/saves/restore  {"paths":"<Sicherung>\n<Sicherung>…","uid":"<Benutzer>"}: Sicherungen auf der PS5 einspielen
- * (uid fehlt: der Benutzer aus dem Ordner der Sicherung) */
+/* POST /api/saves/restore  {"paths":"<ZIP-Datei>\n<ZIP-Datei>…","uid":"<Benutzer>"}: ZIP-Dateien auf der PS5 einspielen
+ * (uid fehlt: der Benutzer aus dem Ordner der Datei, sonst der einzige der Konsole) */
 static void api_saves_restore_paths(int c, const char *body) {
     char *paths = json_text(body, "paths"), *uid = json_text(body, "uid");
     imgloc_t *loc = calloc(MAX_LOCS, sizeof(*loc));
@@ -4664,7 +4744,7 @@ static void api_saves_restore_paths(int c, const char *body) {
     {
         char *copy = strdup(paths), *part[SAVES_SELMAX];
         int np = copy ? split_lines(copy, part, SAVES_SELMAX) : 0, good = np > 0;
-        for (int i = 0; i < np && good; i++) good = saves_path_ok(part[i], loc, nl);
+        for (int i = 0; i < np && good; i++) good = saves_zip_loc(part[i], loc, nl) >= 0;
         free(copy);
         if (np == -1) { respond_error(c, 400, "Höchstens 64 Sicherungen auf einmal"); goto out; }
         if (!good) { respond_error(c, 400, "Ungültige Sicherung"); goto out; }
@@ -4680,6 +4760,415 @@ static void api_saves_restore_paths(int c, const char *body) {
 out:
     free(paths);
     free(uid);
+    free(loc);
+}
+
+/* ── Rohe Sicherung der Spielstände (saveraw.c): <Laufwerk>/PS5-Sicherung/Spielstaende, Format und Verfahren des PS5 Cooling
+ * Center - beide Programme sehen, prüfen und spielen die Sicherungen des anderen zurück ── */
+
+#define RAW_MAX_TITLES 400   /* wie das Cooling Center */
+
+typedef struct {
+    saveraw_run_t *r;
+    int            idx, n;      /* Titel idx von n (Zurückspielen mehrerer Titel) */
+    char           name[200];   /* der Titel, der gerade dran ist ("" beim Sichern) */
+    uint64_t       shown;       /* Datenmenge für "x von y" unter dem Balken */
+    const char    *phase;
+    int            last;
+    struct timespec t;
+} rawprog_t;
+
+static int raw_stop(void *ctx) {
+    (void)ctx;
+    return __atomic_load_n(&cancel_requested, __ATOMIC_RELAXED);
+}
+
+static void raw_nocancel(void *ctx) {   /* ab dem Ersetzen auf der Konsole: kein "Abbrechen" mehr zeigen */
+    (void)ctx;
+    set_flags(0, 0);
+}
+
+static void raw_progress(void *ctx, const char *phase, uint64_t done, uint64_t total) {
+    rawprog_t *p = ctx;
+    int inner = total ? (int)(done * 100 / total) : 0;
+    if (inner > 100) inner = 100;
+    int pct = p->n > 1 ? (p->idx * 100 + inner) / p->n : inner;
+    if (pct < 1) pct = 1;
+    if (pct > 99) pct = 99;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (phase == p->phase && pct == p->last && now.tv_sec - p->t.tv_sec < 1) return;
+    p->phase = phase;
+    p->last = pct;
+    p->t = now;
+    p->shown = p->r ? p->r->bytes : 0;
+    char step[400];
+    if (p->n > 1) snprintf(step, sizeof(step), T("%s: Titel %d von %d – %s"), T(phase), p->idx + 1, p->n, p->name);
+    else if (p->name[0]) snprintf(step, sizeof(step), "%s – %s", T(phase), p->name);
+    else snprintf(step, sizeof(step), "%s", T(phase));
+    on_progress(step, pct);
+}
+
+static void raw_run_init(saveraw_run_t *r, rawprog_t *p) {
+    memset(r, 0, sizeof(*r));
+    r->stop = raw_stop;
+    r->progress = raw_progress;
+    r->nocancel = raw_nocancel;
+    r->ctx = p;
+    p->r = r;
+    p->last = -1;
+    p->phase = NULL;
+}
+
+static void raw_total(uint64_t *v) {
+    pthread_mutex_lock(&lock);
+    st.total_ptr = v;
+    pthread_mutex_unlock(&lock);
+}
+
+/* "uid/TITEL" -> uid, id; 0 oder -1 */
+static int raw_title_split(const char *s, char uid[9], char id[10]) {
+    if (!s || strlen(s) != 18 || s[8] != '/') return -1;
+    memcpy(uid, s, 8);
+    uid[8] = 0;
+    memcpy(id, s + 9, 9);
+    id[9] = 0;
+    return saveraw_uid_ok(uid) && saveraw_tid_ok(id) ? 0 : -1;
+}
+
+/* Name eines Titels für den Fortschritt: "Name (ID)" bzw. nur die ID */
+static void raw_title_shown(const char *id, char *out, size_t n) {
+    char nm[256];
+    saves_title_name(id, nm, sizeof(nm));
+    if (nm[0]) snprintf(out, n, "%.150s (%s)", nm, id);
+    else snprintf(out, n, "%s", id);
+}
+
+/* Fortschritt der Sicherung vor dem Einspielen: im Abschnitt lo..hi des Auftrags */
+typedef struct { const rawundo_t *u; const char *phase; int last; struct timespec t; char name[200]; } undoprog_t;
+
+static void undo_progress(void *ctx, const char *phase, uint64_t done, uint64_t total) {
+    undoprog_t *p = ctx;
+    int inner = total ? (int)(done * 100 / total) : 0;
+    if (inner > 100) inner = 100;
+    int pct = p->u->lo + inner * (p->u->hi - p->u->lo) / 100;
+    if (pct < 1) pct = 1;
+    if (pct > 99) pct = 99;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (phase == p->phase && pct == p->last && now.tv_sec - p->t.tv_sec < 1) return;
+    p->phase = phase;
+    p->last = pct;
+    p->t = now;
+    char step[400];
+    snprintf(step, sizeof(step), "%s – %s", T(phase), p->name);
+    on_progress(step, pct);
+}
+
+static int raw_undo_import(void *ctx, const char *uid, const char *title, int ps4, int *made, char *err, size_t errsz) {
+    const rawundo_t *u = ctx;
+    *made = 0;
+    saveraw_run_t *r = calloc(1, sizeof(*r));
+    if (!r) { snprintf(err, errsz, "%s", T("Kein Speicher")); return -1; }
+    undoprog_t p;
+    memset(&p, 0, sizeof(p));
+    p.u = u;
+    p.last = -1;
+    raw_title_shown(title, p.name, sizeof(p.name));
+    r->stop = raw_stop;
+    r->progress = undo_progress;
+    r->ctx = &p;   /* kein nocancel: die Sicherung davor ändert an der Konsole nichts */
+    const int rc = saveraw_undo_import(r, u->base, uid, title, ps4 ? 0 : 1, err, errsz);
+    free(r);
+    if (rc == 1) return 0;   /* auf der Konsole gab es keinen Stand: nichts zu sichern */
+    if (rc == 0) { *made = 1; return 0; }
+    return rc == ECANCELED ? ECANCELED : -1;
+}
+
+/* Worker: Titel (j->saves_list: "uid/TITEL" je Zeile, geprüft) nach j->saves_dest (Wurzel eines Orts) sichern */
+static void *save_raw_backup_worker(void *arg) {
+    job_t *j = arg;
+    i18n_set(j->lang);
+    sbuf_t msg = {0}, res = {0};
+    int ok = 0;
+    saveraw_sel_t *sel = calloc(RAW_MAX_TITLES, sizeof(*sel));
+    char(*users)[9] = calloc(16, sizeof(*users));
+    saveraw_run_t *r = calloc(1, sizeof(*r));
+    rawprog_t p;
+    memset(&p, 0, sizeof(p));
+    unsigned nsel = 0, nu = 0;
+    char err[800] = "";
+    if (!sel || !users || !r) { sb_add(&msg, "%s", T("Kein Speicher")); goto fin; }
+    char *save = NULL;
+    for (char *t = strtok_r(j->saves_list, "\n", &save); t && nsel < RAW_MAX_TITLES; t = strtok_r(NULL, "\n", &save)) {
+        char uid[9], id[10];
+        if (raw_title_split(t, uid, id)) continue;
+        const int area = saveraw_title_area(uid, id);
+        if (area < 0) { sb_tr(&msg, "Diesen Titel gibt es auf der Konsole nicht mehr: %s", id); goto fin; }
+        snprintf(sel[nsel].uid, sizeof(sel[nsel].uid), "%s", uid);
+        snprintf(sel[nsel].id, sizeof(sel[nsel].id), "%s", id);
+        sel[nsel++].area = area;
+        int have = 0;
+        for (unsigned k = 0; k < nu; k++) have |= !strcmp(users[k], uid);
+        if (!have && nu < 16) snprintf(users[nu++], 9, "%s", uid);
+    }
+    if (!nsel) { sb_add(&msg, "%s", T("Es gibt nichts zu sichern.")); goto fin; }
+    raw_run_init(r, &p);
+    p.n = 1;
+    set_flags(1, 0);
+    raw_total(&p.shown);
+    const int rc = saveraw_backup(r, j->saves_dest, sel, nsel, users, nu, err, sizeof(err));
+    raw_total(NULL);
+    if (rc == 0) {
+        ok = 1;
+        sb_tr(&msg, "Spielstände gesichert: %u Titel, %u Dateien – geschrieben, zurückgelesen und geprüft.", nsel, r->files);
+        sb_add(&res, "{\"path\":");
+        sb_str(&res, r->path);
+        sb_add(&res, ",\"titles\":%u,\"files\":%u,\"bytes\":%llu}", nsel, r->files, (unsigned long long)r->bytes);
+    } else if (rc == ECANCELED) sb_add(&msg, "%s", T("Abgebrochen – das Angefangene ist entfernt."));
+    else sb_add(&msg, "%s", err[0] ? err : T("Sichern fehlgeschlagen"));
+fin:
+    free(sel);
+    free(users);
+    free(r);
+    job_done(j, ok, &msg, &res, 0);
+    return NULL;
+}
+
+/* Worker: jede Datei der Sicherung j->path lesen und mit ihrer Prüfsumme vergleichen */
+static void *save_raw_verify_worker(void *arg) {
+    job_t *j = arg;
+    i18n_set(j->lang);
+    sbuf_t msg = {0}, res = {0};
+    int ok = 0;
+    saveraw_run_t *r = calloc(1, sizeof(*r));
+    rawprog_t p;
+    memset(&p, 0, sizeof(p));
+    char err[800] = "";
+    if (!r) { sb_add(&msg, "%s", T("Kein Speicher")); goto fin; }
+    raw_run_init(r, &p);
+    p.n = 1;
+    set_flags(1, 0);
+    raw_total(&p.shown);
+    const int rc = saveraw_verify(r, j->path, err, sizeof(err));
+    raw_total(NULL);
+    if (rc == 0) {
+        ok = 1;
+        sb_tr(&msg, "Sicherung geprüft: alle %u Dateien stimmen mit ihren Prüfsummen überein.", r->ok_files);
+        sb_add(&res, "{\"ok_files\":%u,\"bad_files\":0}", r->ok_files);
+    } else if (rc == ECANCELED) sb_add(&msg, "%s", T("Abgebrochen."));
+    else {
+        sb_add(&msg, "%s", err[0] ? err : T("Prüfen fehlgeschlagen"));
+        sb_add(&res, "{\"ok_files\":%u,\"bad_files\":%u}", r->ok_files, r->bad_files);
+    }
+fin:
+    free(r);
+    job_done(j, ok, &msg, &res, 0);
+    return NULL;
+}
+
+/* Worker: Titel (j->saves_list) aus der Sicherung j->path zurückspielen; die Sicherung des Stands davor kommt auf dasselbe
+ * Laufwerk (j->saves_dest) */
+static void *save_raw_restore_worker(void *arg) {
+    job_t *j = arg;
+    i18n_set(j->lang);
+    sbuf_t msg = {0}, res = {0};
+    int ok = 0, n = 0, done = 0;
+    saveraw_run_t *r = calloc(1, sizeof(*r));
+    rawprog_t p;
+    memset(&p, 0, sizeof(p));
+    char err[800] = "", notes[1400] = "", (*list)[19] = calloc(RAW_MAX_TITLES, sizeof(*list));
+    if (!r || !list) { sb_add(&msg, "%s", T("Kein Speicher")); goto fin; }
+    char *save = NULL;
+    for (char *t = strtok_r(j->saves_list, "\n", &save); t && n < RAW_MAX_TITLES; t = strtok_r(NULL, "\n", &save))
+        if (strlen(t) == 18) snprintf(list[n++], sizeof(list[0]), "%s", t);
+    int undos = 0;
+    for (int i = 0; i < n; i++) {
+        char uid[9], id[10];
+        if (raw_title_split(list[i], uid, id)) continue;
+        raw_run_init(r, &p);
+        p.idx = i;
+        p.n = n;
+        raw_title_shown(id, p.name, sizeof(p.name));
+        set_flags(1, 0);
+        raw_total(n == 1 ? &p.shown : NULL);
+        const int rc = saveraw_restore(r, j->path, j->saves_dest, uid, id, err, sizeof(err));
+        raw_total(NULL);
+        undos += r->undo[0] != 0;
+        if (r->note[0]) {
+            const size_t on = strlen(notes);
+            snprintf(notes + on, sizeof(notes) - on, "%s%s", on ? " · " : "", r->note);
+        }
+        if (rc != 0) {
+            if (rc == ECANCELED) sb_tr(&msg, "Abgebrochen – zurückgespielt: %d von %d Titeln.", done, n);
+            else {
+                if (done) sb_tr(&msg, "%d von %d Titeln zurückgespielt, dann Fehler: ", done, n);
+                sb_add(&msg, "%s", err[0] ? err : T("Zurückspielen fehlgeschlagen"));
+            }
+            goto fin;
+        }
+        done++;
+    }
+    ok = 1;
+    sb_tr(&msg, "Zurückgespielt: %d Titel – jede Datei geschrieben, zurückgelesen und geprüft.", done);
+    if (undos) sb_add(&msg, " %s", T("Der Stand davor ist als eigene Sicherung aufgehoben („vor-Zurueckspielen“)."));
+    sb_add(&res, "{\"titles\":%d}", done);
+fin:
+    if (notes[0]) sb_add(&msg, " %s", notes);
+    free(r);
+    free(list);
+    job_done(j, ok, &msg, &res, 0);
+    return NULL;
+}
+
+/* "all": true im Körper? */
+static int body_flag(const char *body, const char *key) {
+    char pat[40];
+    snprintf(pat, sizeof(pat), "\"%s\"", key);
+    const char *p = body ? strstr(body, pat) : NULL;
+    if (!p) return 0;
+    p = ws(p + strlen(pat));
+    if (*p != ':') return 0;
+    return !strncmp(ws(p + 1), "true", 4);
+}
+
+/* POST /api/saves/raw/backup  {"root":"<Ort>","titles":"<uid>/<Titel>\n…"} oder {"root":"<Ort>","all":true} */
+static void api_saves_raw_backup(int c, const char *body) {
+    char *root = json_text(body, "root"), *titles = json_text(body, "titles");
+    imgloc_t *loc = calloc(MAX_LOCS, sizeof(*loc));
+    saveraw_sel_t *sel = calloc(RAW_MAX_TITLES + 1, sizeof(*sel));
+    sbuf_t list = {0};
+    unsigned nsel = 0;
+    char err[400];
+    const int nl = loc ? img_locations(loc, MAX_LOCS) : 0;
+    if (!loc || !sel) { respond_error(c, 500, "Kein Speicher"); goto out; }
+    const imgloc_t *L = loc_by_root(root, loc, nl);
+    if (!L) { respond_error(c, 404, T("Dieses Ziel gibt es an der Konsole gerade nicht.")); goto out; }
+    if (body_flag(body, "all")) {
+        const unsigned all = saveraw_titles_all(sel, RAW_MAX_TITLES);
+        if (all > RAW_MAX_TITLES) {
+            snprintf(err, sizeof(err), T("Das sind mehr als %d Titel auf einmal. Bitte in mehreren Durchgängen sichern (Benutzer oder Titel einzeln wählen)."), RAW_MAX_TITLES);
+            respond_error(c, 400, err);
+            goto out;
+        }
+        nsel = all;
+    } else if (titles) {
+        char *save = NULL;
+        for (char *t = strtok_r(titles, "\n", &save); t; t = strtok_r(NULL, "\n", &save)) {
+            if (!*t) continue;
+            char uid[9], id[10];
+            if (raw_title_split(t, uid, id)) { respond_error(c, 400, T("Ein Titel ist falsch angegeben.")); goto out; }
+            if (saves_title_is_app(id)) { respond_error(c, 403, T("Das ist eine App, kein Spiel. Bei Apps (zum Beispiel YouTube) ändert der Formatierer nichts.")); goto out; }
+            if (!saveraw_user_exists(uid)) { respond_error(c, 404, T("Diesen Benutzer gibt es an der Konsole nicht.")); goto out; }
+            const int area = saveraw_title_area(uid, id);
+            if (area < 0) { respond_error(c, 404, T("Diesen Titel gibt es auf der Konsole nicht.")); goto out; }
+            int dup = 0;
+            for (unsigned k = 0; k < nsel && !dup; k++) dup = !strcmp(sel[k].uid, uid) && !strcmp(sel[k].id, id);
+            if (dup) continue;
+            if (nsel >= RAW_MAX_TITLES) {
+                snprintf(err, sizeof(err), T("Das sind mehr als %d Titel auf einmal. Bitte in mehreren Durchgängen sichern (Benutzer oder Titel einzeln wählen)."), RAW_MAX_TITLES);
+                respond_error(c, 400, err);
+                goto out;
+            }
+            snprintf(sel[nsel].uid, sizeof(sel[nsel].uid), "%s", uid);
+            snprintf(sel[nsel].id, sizeof(sel[nsel].id), "%s", id);
+            sel[nsel++].area = area;
+        }
+    }
+    if (!nsel) { respond_error(c, 400, T("Es gibt nichts zu sichern.")); goto out; }
+    {   /* höchstens 16 Benutzer (so viele Konten hat eine PS5) */
+        char seen[17][9];
+        unsigned nu = 0;
+        for (unsigned i = 0; i < nsel; i++) {
+            int have = 0;
+            for (unsigned k = 0; k < nu; k++) have |= !strcmp(seen[k], sel[i].uid);
+            if (have) continue;
+            if (nu == 16) { respond_error(c, 400, T("Zu viele Benutzer auf einmal.")); goto out; }
+            snprintf(seen[nu++], 9, "%s", sel[i].uid);
+        }
+    }
+    if (saves_game_check(c)) goto out;
+    for (unsigned i = 0; i < nsel; i++) sb_add(&list, "%s/%s\n", sel[i].uid, sel[i].id);
+    job_t *j = new_job(c, JOB_SAVE_RAW_BACKUP);
+    if (!j) goto out;
+    j->saves_list = list.p;
+    list.p = NULL;
+    snprintf(j->saves_dest, sizeof(j->saves_dest), "%s", L->root);
+    start_job(c, j, save_raw_backup_worker);
+out:
+    free(list.p);
+    free(root);
+    free(titles);
+    free(loc);
+    free(sel);
+}
+
+/* die Wurzeln der Orte, für saveraw_resolve/saveraw_list */
+static int raw_bases(imgloc_t *loc, int nl, const char **bases) {
+    for (int i = 0; i < nl; i++) bases[i] = loc[i].root;
+    return nl;
+}
+
+/* POST /api/saves/raw/verify  {"path":"<Ordner der Sicherung>"} */
+static void api_saves_raw_verify(int c, const char *body) {
+    char *path = json_text(body, "path");
+    imgloc_t *loc = calloc(MAX_LOCS, sizeof(*loc));
+    const char *bases[MAX_LOCS];
+    char dir[500];
+    const int nl = loc ? raw_bases(loc, img_locations(loc, MAX_LOCS), bases) : 0;
+    if (!loc) { respond_error(c, 500, "Kein Speicher"); goto out; }
+    if (!path || saveraw_resolve(path, bases, nl, dir, sizeof(dir), NULL) != 0) {
+        respond_error(c, 404, T("Diese Sicherung gibt es nicht (mehr)."));
+        goto out;
+    }
+    job_t *j = new_job(c, JOB_SAVE_RAW_VERIFY);
+    if (!j) goto out;
+    snprintf(j->path, sizeof(j->path), "%s", dir);
+    start_job(c, j, save_raw_verify_worker);
+out:
+    free(path);
+    free(loc);
+}
+
+/* POST /api/saves/raw/restore  {"path":"<Ordner der Sicherung>","titles":"<uid>/<Titel>\n…"} */
+static void api_saves_raw_restore(int c, const char *body) {
+    char *path = json_text(body, "path"), *titles = json_text(body, "titles");
+    imgloc_t *loc = calloc(MAX_LOCS, sizeof(*loc));
+    const char *bases[MAX_LOCS];
+    char dir[500], err[600];
+    sbuf_t list = {0};
+    int n = 0, at = -1;
+    const int nl = loc ? raw_bases(loc, img_locations(loc, MAX_LOCS), bases) : 0;
+    if (!loc) { respond_error(c, 500, "Kein Speicher"); goto out; }
+    if (!path || saveraw_resolve(path, bases, nl, dir, sizeof(dir), &at) != 0 || at < 0) {
+        respond_error(c, 404, T("Diese Sicherung gibt es nicht (mehr)."));
+        goto out;
+    }
+    char *save = NULL;
+    for (char *t = titles ? strtok_r(titles, "\n", &save) : NULL; t; t = strtok_r(NULL, "\n", &save)) {
+        if (!*t) continue;
+        char uid[9], id[10];
+        if (raw_title_split(t, uid, id)) { respond_error(c, 400, T("Benutzer oder Titel sind falsch angegeben.")); goto out; }
+        if (list.p && strstr(list.p, t)) continue;   /* doppelt genannt */
+        if (n >= RAW_MAX_TITLES) { respond_error(c, 400, T("Zu viele Titel auf einmal.")); goto out; }
+        const int code = saveraw_restore_check(dir, uid, id, err, sizeof(err));
+        if (code) { respond_error(c, code, err); goto out; }
+        sb_add(&list, "%s/%s\n", uid, id);
+        n++;
+    }
+    if (!n) { respond_error(c, 400, T("Kein Titel gewählt.")); goto out; }
+    if (saves_game_check(c)) goto out;
+    job_t *j = new_job(c, JOB_SAVE_RAW_RESTORE);
+    if (!j) goto out;
+    snprintf(j->path, sizeof(j->path), "%s", dir);
+    snprintf(j->saves_dest, sizeof(j->saves_dest), "%s", loc[at].root);
+    j->saves_list = list.p;
+    list.p = NULL;
+    start_job(c, j, save_raw_restore_worker);
+out:
+    free(list.p);
+    free(path);
+    free(titles);
     free(loc);
 }
 
@@ -4715,17 +5204,29 @@ static int uprog_cb(void *ctx, uint64_t done, uint64_t total) {
 static char g_upload_batch[40], g_upload_undo[2048], g_upload_slots[16384];   /* Schlüssel "<uid>:<Titel>/<Name>#PS5" je Zeile, ~50 Byte: über 300 Spielstände je Reihe */
 static time_t g_upload_batch_t;
 
-/* POST /api/saves/restore/upload?uid=<Benutzer>[&batch=<Kennung>]  Körper = ZIP. Dateien mit derselben Kennung gehören zu einer
- * Reihe (mehrere Dateien auf einmal gewählt): der Stand vor dem Einspielen wird je Spiel nur einmal gesichert */
+/* POST /api/saves/restore/upload?uid=<Benutzer>[&batch=<Kennung>][&root=<Ort>]  Körper = ZIP. Dateien mit derselben Kennung gehören
+ * zu einer Reihe (mehrere Dateien auf einmal gewählt): der Stand vor dem Einspielen wird je Spiel nur einmal gesichert - als rohe
+ * Sicherung auf root (einer der Orte), sonst intern */
 static void api_saves_restore(int c, const char *q, const char *pre, size_t have, unsigned long long clen) {
     const unsigned long long rest = clen > have ? clen - have : 0;
-    char uid[64] = "", batch[64] = "";   /* größer als erlaubt: ein zu langer Wert wird abgelehnt, nie still gekürzt */
+    char uid[64] = "", batch[64] = "", root[300] = "";   /* größer als erlaubt: ein zu langer Wert wird abgelehnt, nie still gekürzt */
     if (q && (query_get(q, "batch", batch, sizeof(batch)) != 0 || !saves_name_ok(batch, 40))) batch[0] = 0;
     if (q && query_get(q, "uid", uid, sizeof(uid)) == 0 && uid[0] && !saves_name_ok(uid, 16)) {
         respond_error(c, 400, "uid ungültig");
         drain_body(c, rest);
         return;
     }
+    if (q && query_get(q, "root", root, sizeof(root)) == 0 && root[0]) {
+        imgloc_t *loc = calloc(MAX_LOCS, sizeof(*loc));
+        const int nl = loc ? img_locations(loc, MAX_LOCS) : 0;
+        const int known = loc_by_root(root, loc, nl) != NULL;
+        free(loc);
+        if (!known) {
+            respond_error(c, 404, T("Dieses Ziel gibt es an der Konsole gerade nicht."));
+            drain_body(c, rest);
+            return;
+        }
+    } else root[0] = 0;
     if (clen < 22 || clen > SAVES_UPLOAD_MAX) {
         respond_error(c, 413, "Content-Length fehlt oder zu groß (max 4 GiB)");
         if (clen <= SAVES_UPLOAD_MAX) drain_body(c, rest);
@@ -4793,8 +5294,10 @@ static void api_saves_restore(int c, const char *q, const char *pre, size_t have
     on_progress("Spielstand wird eingespielt …", 50);
     set_flags(1, 0);
     int cnt = 0;
-    char undo_root[300] = "", undo_done[2048] = "";
-    saves_undo_root(undo_root, sizeof(undo_root));
+    char undo_base[300] = "", undo_done[2048] = "";
+    if (root[0]) snprintf(undo_base, sizeof(undo_base), "%s", root);   /* oben geprüft: einer der Orte */
+    else saves_internal_root(undo_base, sizeof(undo_base));
+    rawundo_t ux = {undo_base, 50, 60};   /* der Stand davor im Fortschritt: 50 bis 60 % */
     saves_housekeeping();
     /* mehrere Dateien nacheinander (batch): der Stand vor dem Einspielen nur einmal je Spiel - wie ein Auftrag mit mehreren Dateien */
     char (*ids)[160] = calloc(64, sizeof(*ids)), slots[16384] = "";   /* 64 = höchstens so viele Spielstände nimmt eine ZIP an */
@@ -4821,8 +5324,8 @@ static void api_saves_restore(int c, const char *q, const char *pre, size_t have
     }
     free(ids);
     if (!dup)
-        rr = saves_restore_file(zip, uid, NULL, undo_root[0] ? undo_root : NULL, undo_done, sizeof(undo_done), &cnt, uprog_cb, NULL, note,
-                                sizeof(note), err, sizeof(err));
+        rr = saves_restore_file(zip, uid, NULL, undo_base[0] ? raw_undo_import : NULL, &ux, undo_done, sizeof(undo_done), &cnt, uprog_cb, NULL,
+                                note, sizeof(note), err, sizeof(err));
     pthread_mutex_lock(&lock);
     snprintf(g_upload_batch, sizeof(g_upload_batch), "%.39s", batch);   /* oben geprüft: höchstens 39 Zeichen */
     snprintf(g_upload_undo, sizeof(g_upload_undo), "%s", undo_done);   /* auch nach einem Fehler: was gesichert ist, ist gesichert */
@@ -5487,8 +5990,10 @@ static void *move_worker(void *arg) {
     if (was_cancel && ok_n) {
         sb_tr(&msg, "Abgebrochen – kopiert und geprüft: %d von %d.", ok_n, j->nitems);
     } else if (ok_n) {
-        if (j->pkgmode) sb_tr(&msg, "Pakete kopiert%s: %d (nach %s). Die Originale sind noch vorhanden.", m.verify ? T(" und geprüft") : "", ok_n, j->dev.name);
-        else sb_tr(&msg, "Spiele kopiert%s: %d (nach %s). Die Originale sind noch vorhanden.", m.verify ? T(" und geprüft") : "", ok_n, j->dev.name);
+        char tsh[32];   /* Ziel wie auf der PS5 (usb1), intern/ext0 bleiben */
+        path_shown(troot, j->dev.name, tsh, sizeof(tsh));
+        if (j->pkgmode) sb_tr(&msg, "Pakete kopiert%s: %d (nach %s). Die Originale sind noch vorhanden.", m.verify ? T(" und geprüft") : "", ok_n, tsh);
+        else sb_tr(&msg, "Spiele kopiert%s: %d (nach %s). Die Originale sind noch vorhanden.", m.verify ? T(" und geprüft") : "", ok_n, tsh);
         if (fail_n) sb_tr(&msg, " Nicht kopiert: %d – %s", fail_n, errs.p ? errs.p : "");
         if (xwarn.len) sb_add(&msg, " %s.", xwarn.p);
     } else {
@@ -7161,6 +7666,12 @@ static void handle(int c) {
         api_saves_backup(c, body);
     else if (strcmp(path, "/api/saves/restore") == 0 && is_post)
         api_saves_restore_paths(c, body);
+    else if (strcmp(path, "/api/saves/raw/backup") == 0 && is_post)
+        api_saves_raw_backup(c, body);
+    else if (strcmp(path, "/api/saves/raw/verify") == 0 && is_post)
+        api_saves_raw_verify(c, body);
+    else if (strcmp(path, "/api/saves/raw/restore") == 0 && is_post)
+        api_saves_raw_restore(c, body);
     else if (strcmp(path, "/api/cancel") == 0 && is_post) {
         /* Warten auf Abziehen/Einstecken, Prüfen und Beschreiben brechen ab; das Formatieren selbst nicht */
         int keep = 0;   /* genau "keep": true - nicht irgendein true im Körper */

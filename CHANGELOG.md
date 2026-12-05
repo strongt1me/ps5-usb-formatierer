@@ -6,6 +6,23 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Changed
+
+- Save games are backed up exactly like the PS5 Cooling & System Center does it: "Back up …" copies the selected titles unchanged and encrypted to `PS5-Sicherung/Spielstaende/<date_time>` (USB drive or internal) with `manifest.json` and `pruefsummen.sha256`; every file is read back and compared with its checksum. Both programs see and use each other's backups. Such a backup fits only the console it was made on.
+- "Restore …" lists the backups ("Backups") and the ZIP files ("ZIP files") together: titles of a backup can be restored on the same console, "Check" compares every file of a backup against its checksum without changing anything. Backups of another console are marked and cannot be restored there.
+- Before restoring a backup or importing a ZIP, the current state of the title is kept as a backup of its own ("State before restore" / "State before import") – on the drive of the backup, at the ZIP's location or at the location chosen for an upload. If it cannot be saved, nothing is changed; files that the backup does not contain are removed on restore.
+- Web interface and PC program use the new terms ("Import", "Imported") for ZIP files; the job history names the new jobs.
+
+### Added
+
+- "As ZIP …" exports one ZIP file per save (with the real `sce_sys/param.sfo`, `chives.json` for PS5 saves – the same format as Cooling Center and Garlic SaveMgr) to `PS5-Sicherung/Spielstand-ZIP` or as a browser download, for another console or user. Existing files are never overwritten; a cancelled or failed run removes its ZIP files again. ZIP backups of older versions (`game_saves`) still appear under "ZIP files".
+- Unfinished backups (marker `.ps5cc-unfertig`, e.g. after a power cut) are counted and pointed out, but not offered.
+- Backing up, checking, restoring, exporting and importing saves can be cancelled.
+
+### Fixed
+
+- A drive's name (usb0, usb1 …) is remembered per stick (serial number and size) instead of per device name, so another stick on the same port no longer shows the old name. Locations in the backup list carry the name, and messages name the drive as usb0 even while it is unmounted for the job.
+
 ## [2.6.75] – 2026-12-05
 
 ### Changed

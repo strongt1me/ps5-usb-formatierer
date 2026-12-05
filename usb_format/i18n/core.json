@@ -2297,35 +2297,11 @@
   "es": "Ruta demasiado larga",
   "fr": "Chemin trop long"
  },
- "Zieldatei konnte nicht angelegt werden: %s": {
-  "en": "Target file could not be created: %s",
-  "it": "Impossibile creare il file di destinazione: %s",
-  "es": "No se pudo crear el archivo de destino: %s",
-  "fr": "Le fichier de destination n'a pas pu être créé : %s"
- },
- "Schreibfehler: %s": {
-  "en": "Write error: %s",
-  "it": "Errore di scrittura: %s",
-  "es": "Error de escritura: %s",
-  "fr": "Erreur d'écriture : %s"
- },
  "Sichern fehlgeschlagen": {
   "en": "Backup failed",
   "it": "Backup non riuscito",
   "es": "Error al copiar",
   "fr": "Échec de la sauvegarde"
- },
- "%d von %d Spielständen gesichert, dann Fehler: ": {
-  "en": "%d of %d save games backed up, then an error: ",
-  "it": "%d salvataggi su %d salvati, poi errore: ",
-  "es": "%d de %d partidas copiadas, luego un error: ",
-  "fr": "%d sauvegardes sur %d enregistrées, puis une erreur : "
- },
- "keys und dest erforderlich": {
-  "en": "keys and dest required",
-  "it": "keys e dest obbligatori",
-  "es": "Se requieren keys y dest",
-  "fr": "keys et dest requis"
  },
  "paths erforderlich": {
   "en": "paths required",
@@ -2345,23 +2321,11 @@
   "es": "Ninguna partida seleccionada",
   "fr": "Aucune sauvegarde sélectionnée"
  },
- "Schreibfehler: Datenträger voll oder nicht beschreibbar": {
-  "en": "Write error: drive full or not writable",
-  "it": "Errore di scrittura: unità piena o non scrivibile",
-  "es": "Error de escritura: unidad llena o de solo lectura",
-  "fr": "Erreur d'écriture : support plein ou protégé en écriture"
- },
  "%d von %d Spielständen wiederhergestellt, dann Fehler: %s": {
   "en": "%d of %d save games restored, then an error: %s",
   "it": "%d salvataggi su %d ripristinati, poi errore: %s",
   "es": "%d de %d partidas restauradas, luego un error: %s",
   "fr": "%d sauvegardes sur %d restaurées, puis une erreur : %s"
- },
- "Spielstände gesichert: %d (nach: %s)": {
-  "en": "Save games backed up: %d (to: %s)",
-  "it": "Salvataggi salvati: %d (in: %s)",
-  "es": "Partidas copiadas: %d (en: %s)",
-  "fr": "Sauvegardes enregistrées : %d (dans : %s)"
  },
  "Spielstände wiederhergestellt: %d.": {
   "en": "Save games restored: %d.",
@@ -2386,12 +2350,6 @@
   "it": "%s: backup %d di %d – %s",
   "es": "%s: copia %d de %d – %s",
   "fr": "%s : sauvegarde %d sur %d – %s"
- },
- "Abgebrochen – gesichert: %d von %d.": {
-  "en": "Cancelled – backed up: %d of %d.",
-  "it": "Annullato – salvati: %d di %d.",
-  "es": "Cancelado – copiadas: %d de %d.",
-  "fr": "Annulé – enregistrées : %d sur %d."
  },
  "Abgebrochen – wiederhergestellt: %d.": {
   "en": "Cancelled – restored: %d.",
@@ -4091,12 +4049,6 @@
   "es": "No se pudo guardar el estado actual, así que no se importó nada. %s",
   "fr": "L'état actuel n'a pas pu être sauvegardé, rien n'a donc été importé. %s"
  },
- "%sDer Stand davor ist gesichert (%d Spielstände, in der Liste „Wiederherstellen“).": {
-  "en": "%sThe previous state is backed up (%d saves, in the “Restore” list).",
-  "it": "%sLo stato precedente è salvato (%d salvataggi, nell'elenco «Ripristina»).",
-  "es": "%sEl estado anterior está guardado (%d partidas guardadas, en la lista «Restaurar»).",
-  "fr": "%sL'état précédent est sauvegardé (%d sauvegardes, dans la liste « Restaurer »)."
- },
  "Das ist eine App, kein Spiel. Bei Apps (zum Beispiel YouTube) ändert der Formatierer nichts.": {
   "en": "This is an app, not a game. The formatter changes nothing for apps (for example YouTube).",
   "it": "Questa è un'app, non un gioco. Per le app (ad esempio YouTube) il formattatore non modifica nulla.",
@@ -4108,12 +4060,6 @@
   "it": "Nel frattempo è stato avviato un gioco (%s). Non è stato importato nulla.",
   "es": "Mientras tanto se inició un juego (%s). No se importó nada.",
   "fr": "Un jeu a été lancé entre-temps (%s). Rien n'a été importé."
- },
- "Die schon gesicherten Spielstände dieses Spiels wurden wieder entfernt.": {
-  "en": "The saves of this game that were already backed up have been removed again.",
-  "it": "I salvataggi di questo gioco già salvati sono stati rimossi di nuovo.",
-  "es": "Las partidas de este juego ya guardadas se han vuelto a eliminar.",
-  "fr": "Les sauvegardes de ce jeu déjà enregistrées ont été supprimées à nouveau."
  },
  "Das Abbild ließ sich nicht an den Platz des Spielstands legen: %s": {
   "en": "The image could not be put in place of the save: %s",
@@ -4169,23 +4115,11 @@
   "es": "%u entradas que no son archivos (enlaces) no se incluyeron.",
   "fr": "%u entrées qui ne sont pas des fichiers (liens) n'ont pas été reprises."
  },
- "Die bisherige Sicherung ließ sich nicht als Vorversion beiseitelegen: %s": {
-  "en": "The previous backup could not be kept as an earlier version: %s",
-  "it": "Non è stato possibile conservare il backup precedente come versione precedente: %s",
-  "es": "No se pudo apartar la copia anterior como versión previa: %s",
-  "fr": "La sauvegarde précédente n'a pas pu être mise de côté comme version antérieure : %s"
- },
  "%s Der Spielstand wurde nicht eingespielt. Die Spielstand-Datenbank ließ sich nicht zurücklegen; ihre Kopie liegt in %s.": {
   "en": "%s The save was not imported. The save database could not be put back; its copy is in %s.",
   "it": "%s Il salvataggio non è stato importato. Non è stato possibile ripristinare il database dei salvataggi; la sua copia si trova in %s.",
   "es": "%s La partida guardada no se importó. No se pudo restaurar la base de datos de partidas; su copia está en %s.",
   "fr": "%s La sauvegarde n'a pas été importée. La base de données des sauvegardes n'a pas pu être remise en place ; sa copie se trouve dans %s."
- },
- "%s%d Spielstände ließen sich nicht auslesen; von ihnen liegt eine Rohkopie im Ordner „roh“ der Sicherungen (nur auf dieser PS5 brauchbar).": {
-  "en": "%s%d saves could not be read out; a raw copy of them is in the “roh” folder of the backups (usable only on this PS5).",
-  "it": "%s%d salvataggi non si sono potuti leggere; una loro copia grezza si trova nella cartella «roh» dei backup (utilizzabile solo su questa PS5).",
-  "es": "%s%d partidas guardadas no se pudieron leer; hay una copia en bruto en la carpeta «roh» de las copias (solo sirve en esta PS5).",
-  "fr": "%s%d sauvegardes n'ont pas pu être lues ; une copie brute se trouve dans le dossier « roh » des sauvegardes (utilisable uniquement sur cette PS5)."
  },
  "Gerade wird ein Spielstand heruntergeladen – bitte warten, bis er fertig ist.": {
   "en": "A save is being downloaded right now – please wait until it is finished.",
@@ -4372,5 +4306,629 @@
   "it": " Nel farlo sono state rimosse voci danneggiate: i file o le cartelle interessati (con tutto il contenuto) ora possono mancare.",
   "es": " Al hacerlo se eliminaron entradas dañadas: los archivos o carpetas afectados (con todo su contenido) pueden faltar ahora.",
   "fr": " Ce faisant, des entrées endommagées ont été supprimées : les fichiers ou dossiers concernés (avec tout leur contenu) peuvent maintenant manquer."
+ },
+ "Das Ziel ist voll.": {
+  "en": "The destination is full.",
+  "it": "La destinazione è piena.",
+  "es": "El destino está lleno.",
+  "fr": "La destination est pleine."
+ },
+ "Das Ziel lässt sich nicht beschreiben.": {
+  "en": "The destination cannot be written to.",
+  "it": "Non è possibile scrivere sulla destinazione.",
+  "es": "No se puede escribir en el destino.",
+  "fr": "Impossible d'écrire sur la destination."
+ },
+ "Lese- oder Schreibfehler (Laufwerk defekt oder Stecker locker?).": {
+  "en": "Read or write error (drive faulty or connector loose?).",
+  "it": "Errore di lettura o scrittura (unità difettosa o connettore allentato?).",
+  "es": "Error de lectura o escritura (¿unidad defectuosa o conector flojo?).",
+  "fr": "Erreur de lecture ou d'écriture (lecteur défectueux ou connecteur mal enfoncé ?)."
+ },
+ "Das Laufwerk ist nicht mehr da (abgezogen oder ausgeworfen).": {
+  "en": "The drive is gone (unplugged or ejected).",
+  "it": "L'unità non c'è più (scollegata o espulsa).",
+  "es": "La unidad ya no está (desconectada o expulsada).",
+  "fr": "Le lecteur n'est plus là (débranché ou éjecté)."
+ },
+ "Keine Berechtigung.": {
+  "en": "Permission denied.",
+  "it": "Permesso negato.",
+  "es": "Permiso denegado.",
+  "fr": "Autorisation refusée."
+ },
+ "Dort liegt schon etwas mit diesem Namen.": {
+  "en": "Something with this name already exists there.",
+  "it": "Lì esiste già qualcosa con questo nome.",
+  "es": "Ya hay algo con este nombre allí.",
+  "fr": "Un élément portant ce nom existe déjà à cet endroit."
+ },
+ "Eine Datei oder ein Ordner ist verschwunden.": {
+  "en": "A file or folder has disappeared.",
+  "it": "Un file o una cartella è scomparso.",
+  "es": "Un archivo o una carpeta ha desaparecido.",
+  "fr": "Un fichier ou un dossier a disparu."
+ },
+ "Ein Dateipfad ist zu lang.": {
+  "en": "A file path is too long.",
+  "it": "Un percorso di file è troppo lungo.",
+  "es": "Una ruta de archivo es demasiado larga.",
+  "fr": "Un chemin de fichier est trop long."
+ },
+ "Kein Speicher.": {
+  "en": "Out of memory.",
+  "it": "Memoria esaurita.",
+  "es": "Memoria insuficiente.",
+  "fr": "Mémoire insuffisante."
+ },
+ "Lesefehler beim Prüfen: %s": {
+  "en": "Read error while checking: %s",
+  "it": "Errore di lettura durante la verifica: %s",
+  "es": "Error de lectura al comprobar: %s",
+  "fr": "Erreur de lecture lors de la vérification : %s"
+ },
+ "Die Datei ist beim Prüfen kürzer als geschrieben.": {
+  "en": "The file is shorter when checked than when written.",
+  "it": "Durante la verifica il file è più corto di quanto scritto.",
+  "es": "Al comprobar, el archivo es más corto de lo que se escribió.",
+  "fr": "Lors de la vérification, le fichier est plus court que ce qui a été écrit."
+ },
+ "Lesen von %s: %s": {
+  "en": "Reading %s: %s",
+  "it": "Lettura di %s: %s",
+  "es": "Lectura de %s: %s",
+  "fr": "Lecture de %s : %s"
+ },
+ "Schreiben von %s: %s": {
+  "en": "Writing %s: %s",
+  "it": "Scrittura di %s: %s",
+  "es": "Escritura de %s: %s",
+  "fr": "Écriture de %s : %s"
+ },
+ "%s hat sich während des Kopierens geändert.": {
+  "en": "%s changed during copying.",
+  "it": "%s è cambiato durante la copia.",
+  "es": "%s cambió durante la copia.",
+  "fr": "%s a changé pendant la copie."
+ },
+ "Prüfen von %s: %s": {
+  "en": "Checking %s: %s",
+  "it": "Verifica di %s: %s",
+  "es": "Comprobación de %s: %s",
+  "fr": "Vérification de %s : %s"
+ },
+ "Beim Zurücklesen weicht %s von dem ab, was gelesen wurde. Ist das Ziel defekt oder der Stecker locker?": {
+  "en": "When read back, %s differs from what was read. Is the destination faulty or the connector loose?",
+  "it": "Alla rilettura %s differisce da quanto letto. La destinazione è difettosa o il connettore è allentato?",
+  "es": "Al volver a leer, %s difiere de lo que se leyó. ¿Está defectuoso el destino o flojo el conector?",
+  "fr": "À la relecture, %s diffère de ce qui a été lu. La destination est-elle défectueuse ou le connecteur mal enfoncé ?"
+ },
+ "Die Prüfsummen-Datei ließ sich nicht anlegen: %s": {
+  "en": "The checksum file could not be created: %s",
+  "it": "Impossibile creare il file di checksum: %s",
+  "es": "No se pudo crear el archivo de suma de comprobación: %s",
+  "fr": "Le fichier de somme de contrôle n'a pas pu être créé : %s"
+ },
+ "Die Prüfsummen-Datei kam beim Zurücklesen anders zurück, als sie geschrieben wurde.": {
+  "en": "The checksum file read back differently from how it was written.",
+  "it": "Alla rilettura il file di checksum è risultato diverso da come era stato scritto.",
+  "es": "Al volver a leer, el archivo de suma de comprobación era distinto de como se escribió.",
+  "fr": "À la relecture, le fichier de somme de contrôle était différent de ce qui avait été écrit."
+ },
+ "Die Prüfsummen-Datei ließ sich nicht schreiben: %s": {
+  "en": "The checksum file could not be written: %s",
+  "it": "Impossibile scrivere il file di checksum: %s",
+  "es": "No se pudo escribir el archivo de suma de comprobación: %s",
+  "fr": "Le fichier de somme de contrôle n'a pas pu être écrit : %s"
+ },
+ "Die Spielstände ließen sich nicht auflisten: %s": {
+  "en": "The save games could not be listed: %s",
+  "it": "Impossibile elencare i salvataggi: %s",
+  "es": "No se pudieron listar las partidas guardadas: %s",
+  "fr": "Les sauvegardes de jeu n'ont pas pu être listées : %s"
+ },
+ "Es gibt nichts zu sichern.": {
+  "en": "There is nothing to back up.",
+  "it": "Non c'è nulla da salvare nel backup.",
+  "es": "No hay nada que copiar.",
+  "fr": "Il n'y a rien à sauvegarder."
+ },
+ "Der Zielordner ließ sich nicht anlegen: %s": {
+  "en": "The destination folder could not be created: %s",
+  "it": "Impossibile creare la cartella di destinazione: %s",
+  "es": "No se pudo crear la carpeta de destino: %s",
+  "fr": "Le dossier de destination n'a pas pu être créé : %s"
+ },
+ "Der Platz auf dem Ziel ließ sich nicht lesen: %s": {
+  "en": "The space on the destination could not be read: %s",
+  "it": "Impossibile leggere lo spazio sulla destinazione: %s",
+  "es": "No se pudo leer el espacio del destino: %s",
+  "fr": "L'espace sur la destination n'a pas pu être lu : %s"
+ },
+ "Auf dem Ziel ist nicht genug Platz: nötig %llu MB, frei %llu MB.": {
+  "en": "Not enough space on the destination: %llu MB needed, %llu MB free.",
+  "it": "Spazio insufficiente sulla destinazione: servono %llu MB, liberi %llu MB.",
+  "es": "No hay espacio suficiente en el destino: hacen falta %llu MB, hay %llu MB libres.",
+  "fr": "Pas assez de place sur la destination : %llu Mo nécessaires, %llu Mo libres."
+ },
+ "Der Ordner der Sicherung ließ sich nicht anlegen: %s": {
+  "en": "The backup folder could not be created: %s",
+  "it": "Impossibile creare la cartella del backup: %s",
+  "es": "No se pudo crear la carpeta de la copia de seguridad: %s",
+  "fr": "Le dossier de la sauvegarde n'a pas pu être créé : %s"
+ },
+ "Ein Ordner der Sicherung ließ sich nicht anlegen: %s": {
+  "en": "A folder of the backup could not be created: %s",
+  "it": "Impossibile creare una cartella del backup: %s",
+  "es": "No se pudo crear una carpeta de la copia de seguridad: %s",
+  "fr": "Un dossier de la sauvegarde n'a pas pu être créé : %s"
+ },
+ "Die Spielstand-Datenbank ließ sich nicht sichern: %s": {
+  "en": "The save game database could not be backed up: %s",
+  "it": "Impossibile salvare nel backup il database dei salvataggi: %s",
+  "es": "No se pudo copiar la base de datos de partidas guardadas: %s",
+  "fr": "La base de données des sauvegardes de jeu n'a pas pu être sauvegardée : %s"
+ },
+ "Die Kopie der Spielstand-Datenbank ließ sich nicht lesen.": {
+  "en": "The copy of the save game database could not be read.",
+  "it": "Impossibile leggere la copia del database dei salvataggi.",
+  "es": "No se pudo leer la copia de la base de datos de partidas guardadas.",
+  "fr": "La copie de la base de données des sauvegardes de jeu n'a pas pu être lue."
+ },
+ "Währenddessen wurde ein Spiel gestartet (%s). %s": {
+  "en": "A game was started in the meantime (%s). %s",
+  "it": "Nel frattempo è stato avviato un gioco (%s). %s",
+  "es": "Mientras tanto se inició un juego (%s). %s",
+  "fr": "Un jeu a été lancé entre-temps (%s). %s"
+ },
+ "Es wurde nichts geändert.": {
+  "en": "Nothing was changed.",
+  "it": "Non è stato modificato nulla.",
+  "es": "No se ha cambiado nada.",
+  "fr": "Rien n'a été modifié."
+ },
+ "Es wurde keine Sicherung angelegt.": {
+  "en": "No backup was created.",
+  "it": "Non è stato creato alcun backup.",
+  "es": "No se ha creado ninguna copia de seguridad.",
+  "fr": "Aucune sauvegarde n'a été créée."
+ },
+ "Die Liste der Sicherung ließ sich nicht schreiben: %s": {
+  "en": "The backup's file list could not be written: %s",
+  "it": "Impossibile scrivere l'elenco del backup: %s",
+  "es": "No se pudo escribir la lista de la copia de seguridad: %s",
+  "fr": "La liste de la sauvegarde n'a pas pu être écrite : %s"
+ },
+ "Die Sicherung ließ sich nicht abschließen: %s": {
+  "en": "The backup could not be finalized: %s",
+  "it": "Impossibile completare il backup: %s",
+  "es": "No se pudo finalizar la copia de seguridad: %s",
+  "fr": "La sauvegarde n'a pas pu être finalisée : %s"
+ },
+ "Pfad zu lang: %s": {
+  "en": "Path too long: %s",
+  "it": "Percorso troppo lungo: %s",
+  "es": "Ruta demasiado larga: %s",
+  "fr": "Chemin trop long : %s"
+ },
+ "%s fehlt in der Sicherung.": {
+  "en": "%s is missing from the backup.",
+  "it": "%s manca nel backup.",
+  "es": "%s falta en la copia de seguridad.",
+  "fr": "%s est absent de la sauvegarde."
+ },
+ "%s hat nicht mehr die Größe, die die Sicherung nennt.": {
+  "en": "%s no longer has the size the backup states.",
+  "it": "%s non ha più la dimensione indicata dal backup.",
+  "es": "%s ya no tiene el tamaño que indica la copia de seguridad.",
+  "fr": "%s n'a plus la taille indiquée par la sauvegarde."
+ },
+ "%s weicht von der Prüfsumme der Sicherung ab.": {
+  "en": "%s differs from the backup's checksum.",
+  "it": "%s differisce dal checksum del backup.",
+  "es": "%s difiere de la suma de comprobación de la copia de seguridad.",
+  "fr": "%s diffère de la somme de contrôle de la sauvegarde."
+ },
+ "Spielstände kopieren und prüfen": {
+  "en": "Copying and checking save games",
+  "it": "Copia e verifica dei salvataggi",
+  "es": "Copiando y comprobando partidas guardadas",
+  "fr": "Copie et vérification des sauvegardes de jeu"
+ },
+ "Benutzer oder Titel sind falsch angegeben.": {
+  "en": "User or title is specified incorrectly.",
+  "it": "Utente o titolo indicati in modo errato.",
+  "es": "El usuario o el título están mal indicados.",
+  "fr": "L'utilisateur ou le titre est mal indiqué."
+ },
+ "Jetzigen Stand sichern": {
+  "en": "Backing up current state",
+  "it": "Backup dello stato attuale",
+  "es": "Copiando el estado actual",
+  "fr": "Sauvegarde de l'état actuel"
+ },
+ "Diese Sicherung ist nicht (mehr) da oder nicht fertig.": {
+  "en": "This backup no longer exists or is not finished.",
+  "it": "Questo backup non esiste più o non è completo.",
+  "es": "Esta copia de seguridad ya no existe o no está terminada.",
+  "fr": "Cette sauvegarde n'existe plus ou n'est pas terminée."
+ },
+ "Die Sicherung enthält keine Dateien.": {
+  "en": "The backup contains no files.",
+  "it": "Il backup non contiene file.",
+  "es": "La copia de seguridad no contiene archivos.",
+  "fr": "La sauvegarde ne contient aucun fichier."
+ },
+ "Die Liste der Sicherung stimmt nicht: Sie nennt %zu Dateien, in ihrem Kopf stehen %.0f.": {
+  "en": "The backup's file list is inconsistent: it names %zu files, its header says %.0f.",
+  "it": "L'elenco del backup non è coerente: indica %zu file, la sua intestazione ne riporta %.0f.",
+  "es": "La lista de la copia de seguridad no es coherente: nombra %zu archivos, su cabecera indica %.0f.",
+  "fr": "La liste de la sauvegarde est incohérente : elle nomme %zu fichiers, son en-tête en indique %.0f."
+ },
+ "Sicherung prüfen": {
+  "en": "Checking backup",
+  "it": "Verifica del backup",
+  "es": "Comprobando la copia de seguridad",
+  "fr": "Vérification de la sauvegarde"
+ },
+ "Die Liste der Sicherung enthält einen unzulässigen Eintrag.": {
+  "en": "The backup's file list contains an invalid entry.",
+  "it": "L'elenco del backup contiene una voce non valida.",
+  "es": "La lista de la copia de seguridad contiene una entrada no válida.",
+  "fr": "La liste de la sauvegarde contient une entrée non valide."
+ },
+ "%u von %u Dateien weichen ab oder fehlen. Erste: %s": {
+  "en": "%u of %u files differ or are missing. First: %s",
+  "it": "%u file su %u differiscono o mancano. Primo: %s",
+  "es": "%u de %u archivos difieren o faltan. Primero: %s",
+  "fr": "%u fichiers sur %u diffèrent ou sont absents. Premier : %s"
+ },
+ "Diesen Benutzer gibt es an dieser Konsole nicht. Eine Sicherung lässt sich nur auf der Konsole zurückspielen, von der sie stammt.": {
+  "en": "This user does not exist on this console. A backup can only be restored on the console it came from.",
+  "it": "Questo utente non esiste su questa console. Un backup può essere ripristinato solo sulla console da cui proviene.",
+  "es": "Este usuario no existe en esta consola. Una copia de seguridad solo se puede restaurar en la consola de la que procede.",
+  "fr": "Cet utilisateur n'existe pas sur cette console. Une sauvegarde ne peut être restaurée que sur la console dont elle provient."
+ },
+ "Diese Sicherung ist nicht fertig oder nicht lesbar.": {
+  "en": "This backup is not finished or not readable.",
+  "it": "Questo backup non è completo o non è leggibile.",
+  "es": "Esta copia de seguridad no está terminada o no se puede leer.",
+  "fr": "Cette sauvegarde n'est pas terminée ou est illisible."
+ },
+ "Dieser Titel ist in der Sicherung nicht enthalten.": {
+  "en": "This title is not contained in the backup.",
+  "it": "Questo titolo non è contenuto nel backup.",
+  "es": "Este título no está incluido en la copia de seguridad.",
+  "fr": "Ce titre n'est pas contenu dans la sauvegarde."
+ },
+ "Diese Sicherung stammt von einer anderen Konsole. Die Spielstände sind an ihre Konsole gebunden und ließen sich hier nicht öffnen; es wird nichts zurückgespielt.": {
+  "en": "This backup comes from a different console. The save games are bound to their console and could not be opened here; nothing will be restored.",
+  "it": "Questo backup proviene da un'altra console. I salvataggi sono legati alla loro console e qui non si potrebbero aprire; non viene ripristinato nulla.",
+  "es": "Esta copia de seguridad procede de otra consola. Las partidas guardadas están ligadas a su consola y no se podrían abrir aquí; no se restaurará nada.",
+  "fr": "Cette sauvegarde provient d'une autre console. Les sauvegardes de jeu sont liées à leur console et ne pourraient pas être ouvertes ici ; rien ne sera restauré."
+ },
+ "Die Liste der Sicherung enthält einen unzulässigen Eintrag. Es wurde nichts geändert.": {
+  "en": "The backup's file list contains an invalid entry. Nothing was changed.",
+  "it": "L'elenco del backup contiene una voce non valida. Non è stato modificato nulla.",
+  "es": "La lista de la copia de seguridad contiene una entrada no válida. No se ha cambiado nada.",
+  "fr": "La liste de la sauvegarde contient une entrée non valide. Rien n'a été modifié."
+ },
+ "Die Liste der Sicherung nennt für diesen Titel zu viele Dateien. Es wurde nichts geändert.": {
+  "en": "The backup's file list names too many files for this title. Nothing was changed.",
+  "it": "L'elenco del backup indica troppi file per questo titolo. Non è stato modificato nulla.",
+  "es": "La lista de la copia de seguridad nombra demasiados archivos para este título. No se ha cambiado nada.",
+  "fr": "La liste de la sauvegarde nomme trop de fichiers pour ce titre. Rien n'a été modifié."
+ },
+ "Die Liste der Sicherung nennt eine Datei mehrfach. Es wurde nichts geändert.": {
+  "en": "The backup's file list names a file more than once. Nothing was changed.",
+  "it": "L'elenco del backup indica un file più volte. Non è stato modificato nulla.",
+  "es": "La lista de la copia de seguridad nombra un archivo varias veces. No se ha cambiado nada.",
+  "fr": "La liste de la sauvegarde nomme un fichier plusieurs fois. Rien n'a été modifié."
+ },
+ "Die Sicherung ist beschädigt, es wurde nichts geändert. %s": {
+  "en": "The backup is damaged, nothing was changed. %s",
+  "it": "Il backup è danneggiato, non è stato modificato nulla. %s",
+  "es": "La copia de seguridad está dañada, no se ha cambiado nada. %s",
+  "fr": "La sauvegarde est endommagée, rien n'a été modifié. %s"
+ },
+ "Der jetzige Stand ließ sich nicht sichern, es wurde nichts geändert. %s": {
+  "en": "The current state could not be backed up, nothing was changed. %s",
+  "it": "Non è stato possibile salvare nel backup lo stato attuale, non è stato modificato nulla. %s",
+  "es": "No se pudo copiar el estado actual, no se ha cambiado nada. %s",
+  "fr": "L'état actuel n'a pas pu être sauvegardé, rien n'a été modifié. %s"
+ },
+ "Auf der Konsole gab es für diesen Titel keinen Stand, deshalb auch keine Sicherung davor.": {
+  "en": "There was no save on the console for this title, so there is no backup of it beforehand either.",
+  "it": "Sulla console non c'era alcun salvataggio per questo titolo, quindi non esiste nemmeno un backup precedente.",
+  "es": "En la consola no había ninguna partida de este título, por lo que tampoco hay una copia anterior.",
+  "fr": "Il n'y avait aucune sauvegarde de jeu pour ce titre sur la console, donc pas de sauvegarde préalable non plus."
+ },
+ "Währenddessen wurde ein Spiel gestartet (%s). Es wurde nichts zurückgespielt; der jetzige Stand ist gesichert.": {
+  "en": "A game was started in the meantime (%s). Nothing was restored; the current state is backed up.",
+  "it": "Nel frattempo è stato avviato un gioco (%s). Non è stato ripristinato nulla; lo stato attuale è salvato nel backup.",
+  "es": "Mientras tanto se inició un juego (%s). No se ha restaurado nada; el estado actual está copiado.",
+  "fr": "Un jeu a été lancé entre-temps (%s). Rien n'a été restauré ; l'état actuel est sauvegardé."
+ },
+ "Auf der Konsole ist nicht genug Platz, um die Dateien neben die jetzigen zu schreiben: nötig %llu MB, frei %llu MB. Es wurde nichts geändert%s.": {
+  "en": "Not enough space on the console to write the files next to the current ones: %llu MB needed, %llu MB free. Nothing was changed%s.",
+  "it": "Spazio insufficiente sulla console per scrivere i file accanto a quelli attuali: servono %llu MB, liberi %llu MB. Non è stato modificato nulla%s.",
+  "es": "No hay espacio suficiente en la consola para escribir los archivos junto a los actuales: hacen falta %llu MB, hay %llu MB libres. No se ha cambiado nada%s.",
+  "fr": "Pas assez de place sur la console pour écrire les fichiers à côté des fichiers actuels : %llu Mo nécessaires, %llu Mo libres. Rien n'a été modifié%s."
+ },
+ "; der jetzige Stand ist gesichert": {
+  "en": "; the current state is backed up",
+  "it": "; lo stato attuale è salvato nel backup",
+  "es": "; el estado actual está copiado",
+  "fr": "; l'état actuel est sauvegardé"
+ },
+ "Zurückspielen": {
+  "en": "Restore",
+  "it": "Ripristina",
+  "es": "Restaurar",
+  "fr": "Restaurer"
+ },
+ "Ein Dateipfad ist zu lang. Es wurde nichts geändert.": {
+  "en": "A file path is too long. Nothing was changed.",
+  "it": "Un percorso di file è troppo lungo. Non è stato modificato nulla.",
+  "es": "Una ruta de archivo es demasiado larga. No se ha cambiado nada.",
+  "fr": "Un chemin de fichier est trop long. Rien n'a été modifié."
+ },
+ "Ein Ordner der Konsole ließ sich nicht anlegen: %s Es wurde nichts geändert.": {
+  "en": "A folder on the console could not be created: %s Nothing was changed.",
+  "it": "Impossibile creare una cartella sulla console: %s Non è stato modificato nulla.",
+  "es": "No se pudo crear una carpeta en la consola: %s No se ha cambiado nada.",
+  "fr": "Un dossier de la console n'a pas pu être créé : %s Rien n'a été modifié."
+ },
+ "%s weicht nach dem Kopieren von der Sicherung ab.": {
+  "en": "%s differs from the backup after copying.",
+  "it": "%s dopo la copia differisce dal backup.",
+  "es": "%s difiere de la copia de seguridad tras copiarlo.",
+  "fr": "%s diffère de la sauvegarde après la copie."
+ },
+ "Das Zurückspielen wurde abgebrochen, bevor etwas ersetzt wurde: %s Auf der Konsole ist alles beim Alten.": {
+  "en": "The restore was aborted before anything was replaced: %s Everything on the console is unchanged.",
+  "it": "Il ripristino è stato interrotto prima di sostituire qualcosa: %s Sulla console tutto è rimasto com'era.",
+  "es": "La restauración se interrumpió antes de reemplazar nada: %s En la consola todo sigue como estaba.",
+  "fr": "La restauration a été interrompue avant que quoi que ce soit soit remplacé : %s Sur la console, tout est resté comme avant."
+ },
+ "Währenddessen wurde ein Spiel gestartet (%s). Es wurde nichts ersetzt; auf der Konsole ist alles beim Alten.": {
+  "en": "A game was started in the meantime (%s). Nothing was replaced; everything on the console is unchanged.",
+  "it": "Nel frattempo è stato avviato un gioco (%s). Non è stato sostituito nulla; sulla console tutto è rimasto com'era.",
+  "es": "Mientras tanto se inició un juego (%s). No se ha reemplazado nada; en la consola todo sigue como estaba.",
+  "fr": "Un jeu a été lancé entre-temps (%s). Rien n'a été remplacé ; sur la console, tout est resté comme avant."
+ },
+ "Das Zurückspielen wurde nach %zu von %zu Dateien unterbrochen: %s ließ sich nicht an seinen Platz setzen (%s). Der Stand davor liegt in der Sicherung vor dem Zurückspielen.": {
+  "en": "The restore was interrupted after %zu of %zu files: %s could not be put in place (%s). The previous state is in the backup made before restoring.",
+  "it": "Il ripristino è stato interrotto dopo %zu file su %zu: %s non è stato possibile metterlo al suo posto (%s). Lo stato precedente si trova nel backup creato prima del ripristino.",
+  "es": "La restauración se interrumpió tras %zu de %zu archivos: %s no se pudo colocar en su sitio (%s). El estado anterior está en la copia de seguridad previa a la restauración.",
+  "fr": "La restauration a été interrompue après %zu fichiers sur %zu : %s n'a pas pu être mis à sa place (%s). L'état précédent se trouve dans la sauvegarde faite avant la restauration."
+ },
+ "%u Datei(en), die es in der Sicherung nicht gab, wurden entfernt; sie liegen in der Sicherung vor dem Zurückspielen.": {
+  "en": "%u file(s) that were not in the backup were removed; they are in the backup made before restoring.",
+  "it": "%u file che non erano nel backup sono stati rimossi; si trovano nel backup creato prima del ripristino.",
+  "es": "Se eliminaron %u archivo(s) que no estaban en la copia de seguridad; están en la copia previa a la restauración.",
+  "fr": "%u fichier(s) absent(s) de la sauvegarde ont été supprimés ; ils se trouvent dans la sauvegarde faite avant la restauration."
+ },
+ "Achtung: Bei %u Datei(en) oder Ordnern, die es in der Sicherung nicht gab, ließ sich das Entfernen nicht abschließen; sie liegen noch neben dem zurückgespielten Stand.": {
+  "en": "Warning: removing %u file(s) or folder(s) that were not in the backup could not be completed; they are still next to the restored state.",
+  "it": "Attenzione: per %u file o cartelle che non erano nel backup non è stato possibile completare la rimozione; si trovano ancora accanto allo stato ripristinato.",
+  "es": "Atención: no se pudo completar la eliminación de %u archivo(s) o carpeta(s) que no estaban en la copia de seguridad; siguen junto al estado restaurado.",
+  "fr": "Attention : la suppression de %u fichier(s) ou dossier(s) absents de la sauvegarde n'a pas pu être menée à bien ; ils se trouvent encore à côté de l'état restauré."
+ },
+ "Nach dem Zurückspielen weicht %s von der Sicherung ab. Der Stand davor liegt in der Sicherung vor dem Zurückspielen.": {
+  "en": "After restoring, %s differs from the backup. The previous state is in the backup made before restoring.",
+  "it": "Dopo il ripristino %s differisce dal backup. Lo stato precedente si trova nel backup creato prima del ripristino.",
+  "es": "Tras la restauración, %s difiere de la copia de seguridad. El estado anterior está en la copia previa a la restauración.",
+  "fr": "Après la restauration, %s diffère de la sauvegarde. L'état précédent se trouve dans la sauvegarde faite avant la restauration."
+ },
+ "Am Ziel lässt sich kein Ordner für die ZIP-Datei anlegen: %s": {
+  "en": "No folder for the ZIP file can be created at the destination: %s",
+  "it": "Sulla destinazione non è possibile creare una cartella per il file ZIP: %s",
+  "es": "No se puede crear una carpeta para el archivo ZIP en el destino: %s",
+  "fr": "Impossible de créer un dossier pour le fichier ZIP sur la destination : %s"
+ },
+ "Der freie Platz am Ziel lässt sich nicht lesen: %s": {
+  "en": "The free space at the destination cannot be read: %s",
+  "it": "Impossibile leggere lo spazio libero sulla destinazione: %s",
+  "es": "No se puede leer el espacio libre del destino: %s",
+  "fr": "L'espace libre sur la destination est illisible : %s"
+ },
+ "Am Ziel ist nicht genug Platz für die ZIP-Datei.": {
+  "en": "Not enough space at the destination for the ZIP file.",
+  "it": "Spazio insufficiente sulla destinazione per il file ZIP.",
+  "es": "No hay espacio suficiente en el destino para el archivo ZIP.",
+  "fr": "Pas assez de place sur la destination pour le fichier ZIP."
+ },
+ "Die ZIP-Datei ließ sich nicht anlegen: %s": {
+  "en": "The ZIP file could not be created: %s",
+  "it": "Impossibile creare il file ZIP: %s",
+  "es": "No se pudo crear el archivo ZIP: %s",
+  "fr": "Le fichier ZIP n'a pas pu être créé : %s"
+ },
+ "Die ZIP-Datei ließ sich nicht abschließen: %s": {
+  "en": "The ZIP file could not be finalized: %s",
+  "it": "Impossibile completare il file ZIP: %s",
+  "es": "No se pudo finalizar el archivo ZIP: %s",
+  "fr": "Le fichier ZIP n'a pas pu être finalisé : %s"
+ },
+ "Am Ziel gibt es schon eine ZIP-Datei dieses Namens, und kein freier Name daneben fand sich.": {
+  "en": "A ZIP file with this name already exists at the destination, and no free name next to it was found.",
+  "it": "Sulla destinazione esiste già un file ZIP con questo nome e non è stato trovato un nome libero simile.",
+  "es": "Ya existe un archivo ZIP con este nombre en el destino y no se encontró un nombre libre cercano.",
+  "fr": "Un fichier ZIP de ce nom existe déjà sur la destination, et aucun nom libre voisin n'a été trouvé."
+ },
+ "Die ZIP-Datei ließ sich nicht an ihren Platz legen: %s": {
+  "en": "The ZIP file could not be put in place: %s",
+  "it": "Impossibile mettere il file ZIP al suo posto: %s",
+  "es": "No se pudo colocar el archivo ZIP en su sitio: %s",
+  "fr": "Le fichier ZIP n'a pas pu être mis à sa place : %s"
+ },
+ "Es gibt kein Ziel für die Sicherung des jetzigen Stands. Ohne Sicherung wird nichts eingespielt.": {
+  "en": "There is no destination for backing up the current state. Without a backup, nothing is imported.",
+  "it": "Non c'è alcuna destinazione per il backup dello stato attuale. Senza backup non viene importato nulla.",
+  "es": "No hay destino para copiar el estado actual. Sin copia no se importa nada.",
+  "fr": "Il n'y a aucune destination pour sauvegarder l'état actuel. Sans sauvegarde, rien n'est importé."
+ },
+ "Der Stand davor ist als eigene Sicherung aufgehoben („vor-Einspielen“).": {
+  "en": "The previous state is kept as its own backup (“vor-Einspielen”).",
+  "it": "Lo stato precedente è conservato come backup a sé («vor-Einspielen»).",
+  "es": "El estado anterior se conserva como copia de seguridad aparte («vor-Einspielen»).",
+  "fr": "L'état précédent est conservé dans une sauvegarde à part (« vor-Einspielen »)."
+ },
+ "Als ZIP": {
+  "en": "As ZIP",
+  "it": "Come ZIP",
+  "es": "Como ZIP",
+  "fr": "En ZIP"
+ },
+ "Abgebrochen – das Angefangene ist entfernt.": {
+  "en": "Cancelled – what was started has been removed.",
+  "it": "Annullato – quanto iniziato è stato rimosso.",
+  "es": "Cancelado – lo empezado se ha eliminado.",
+  "fr": "Annulé – ce qui avait été commencé a été supprimé."
+ },
+ "Die schon geschriebenen ZIP-Dateien dieses Laufs wurden wieder entfernt.": {
+  "en": "The ZIP files already written in this run were removed again.",
+  "it": "I file ZIP già scritti in questa esecuzione sono stati rimossi di nuovo.",
+  "es": "Los archivos ZIP ya escritos en esta ejecución se han vuelto a eliminar.",
+  "fr": "Les fichiers ZIP déjà écrits lors de cette exécution ont été supprimés."
+ },
+ "Dieses Ziel gibt es an der Konsole gerade nicht.": {
+  "en": "This destination does not currently exist on the console.",
+  "it": "Questa destinazione al momento non esiste sulla console.",
+  "es": "Este destino no existe ahora mismo en la consola.",
+  "fr": "Cette destination n'existe pas actuellement sur la console."
+ },
+ "Diese ZIP-Datei gibt es nicht (mehr).": {
+  "en": "This ZIP file no longer exists.",
+  "it": "Questo file ZIP non esiste (più).",
+  "es": "Este archivo ZIP ya no existe.",
+  "fr": "Ce fichier ZIP n'existe plus."
+ },
+ "%s: Titel %d von %d – %s": {
+  "en": "%s: title %d of %d – %s",
+  "it": "%s: titolo %d di %d – %s",
+  "es": "%s: título %d de %d – %s",
+  "fr": "%s : titre %d sur %d – %s"
+ },
+ "Prüfen fehlgeschlagen": {
+  "en": "Check failed",
+  "it": "Verifica non riuscita",
+  "es": "Error al comprobar",
+  "fr": "Échec de la vérification"
+ },
+ "Zurückspielen fehlgeschlagen": {
+  "en": "Restore failed",
+  "it": "Ripristino non riuscito",
+  "es": "Error al restaurar",
+  "fr": "Échec de la restauration"
+ },
+ "Der Stand davor ist als eigene Sicherung aufgehoben („vor-Zurueckspielen“).": {
+  "en": "The previous state is kept as its own backup (“vor-Zurueckspielen”).",
+  "it": "Lo stato precedente è conservato come backup a sé («vor-Zurueckspielen»).",
+  "es": "El estado anterior se conserva como copia de seguridad aparte («vor-Zurueckspielen»).",
+  "fr": "L'état précédent est conservé dans une sauvegarde à part (« vor-Zurueckspielen »)."
+ },
+ "Das sind mehr als %d Titel auf einmal. Bitte in mehreren Durchgängen sichern (Benutzer oder Titel einzeln wählen).": {
+  "en": "That is more than %d titles at once. Please back up in several passes (select users or titles individually).",
+  "it": "Sono più di %d titoli alla volta. Esegui il backup in più passaggi (scegli utenti o titoli singolarmente).",
+  "es": "Son más de %d títulos a la vez. Haz la copia en varias tandas (elige usuarios o títulos por separado).",
+  "fr": "Cela fait plus de %d titres à la fois. Sauvegardez en plusieurs fois (choisissez les utilisateurs ou les titres un par un)."
+ },
+ "Ein Titel ist falsch angegeben.": {
+  "en": "A title is specified incorrectly.",
+  "it": "Un titolo è indicato in modo errato.",
+  "es": "Un título está mal indicado.",
+  "fr": "Un titre est mal indiqué."
+ },
+ "Diesen Benutzer gibt es an der Konsole nicht.": {
+  "en": "This user does not exist on the console.",
+  "it": "Questo utente non esiste sulla console.",
+  "es": "Este usuario no existe en la consola.",
+  "fr": "Cet utilisateur n'existe pas sur la console."
+ },
+ "Diesen Titel gibt es auf der Konsole nicht.": {
+  "en": "This title does not exist on the console.",
+  "it": "Questo titolo non esiste sulla console.",
+  "es": "Este título no existe en la consola.",
+  "fr": "Ce titre n'existe pas sur la console."
+ },
+ "Zu viele Benutzer auf einmal.": {
+  "en": "Too many users at once.",
+  "it": "Troppi utenti alla volta.",
+  "es": "Demasiados usuarios a la vez.",
+  "fr": "Trop d'utilisateurs à la fois."
+ },
+ "Diese Sicherung gibt es nicht (mehr).": {
+  "en": "This backup no longer exists.",
+  "it": "Questo backup non esiste (più).",
+  "es": "Esta copia de seguridad ya no existe.",
+  "fr": "Cette sauvegarde n'existe plus."
+ },
+ "Zu viele Titel auf einmal.": {
+  "en": "Too many titles at once.",
+  "it": "Troppi titoli alla volta.",
+  "es": "Demasiados títulos a la vez.",
+  "fr": "Trop de titres à la fois."
+ },
+ "Kein Titel gewählt.": {
+  "en": "No title selected.",
+  "it": "Nessun titolo selezionato.",
+  "es": "Ningún título seleccionado.",
+  "fr": "Aucun titre sélectionné."
+ },
+ "Spielstand %d von %d: ": {
+  "en": "Save game %d of %d: ",
+  "it": "Salvataggio %d di %d: ",
+  "es": "Partida %d de %d: ",
+  "fr": "Sauvegarde de jeu %d sur %d : "
+ },
+ "ZIP-Dateien geschrieben: %d, eine je Spielstand (nach: %s).": {
+  "en": "ZIP files written: %d, one per save game (to: %s).",
+  "it": "File ZIP scritti: %d, uno per salvataggio (in: %s).",
+  "es": "Archivos ZIP escritos: %d, uno por partida guardada (en: %s).",
+  "fr": "Fichiers ZIP écrits : %d, un par sauvegarde de jeu (vers : %s)."
+ },
+ "Diesen Titel gibt es auf der Konsole nicht mehr: %s": {
+  "en": "This title no longer exists on the console: %s",
+  "it": "Questo titolo non esiste più sulla console: %s",
+  "es": "Este título ya no existe en la consola: %s",
+  "fr": "Ce titre n'existe plus sur la console : %s"
+ },
+ "Spielstände gesichert: %u Titel, %u Dateien – geschrieben, zurückgelesen und geprüft.": {
+  "en": "Save games backed up: %u titles, %u files – written, read back and checked.",
+  "it": "Salvataggi salvati nel backup: %u titoli, %u file – scritti, riletti e verificati.",
+  "es": "Partidas guardadas copiadas: %u títulos, %u archivos – escritos, releídos y comprobados.",
+  "fr": "Sauvegardes de jeu sauvegardées : %u titres, %u fichiers – écrits, relus et vérifiés."
+ },
+ "Sicherung geprüft: alle %u Dateien stimmen mit ihren Prüfsummen überein.": {
+  "en": "Backup checked: all %u files match their checksums.",
+  "it": "Backup verificato: tutti i %u file corrispondono ai loro checksum.",
+  "es": "Copia de seguridad comprobada: los %u archivos coinciden con sus sumas de comprobación.",
+  "fr": "Sauvegarde vérifiée : les %u fichiers correspondent à leurs sommes de contrôle."
+ },
+ "Abgebrochen – zurückgespielt: %d von %d Titeln.": {
+  "en": "Cancelled – restored: %d of %d titles.",
+  "it": "Annullato – ripristinati: %d titoli su %d.",
+  "es": "Cancelado – restaurados: %d de %d títulos.",
+  "fr": "Annulé – restaurés : %d titres sur %d."
+ },
+ "%d von %d Titeln zurückgespielt, dann Fehler: ": {
+  "en": "%d of %d titles restored, then error: ",
+  "it": "%d titoli su %d ripristinati, poi errore: ",
+  "es": "%d de %d títulos restaurados, luego error: ",
+  "fr": "%d titres sur %d restaurés, puis erreur : "
+ },
+ "Zurückgespielt: %d Titel – jede Datei geschrieben, zurückgelesen und geprüft.": {
+  "en": "Restored: %d titles – every file written, read back and checked.",
+  "it": "Ripristinati: %d titoli – ogni file scritto, riletto e verificato.",
+  "es": "Restaurados: %d títulos – cada archivo escrito, releído y comprobado.",
+  "fr": "Restaurés : %d titres – chaque fichier écrit, relu et vérifié."
+ },
+ "keys und root erforderlich": {
+  "en": "keys and root required",
+  "it": "keys e root obbligatori",
+  "es": "keys y root obligatorios",
+  "fr": "keys et root requis"
  }
 }
