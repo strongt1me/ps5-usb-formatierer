@@ -141,6 +141,8 @@ const char *plat_saves_dir(void) { return "/user/home"; }
 
 const char *plat_sys_data_dir(void) { return "/system_data"; }
 
+const char *plat_prosperoeden_dir(void) { return "/data/prosperoeden"; }
+
 /* Benutzerkonten in der Registry (wie im PS5 Cooling Center, account.c): Platz 1..16, Schlüssel = (Platz-1)*65536 + Basis */
 #define REG_ACCOUNT_NAME(s) ((s) - 1) * 65536 + 125829632
 #define REG_ACCOUNT_ID(s)   ((s) - 1) * 65536 + 125830400

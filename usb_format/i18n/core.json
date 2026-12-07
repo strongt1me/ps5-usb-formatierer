@@ -3893,6 +3893,24 @@
   "es": "No se puede introducir en el param.sfo el número de bloques para la imagen clásica.",
   "fr": "Impossible d'inscrire dans le param.sfo les nombres de blocs pour l'image classique."
  },
+ "Im param.sfo lassen sich die Blockzahlen des vorhandenen Abbilds nicht eintragen.": {
+  "en": "The block counts of the existing image cannot be entered in param.sfo.",
+  "it": "Impossibile inserire nel param.sfo il numero di blocchi dell'immagine esistente.",
+  "es": "No se puede introducir en el param.sfo el número de bloques de la imagen existente.",
+  "fr": "Impossible d'inscrire dans le param.sfo les nombres de blocs de l'image existante."
+ },
+ "Das vorhandene Abbild des Spielstands ließ sich nicht kopieren: %s": {
+  "en": "The existing image of the save could not be copied: %s",
+  "it": "Impossibile copiare l'immagine esistente del salvataggio: %s",
+  "es": "No se pudo copiar la imagen existente de la partida guardada: %s",
+  "fr": "Impossible de copier l'image existante de la sauvegarde : %s"
+ },
+ "Die Kopie des vorhandenen Abbilds ließ sich nicht leeren: %s": {
+  "en": "The copy of the existing image could not be emptied: %s",
+  "it": "Impossibile svuotare la copia dell'immagine esistente: %s",
+  "es": "No se pudo vaciar la copia de la imagen existente: %s",
+  "fr": "Impossible de vider la copie de l'image existante : %s"
+ },
  "Der freie Platz ließ sich nicht ermitteln.": {
   "en": "The free space could not be determined.",
   "it": "Impossibile determinare lo spazio libero.",
@@ -4930,5 +4948,17 @@
   "it": "keys e root obbligatori",
   "es": "keys y root obligatorios",
   "fr": "keys et root requis"
+ },
+ "Die Spielstände von ProsperoEden sind gewöhnliche Dateien; als ZIP auslesen gibt es für sie nicht. Hier lassen sie sich sichern und zurückspielen, auf eine andere Konsole bringen geht im Dateimanager.": {
+  "en": "ProsperoEden's save data are ordinary files; reading them out as a ZIP is not available for them. Here they can be backed up and restored; to move them to another console, use the file manager.",
+  "it": "I salvataggi di ProsperoEden sono normali file; per loro non esiste l'estrazione come ZIP. Qui si possono salvare e ripristinare; per portarli su un'altra console si usa il file manager.",
+  "es": "Las partidas guardadas de ProsperoEden son archivos normales; para ellas no existe la extracción como ZIP. Aquí se pueden copiar y restaurar; para llevarlas a otra consola se usa el gestor de archivos.",
+  "fr": "Les sauvegardes de ProsperoEden sont des fichiers ordinaires ; l'extraction en ZIP n'existe pas pour elles. Ici, elles peuvent être sauvegardées et restaurées ; pour les transférer sur une autre console, utilisez le gestionnaire de fichiers."
+ },
+ "ProsperoEden (Switch-Emulator)": {
+  "en": "ProsperoEden (Switch emulator)",
+  "it": "ProsperoEden (emulatore Switch)",
+  "es": "ProsperoEden (emulador de Switch)",
+  "fr": "ProsperoEden (émulateur Switch)"
  }
 }

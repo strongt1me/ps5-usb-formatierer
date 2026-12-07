@@ -6,6 +6,14 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Added
+
+- Save games: the save data of the Switch emulator ProsperoEden (`/data/prosperoeden`) appear as one entry “ProsperoEden” tagged “Switch”, as in the PS5 Cooling & System Center. They are backed up and restored with the raw backup in the same format (made-up user `00000000`, title `PPSA99008`), including the state before and the check afterwards; “Back up all” takes them along. “As ZIP” is refused for them – they are ordinary files.
+
+### Changed
+
+- Importing a PS5 save ZIP over a save the user already has now rebuilds it inside a copy of the console's own save image instead of a freshly created one, as Garlic SaveMgr 2.0 intends: newer games reject a freshly formatted image as corrupted. Size, header and block counts stay those of the existing save (also for copy-on-write images); `param.sfo` and the save database get its block counts. A new image is only created when the user does not have the save yet or the files do not fit.
+
 ## [2.6.76] – 2026-12-05
 
 ### Added

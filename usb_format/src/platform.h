@@ -87,6 +87,9 @@ const char *plat_saves_dir(void);
 /* Systemordner der PS5 mit den Spielstand-Datenbanken (PS5: /system_data; Host: USBFMT_SYSDATA, NULL ohne) */
 const char *plat_sys_data_dir(void);
 
+/* Ordner des Switch-Emulators ProsperoEden (PS5: /data/prosperoeden; Host: USBFMT_PROSPEROEDEN, NULL ohne) */
+const char *plat_prosperoeden_dir(void);
+
 /* Konto-ID (ACCOUNT_ID) des Benutzers mit diesem Anzeigenamen aus der Registry der PS5 (Host: USBFMT_ACCOUNTS
  * "Name=hex;Name2=hex"). 0 = gefunden */
 int  plat_account_id(const char *username, uint64_t *id);

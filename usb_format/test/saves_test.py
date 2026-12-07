@@ -186,6 +186,15 @@ def db_rows(uid, ps4=False, tid=None):
     return rows
 
 
+def chives_zip(tid, slot, blocks, files, uid=None, bs=32768):
+    """ZIP eines PS5-Spielstands wie von dieser App: param.sfo, Dateien, chives.json (klassisch, blocks Blöcke zu bs)"""
+    return mkzip([("sce_sys/param.sfo", fx.save_sfo(uid or "1c3f8a0e", tid, slot, blocks))] + list(files) +
+                 [("chives.json", json.dumps({"schema_version": 1, "platform": "PS5", "title_id": tid, "save_directory": slot,
+                                              "encrypted_name": "sdimg_" + slot, "original_image_size_bytes": blocks * bs,
+                                              "pfs": {"version": 2, "block_size_bytes": bs, "block_count": blocks, "mode_raw": 13,
+                                                      "backup_header_count": 1, "fs_ext": 0}}))])
+
+
 def tree():
     out = {}
     for base in (HOME, SYS):
@@ -509,10 +518,12 @@ try:
     st, hd, body = upload(bytes(bz2), ALEX)
     check("abgelehnt: Prüfsummenfehler", st == 500 and "Prüfsumme" in body.decode("utf-8", "replace"), body[:200].decode("utf-8", "replace"))
     check("abgelehnte ZIP-Dateien ändern nichts an der Konsole", tree() == snap)
-    # Einhängen/Anlegen scheitert: nichts verändert
+    # Anlegen scheitert (ein Spielstand, den der Benutzer noch nicht hat: dafür wird ein neues Abbild angelegt): nichts verändert
     open(os.path.join(STORE, ".fail_create"), "w").close()
-    st, hd, body = upload(data, ALEX)
+    st, hd, body = upload(chives_zip("PPSA07890", "NEUSLOT", 40, [("data/x", b"1")]), ALEX)
     check("Anlegen des Abbilds scheitert: Fehler, nichts verändert", st == 500 and tree() == snap, body[:200].decode("utf-8", "replace"))
+    if os.path.exists(os.path.join(STORE, ".fail_create")):
+        os.unlink(os.path.join(STORE, ".fail_create"))
     # Datenbank kaputt -> nichts verändert, alles zurück
     dbp = os.path.join(SYS, "savedata_prospero", ALEX, "db", "user", "savedata.db")
     good = open(dbp, "rb").read()
@@ -670,6 +681,53 @@ try:
           str(orl)[:400])
     st, j, res = run_job("POST", "/api/orphans/delete", {"keys": old[0]["key"]}) if old else (0, {}, None)
     check("... und löscht ihn auf Wunsch", bool(res and res.get("ok")) and not os.path.exists(kept), str(res)[:200])
+
+    # Garlic SaveMgr 2.0: liegt der Spielstand schon da, wird in einer Kopie seines Abbilds aufgebaut (neuere Spiele lehnen ein frisch
+    # angelegtes ab) - Größe, Kopf und Blockzahlen sind die des vorhandenen, auch bei einem Copy-on-write-Abbild
+    print("== in einer Kopie des vorhandenen Abbilds ==")
+    pe = img_path(ALEX, "PPSA09999", "EXTRA")
+    eid = ident(pe)
+    with open(pe, "r+b") as f:   # das vorhandene: 48 Blöcke zu 64 KiB, davon 8 Systemblöcke
+        f.seek(0x20)
+        f.write(struct.pack("<I", 65536))
+        f.seek(0x38)
+        f.write(struct.pack("<Q", 48))
+        f.seek(0x368)
+        f.write(struct.pack("<I", 8))
+        f.truncate(48 * 65536)
+    head_old = open(pe, "rb").read(0x100)
+    before = stored(pe)
+    zn = chives_zip("PPSA09999", "EXTRA", 40, [("data/neu.sav", b"N" * 5000)])
+    st, hd, body = upload(zn, ALEX)
+    check("eingespielt", st == 200, body[:300].decode("utf-8", "replace"))
+    head_new = open(pe, "rb").read(0x400)
+    check("... Größe und Kopf des vorhandenen Abbilds (48 x 64 KiB, 8 Systemblöcke), nicht die der ZIP (40 x 32 KiB)",
+          os.path.getsize(pe) == 48 * 65536 and head_new[:0x100] == head_old and struct.unpack_from("<I", head_new, 0x368)[0] == 8,
+          "%s" % os.path.getsize(pe))
+    check("... eigene Kennung: die Kopie, nicht das alte Abbild", ident(pe) not in (None, eid))
+    gn = stored(pe)
+    check("... darin genau die Dateien der ZIP (der alte Inhalt ist geleert)", sorted(gn) == ["data/neu.sav", "sce_sys/param.sfo"] and gn["data/neu.sav"] == b"N" * 5000,
+          str(sorted(gn)))
+    nsf = gn.get("sce_sys/param.sfo", b"")
+    check("... param.sfo: Blockzahlen des vorhandenen Abbilds (40 Daten-, 8 Systemblöcke)",
+          sfo_get(nsf, "SAVEDATA_BLOCKS") == struct.pack("<Q", 40) and sfo_get(nsf, "SYSTEM_BLOCKS") == struct.pack("<Q", 8))
+    re_ = [r for r in db_rows(ALEX, tid="PPSA09999") or [] if r["dir_name"] == "EXTRA"]
+    check("... Datenbank: 40 Blöcke, 8 Systemblöcke, 3072 KiB", re_ and re_[0]["blocks"] == 40 and re_[0]["system_blocks"] == 8 and re_[0]["size_kib"] == 3072,
+          str(re_))
+    old_store = {}
+    for b, _, fs in os.walk(os.path.join(STORE, eid)):
+        for fn in fs:
+            p = os.path.join(b, fn)
+            old_store[os.path.relpath(p, os.path.join(STORE, eid)).replace(os.sep, "/")] = open(p, "rb").read()
+    check("... der Inhalt des alten Abbilds (Stand davor) ist unberührt", old_store == before, str(sorted(old_store)))
+    left = [f for f in os.listdir(os.path.join(DATA, "save_tmp")) if f.startswith("sdimg_") or f == "mnt"]
+    check("... keine Reste im Arbeitsordner", not left, str(left))
+    # passen die Dateien nicht mit Luft in das vorhandene: ein neues Abbild in der Größe der ZIP
+    p2 = img_path(ALEX, "PPSA09999", "EXTRA2")
+    st, hd, body = upload(chives_zip("PPSA09999", "EXTRA2", 96, [("data/gross.sav", b"G" * (2 << 20))]), ALEX)
+    check("zu klein für die Dateien: eingespielt in ein neues Abbild der Größe aus der ZIP (96 x 32 KiB)",
+          st == 200 and os.path.getsize(p2) == 96 * 32768 and stored(p2).get("data/gross.sav") == b"G" * (2 << 20),
+          "%s %s" % (st, body[:200]))
 finally:
     cleanup()
 

@@ -6,6 +6,14 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Spielstände: Die Spielstände des Switch-Emulators ProsperoEden (`/data/prosperoeden`) stehen als ein Eintrag „ProsperoEden“ mit dem Kennzeichen „Switch“ in der Liste, wie im PS5 Cooling & System Center. Sie werden mit der rohen Sicherung im selben Format gesichert und zurückgespielt (erfundener Benutzer `00000000`, Titel `PPSA99008`), samt Stand davor und Prüfung danach; „alles sichern“ nimmt sie mit. „Als ZIP“ wird für sie abgelehnt – es sind gewöhnliche Dateien.
+
+### Geändert
+
+- Wird eine PS5-Spielstand-ZIP über einen Spielstand eingespielt, den der Benutzer schon hat, entsteht er jetzt in einer Kopie des Abbilds der Konsole statt in einem frisch angelegten – so wie Garlic SaveMgr 2.0 es vorsieht: Neuere Spiele lehnen ein frisch formatiertes Abbild als beschädigt ab. Größe, Kopf und Blockzahlen bleiben die des vorhandenen Spielstands (auch bei Copy-on-write-Abbildern); `param.sfo` und die Spielstand-Datenbank bekommen dessen Blockzahlen. Ein neues Abbild wird nur noch angelegt, wenn der Benutzer den Spielstand noch nicht hat oder die Dateien nicht hineinpassen.
+
 ## [2.6.76] – 2026-12-05
 
 ### Hinzugefügt

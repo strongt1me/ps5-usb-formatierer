@@ -4203,6 +4203,16 @@ static void api_saves(int c) {
         sb_str(&b, saves[i].platform);
         sb_add(&b, ",\"size\":%llu,\"mtime\":%lld}", (unsigned long long)saves[i].size, (long long)saves[i].mtime);
     }
+    {   /* ProsperoEden: seine Spielstände als ein Eintrag, wie im Cooling Center (nur rohe Sicherung) */
+        uint64_t pb = 0;
+        long long pm = 0;
+        if (saveraw_pe_measure(&pb, NULL, &pm)) {
+            sb_add(&b, "%s{\"key\":\"" SAVERAW_PE_KEY "\",\"title_id\":\"" SAVERAW_PE_ID "\",\"title_name\":\"ProsperoEden\","
+                       "\"save_dir\":\"\",\"uid\":\"" SAVERAW_PE_UID "\",\"username\":", ns ? "," : "");
+            sb_str(&b, T("ProsperoEden (Switch-Emulator)"));   /* wie SAVERAW_PE_NAME */
+            sb_add(&b, ",\"platform\":\"Switch\",\"size\":%llu,\"mtime\":%lld}", (unsigned long long)pb, pm);
+        }
+    }
     sb_add(&b, "]}");
     free(saves);
     respond_json(c, 200, &b);
@@ -4272,6 +4282,17 @@ static int split_lines(char *s, char **part, int max) {
 
 /* GET /api/saves/download?keys=<Schlüssel>,<Schlüssel>,... (oder key=<Schlüssel>) → ZIP. Bricht der Strom mittendrin
  * ab, endet er ohne Abschluss-Chunk (der Aufrufer schließt die Verbindung) - so merkt der Empfänger den Fehler */
+/* Nennt die Liste der Schlüssel (je Zeile oder Komma einer) ProsperoEden? Für dessen Spielstände gibt es nur die rohe Sicherung */
+static int keys_have_pe(const char *keys) {
+    for (const char *p = keys; p && *p;) {
+        const size_t n = strcspn(p, "\n,");
+        if (n == sizeof(SAVERAW_PE_KEY) - 1 && !strncmp(p, SAVERAW_PE_KEY, n)) return 1;
+        p += n;
+        if (*p) p++;
+    }
+    return 0;
+}
+
 static void api_saves_download(int c, const char *q) {
     char *keys = malloc(SAVES_SELMAX * 330 + 1);
     save_info_t *sel = calloc(SAVES_SELMAX, sizeof(*sel));
@@ -4283,6 +4304,7 @@ static void api_saves_download(int c, const char *q) {
     }
     for (char *t = keys; *t; t++)
         if (*t == ',') *t = '\n';
+    if (keys_have_pe(keys)) { respond_error(c, 403, T("Die Spielstände von ProsperoEden sind gewöhnliche Dateien; als ZIP auslesen gibt es für sie nicht. Hier lassen sie sich sichern und zurückspielen, auf eine andere Konsole bringen geht im Dateimanager.")); goto out; }
     char *part[SAVES_SELMAX];
     int np = split_lines(keys, part, SAVES_SELMAX), ns = 0;
     save_info_t *all = NULL;
@@ -4575,6 +4597,7 @@ static void api_saves_backup(int c, const char *body) {
     }
     const imgloc_t *L = root ? loc_by_root(root, loc, nl) : saves_loc_by_dir(dest, loc, nl);
     if (!L) { respond_error(c, 404, T("Dieses Ziel gibt es an der Konsole gerade nicht.")); goto out; }
+    if (keys_have_pe(keys)) { respond_error(c, 403, T("Die Spielstände von ProsperoEden sind gewöhnliche Dateien; als ZIP auslesen gibt es für sie nicht. Hier lassen sie sich sichern und zurückspielen, auf eine andere Konsole bringen geht im Dateimanager.")); goto out; }
     if (saves_game_check(c)) goto out;
     job_t *j = new_job(c, JOB_SAVE_BACKUP);
     if (!j) goto out;
@@ -4892,7 +4915,7 @@ static void *save_raw_backup_worker(void *arg) {
     sbuf_t msg = {0}, res = {0};
     int ok = 0;
     saveraw_sel_t *sel = calloc(RAW_MAX_TITLES, sizeof(*sel));
-    char(*users)[9] = calloc(16, sizeof(*users));
+    char(*users)[9] = calloc(17, sizeof(*users));   /* 16 Konten und ProsperoEden */
     saveraw_run_t *r = calloc(1, sizeof(*r));
     rawprog_t p;
     memset(&p, 0, sizeof(p));
@@ -4910,7 +4933,7 @@ static void *save_raw_backup_worker(void *arg) {
         sel[nsel++].area = area;
         int have = 0;
         for (unsigned k = 0; k < nu; k++) have |= !strcmp(users[k], uid);
-        if (!have && nu < 16) snprintf(users[nu++], 9, "%s", uid);
+        if (!have && nu < 17) snprintf(users[nu++], 9, "%s", uid);
     }
     if (!nsel) { sb_add(&msg, "%s", T("Es gibt nichts zu sichern.")); goto fin; }
     raw_run_init(r, &p);
@@ -5076,14 +5099,14 @@ static void api_saves_raw_backup(int c, const char *body) {
         }
     }
     if (!nsel) { respond_error(c, 400, T("Es gibt nichts zu sichern.")); goto out; }
-    {   /* höchstens 16 Benutzer (so viele Konten hat eine PS5) */
+    {   /* höchstens 16 Benutzer (so viele Konten hat eine PS5) und ProsperoEden */
         char seen[17][9];
         unsigned nu = 0;
         for (unsigned i = 0; i < nsel; i++) {
             int have = 0;
             for (unsigned k = 0; k < nu; k++) have |= !strcmp(seen[k], sel[i].uid);
             if (have) continue;
-            if (nu == 16) { respond_error(c, 400, T("Zu viele Benutzer auf einmal.")); goto out; }
+            if (nu == 17) { respond_error(c, 400, T("Zu viele Benutzer auf einmal.")); goto out; }
             snprintf(seen[nu++], 9, "%s", sel[i].uid);
         }
     }

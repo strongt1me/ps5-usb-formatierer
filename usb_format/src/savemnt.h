@@ -54,6 +54,9 @@ int savemnt_create(const char *path, uint64_t size, uint32_t block_size, char *e
 int savemnt_create_ps4(const char *path, uint64_t size, uint8_t sealed_out[96], char *err, size_t err_len);
 /* aushängen, was auf mount_dir hängt (Rest eines abgebrochenen Laufs). 0 = losgelassen. Nie auf einen Ordner mit eigenen Dateien. */
 int savemnt_umount_path(const char *mount_dir, char *err, size_t err_len);
+/* copy ist eine eben angelegte Dateikopie eines Abbilds: an der Konsole nichts zu tun (die Kopie ist eigenständig); auf dem Host
+ * bekommt sie eine eigene Kennung und eine Kopie des Inhalts, damit Änderungen an ihr das Original nicht treffen. 0 oder -1 */
+int savemnt_copied(const char *copy);
 /* das echte param.sfo aus dem Kopf des Abbilds; already_elevated = 1 zwischen open und close. 0 = gelesen, -1 = kein Blob,
  * -2 = Fehler (err) */
 int savemnt_param_read(const char *image, int already_elevated, uint8_t *sfo, uint32_t sfo_cap, uint32_t *sfo_len, char *err, size_t err_len);

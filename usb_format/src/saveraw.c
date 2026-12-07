@@ -70,15 +70,29 @@
 #define SV_MAX_BACKUPS  40                  /* so viele (die neuesten) werden gelistet */
 #define SV_NAMES_MAX    1024                /* Ordner, die dafür angesehen werden */
 
-/* die zwei Arten von Spielständen der Konsole */
+/* ProsperoEden, der Switch-Emulator (Titel PPSA99008, dazu PPSA99016: derselbe Emulator unter anderem Titel), hält seine Spielstände
+ * als gewöhnliche Dateien, ein Ordner je Profil und Spiel, an einem Ort auf der internen Platte - für keinen Benutzer der Konsole.
+ * Wie im Cooling Center (07.12.2026, gelernt aus Garlic SaveMgr 2.0) ist dieser Ort ein dritter Bereich eines erfundenen Benutzers
+ * SV_PE_UID mit einem Titel SV_PE_ID: Sichern, Prüfen und Zurückspielen samt Stand davor gehen denselben Weg wie bei den Spielständen
+ * der Konsole. Namen in einer Sicherung: home/00000000/prosperoeden/PPSA99008/<Profil>/<Spiel>/<Datei>. */
+#define SV_PE_UID    SAVERAW_PE_UID
+#define SV_PE_ID     SAVERAW_PE_ID
+#define SV_PE_MIRROR "PPSA99016"
+#define SV_PE_AREA   2
+#define SV_PE_NAME   SAVERAW_PE_NAME
+#define SV_PE_SAVES  "/user/nand/user/save/0000000000000000"   /* unter dem Ordner des Emulators */
+
+/* die Arten von Spielständen: die zwei der Konsole und die des Emulators */
+#define SV_AREAS 3
 typedef struct { const char *data, *meta, *plat; } area_t;
-static const area_t k_area[2] = {
+static const area_t k_area[SV_AREAS] = {
     {"savedata", "savedata_meta/user", "PS4"},
     {"savedata_prospero", "savedata_prospero_meta/user", "PS5"},
+    {"prosperoeden", "prosperoeden-meta", "Switch"},
 };
 
 typedef struct { char rel[SV_REL_MAX]; uint64_t size; uint8_t sha[32]; uint32_t crc; } frec_t;
-typedef struct { frec_t *v; size_t n, cap; uint64_t bytes; int err; unsigned skipped; } flist_t;
+typedef struct { frec_t *v; size_t n, cap; uint64_t bytes; int err; unsigned skipped; long long newest; } flist_t;
 
 /* ── Orte ── */
 
@@ -263,8 +277,28 @@ static void remove_own(const char *dir) {
     rm_tree(path, strlen(path), 0);
 }
 
-/* die Ordner eines Titels auf der Konsole: Daten, dann Meta */
+static int is_pe(const char *uid) { return uid && !strcmp(uid, SV_PE_UID); }
+
+/* der Ordner des Emulators (seine Spielstände muss es noch nicht geben); "" = keiner */
+static const char *pe_base(void) {
+    const char *b = plat_prosperoeden_dir();
+    return b && b[0] ? b : "";
+}
+
+static int pe_present(void) {
+    struct stat st;
+    return pe_base()[0] && stat(pe_base(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+/* die Ordner eines Titels auf der Konsole: Daten, dann Meta. Der Bereich des Emulators hat keinen Meta-Ordner (ein Name, den es nie
+ * gibt) und gehört nur seinem erfundenen Benutzer und Titel */
 static void title_dirs(const char *uid, int area, const char *id, char *data, size_t dl, char *meta, size_t ml) {
+    if (area == SV_PE_AREA) {
+        const int ok = is_pe(uid) && !strcmp(id, SV_PE_ID) && pe_base()[0];
+        if (!ok || pfmt(data, dl, "%s%s", pe_base(), SV_PE_SAVES)) snprintf(data, dl, "%s/.ps5cc-keiner", save_home());
+        snprintf(meta, ml, "%s/.ps5cc-keiner", save_home());
+        return;
+    }
     snprintf(data, dl, "%s/%s/%s/%s", save_home(), uid, k_area[area].data, id);
     snprintf(meta, ml, "%s/%s/%s/%s", save_home(), uid, k_area[area].meta, id);
 }
@@ -288,6 +322,7 @@ static void copy_utf8(char *out, size_t n, const char *in) {
 
 /* Anzeigename eines Benutzers (username.dat: höchstens 39 Byte, Steuerzeichen werden Leerzeichen), sonst die uid */
 static void user_name(const char *uid, char *out, size_t n) {
+    if (is_pe(uid)) { snprintf(out, n, "%s", SV_PE_NAME); return; }
     char p[PATH_MAX];
     snprintf(p, sizeof(p), "%s/%s/username.dat", save_home(), uid);
     out[0] = 0;
@@ -311,6 +346,7 @@ void saveraw_console_id(char *out, size_t n) {
 }
 
 int saveraw_user_exists(const char *uid) {
+    if (is_pe(uid)) return pe_present();
     if (!saveraw_uid_ok(uid)) return 0;
     char p[PATH_MAX];
     struct stat st;
@@ -320,6 +356,7 @@ int saveraw_user_exists(const char *uid) {
 
 int saveraw_title_area(const char *uid, const char *id) {
     if (!saveraw_uid_ok(uid) || !saveraw_tid_ok(id)) return -1;
+    if (is_pe(uid)) return !strcmp(id, SV_PE_ID) && pe_present() ? SV_PE_AREA : -1;
     for (int a = 0; a < 2; a++) {
         char data[PATH_MAX], meta[PATH_MAX];
         struct stat st;
@@ -379,7 +416,11 @@ static void walk_dir(flist_t *l, char *abs, size_t alen, char *rel, size_t rlen,
         struct stat st;
         if (lstat(abs, &st) != 0) l->err = errno ? errno : EIO;
         else if (S_ISDIR(st.st_mode)) walk_dir(l, abs, alen + 1 + n, rel, rlen + 1 + n, depth + 1);
-        else if (S_ISREG(st.st_mode)) { int rc = flist_add(l, rel, (uint64_t)st.st_size); if (rc) l->err = rc; }
+        else if (S_ISREG(st.st_mode)) {
+            int rc = flist_add(l, rel, (uint64_t)st.st_size);
+            if (rc) l->err = rc;
+            if ((long long)st.st_mtime > l->newest) l->newest = (long long)st.st_mtime;
+        }
         else l->skipped++;
         abs[alen] = 0;
         rel[rlen] = 0;
@@ -430,6 +471,13 @@ static int rel_check(const char *rel, char uid[9], char id[10], int *area, int *
     if (is_meta) *is_meta = 0;
     if (n >= 5 && !strcmp(part[0], "home") && saveraw_uid_ok(part[1])) {
         int a = -1, meta = 0, idx = 0;
+        if (is_pe(part[1])) {   /* der erfundene Benutzer des Emulators hat nur seinen einen Bereich und Titel */
+            if (strcmp(part[2], k_area[SV_PE_AREA].data) || strcmp(part[3], SV_PE_ID)) return -1;
+            snprintf(uid, 9, "%s", part[1]);
+            snprintf(id, 10, "%s", part[3]);
+            if (area) *area = SV_PE_AREA;
+            return 0;
+        }
         if (!strcmp(part[2], "savedata")) { a = 0; idx = 3; }
         else if (!strcmp(part[2], "savedata_prospero")) { a = 1; idx = 3; }
         else if (n >= 6 && !strcmp(part[3], "user") && !strcmp(part[2], "savedata_meta")) { a = 0; meta = 1; idx = 4; }
@@ -469,7 +517,12 @@ static int json_size(const cJSON *n, uint64_t *out) {
 
 /* Pfad auf der Konsole zu einem Namen der Sicherung (rel_check bestanden) */
 static void console_path(const char *rel, char *out, size_t n) {
-    if (!strncmp(rel, "home/", 5)) snprintf(out, n, "%s/%s", save_home(), rel + 5);
+    static const char pe_pre[] = "home/" SV_PE_UID "/prosperoeden/" SV_PE_ID "/";
+    if (!strncmp(rel, pe_pre, sizeof(pe_pre) - 1)) {
+        char root[PATH_MAX];
+        title_dirs(SV_PE_UID, SV_PE_AREA, SV_PE_ID, root, sizeof(root), out, n);
+        pfmt(out, n, "%s/%s", root, rel + sizeof(pe_pre) - 1);
+    } else if (!strncmp(rel, "home/", 5)) snprintf(out, n, "%s/%s", save_home(), rel + 5);
     else {
         char sys[PATH_MAX];
         save_sys(sys, sizeof(sys));
@@ -873,7 +926,8 @@ static int bk_write(saveraw_run_t *r, bk_t *b, const char *tag, const char *phas
             const saveraw_sel_t *s = &b->sel[i];
             cJSON *tj = cJSON_CreateObject();
             char nm[256];
-            saves_title_name(s->id, nm, sizeof(nm));
+            if (s->area == SV_PE_AREA) snprintf(nm, sizeof(nm), "ProsperoEden");
+            else saves_title_name(s->id, nm, sizeof(nm));
             cJSON_AddStringToObject(tj, "uid", s->uid);
             cJSON_AddStringToObject(tj, "id", s->id);
             cJSON_AddStringToObject(tj, "platform", k_area[s->area].plat);
@@ -1224,8 +1278,8 @@ static void unstage(const mfile_t *f, size_t n) {
 
 /* Ordner, die dieser Lauf angelegt hat (es gab sie vorher nicht) und in die nichts kam: wieder weg, damit der Titel keine leeren
  * Ordner behält, die wie ein Stand aussehen. rmdir lehnt einen Ordner mit Inhalt ab. */
-static void drop_new_dirs(const char *uid, const char *id, unsigned areas, const int had[2][2]) {
-    for (int ar = 0; ar < 2; ar++) {
+static void drop_new_dirs(const char *uid, const char *id, unsigned areas, const int had[SV_AREAS][2]) {
+    for (int ar = 0; ar < SV_AREAS; ar++) {
         if (!(areas & (1u << ar))) continue;
         char data[PATH_MAX], meta[PATH_MAX];
         title_dirs(uid, ar, id, data, sizeof(data), meta, sizeof(meta));
@@ -1278,10 +1332,10 @@ int saveraw_restore(saveraw_run_t *r, const char *dir, const char *base, const c
     size_t nfiles = 0, cap = 0, staged = 0;
     bk_t undo;
     memset(&undo, 0, sizeof(undo));
-    saveraw_sel_t usel[2];
+    saveraw_sel_t usel[SV_AREAS];
     char uusers[1][9];
-    unsigned areas = 0;                    /* Bit 0: savedata (PS4), Bit 1: savedata_prospero (PS5) */
-    int had[2][2] = {{0, 0}, {0, 0}};      /* [Bereich][Daten, Meta]: den Ordner gab es vor dem Lauf */
+    unsigned areas = 0;                    /* Bit 0: savedata (PS4), Bit 1: savedata_prospero (PS5), Bit 2: ProsperoEden */
+    int had[SV_AREAS][2] = {{0, 0}};       /* [Bereich][Daten, Meta]: den Ordner gab es vor dem Lauf */
     int rc = 0;
     snprintf(r->path, sizeof(r->path), "%s", dir);
     r->undo[0] = r->note[0] = 0;
@@ -1343,10 +1397,10 @@ int saveraw_restore(saveraw_run_t *r, const char *dir, const char *base, const c
     /* 3: zuerst der jetzige Stand des Titels, als eigene Sicherung - was es davon gibt (ein Bereich kann fehlen, die Ordner leer sein) */
     {
         unsigned have_areas = 0;
-        for (int ar = 0; ar < 2; ar++)
+        for (int ar = 0; ar < SV_AREAS; ar++)
             if ((areas & (1u << ar)) && title_has_files(uid, ar, id)) have_areas |= 1u << ar;
         if (have_areas) {
-            for (int ar = 0; ar < 2; ar++) {
+            for (int ar = 0; ar < SV_AREAS; ar++) {
                 if (!(have_areas & (1u << ar))) continue;
                 snprintf(usel[undo.nsel].uid, sizeof(usel[0].uid), "%s", uid);
                 snprintf(usel[undo.nsel].id, sizeof(usel[0].id), "%s", id);
@@ -1388,7 +1442,7 @@ int saveraw_restore(saveraw_run_t *r, const char *dir, const char *base, const c
     }
 
     /* 6: bereitstellen. Jede neue Datei neben ihre alte, gegen die manifest.json geprüft; noch wird nichts ersetzt */
-    for (int ar = 0; ar < 2; ar++) {
+    for (int ar = 0; ar < SV_AREAS; ar++) {
         if (!(areas & (1u << ar))) continue;
         char data[PATH_MAX], meta[PATH_MAX];
         struct stat st;
@@ -1419,7 +1473,8 @@ int saveraw_restore(saveraw_run_t *r, const char *dir, const char *base, const c
         snprintf(parent, sizeof(parent), "%s", dest);
         char *slash = strrchr(parent, '/');
         if (slash) *slash = 0;
-        int mr = mkdir_p(parent, 0700);
+        const int pe = is_pe(uid);
+        int mr = mkdir_p(parent, pe ? 0777 : 0700);   /* die Ordner des Emulators: offen, wie er sie selbst anlegt (die der Konsole: 0700) */
         if (mr) {
             unstage(files, staged);
             drop_new_dirs(uid, id, areas, had);
@@ -1431,6 +1486,15 @@ int saveraw_restore(saveraw_run_t *r, const char *dir, const char *base, const c
         snprintf(rec.rel, sizeof(rec.rel), "%s", files[i].rel);
         char e1[640];
         int cr = copy_verified(r, src, tmp, &rec, dest, e1, sizeof(e1));
+        if (cr == 0 && pe) {
+            /* eine Datei, die der Emulator jetzt nicht hat, bekommt den Besitzer seines Ordners unter /data und Lesen und Schreiben
+             * für alle, damit er sie öffnen kann (sonst übernimmt copy_verified die Rechte der alten Datei) */
+            struct stat old, pb;
+            if (stat(dest, &old) != 0) {
+                (void)chmod(tmp, 0666);
+                if (stat(pe_base(), &pb) == 0) (void)!chown(tmp, pb.st_uid, pb.st_gid);
+            }
+        }
         if (cr == 0) {
             char hx[65];
             hex_of(rec.sha, hx);
@@ -1480,7 +1544,7 @@ int saveraw_restore(saveraw_run_t *r, const char *dir, const char *base, const c
      * zurückgespielten Bereichen, und nichts, wenn sich ein Ordner nicht vollständig lesen lässt. */
     if (r->undo[0]) {
         unsigned removed = 0, kept_extra = 0;
-        for (int ar = 0; ar < 2; ar++) {
+        for (int ar = 0; ar < SV_AREAS; ar++) {
             if (!(areas & (1u << ar))) continue;
             char data[PATH_MAX], meta[PATH_MAX], rd[SV_REL_MAX], rm[SV_REL_MAX];
             title_dirs(uid, ar, id, data, sizeof(data), meta, sizeof(meta));
@@ -1641,6 +1705,25 @@ cJSON *saveraw_list(const char *const *bases, int nbases, unsigned *unfinished) 
     return arr;
 }
 
+/* ── ProsperoEden in der Liste der Spielstände ── */
+
+int saveraw_pe_measure(uint64_t *bytes, unsigned *files, long long *mtime) {
+    if (saveraw_title_area(SV_PE_UID, SV_PE_ID) != SV_PE_AREA) return 0;
+    char data[PATH_MAX], meta[PATH_MAX];
+    struct stat st;
+    title_dirs(SV_PE_UID, SV_PE_AREA, SV_PE_ID, data, sizeof(data), meta, sizeof(meta));
+    if (stat(data, &st) != 0 || !S_ISDIR(st.st_mode)) return 0;
+    flist_t l = {0};
+    add_tree(&l, data, "pe");
+    uint64_t b = 0;
+    for (size_t i = 0; i < l.n; i++) b += l.v[i].size;
+    if (bytes) *bytes = b;
+    if (files) *files = (unsigned)l.n;
+    if (mtime) *mtime = l.newest ? l.newest : (long long)st.st_mtime;
+    free(l.v);
+    return 1;
+}
+
 /* ── alle Titel ── */
 
 unsigned saveraw_titles_all(saveraw_sel_t *out, unsigned max) {
@@ -1675,5 +1758,18 @@ unsigned saveraw_titles_all(saveraw_sel_t *out, unsigned max) {
         }
     }
     closedir(hd);
+    if (saveraw_title_area(SV_PE_UID, SV_PE_ID) == SV_PE_AREA) {   /* "alle" nimmt die Spielstände des Emulators mit */
+        char data[PATH_MAX], meta[PATH_MAX];
+        struct stat st;
+        title_dirs(SV_PE_UID, SV_PE_AREA, SV_PE_ID, data, sizeof(data), meta, sizeof(meta));
+        if (stat(data, &st) == 0 && S_ISDIR(st.st_mode)) {
+            if (n < max) {
+                pfmt(out[n].uid, sizeof(out[n].uid), "%s", SV_PE_UID);
+                pfmt(out[n].id, sizeof(out[n].id), "%s", SV_PE_ID);
+                out[n].area = SV_PE_AREA;
+            }
+            n++;
+        }
+    }
     return n;
 }

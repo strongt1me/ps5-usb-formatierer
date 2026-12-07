@@ -223,6 +223,34 @@ int savemnt_umount_path(const char *mount_dir, char *err, size_t err_len) {
     return 0;
 }
 
+int savemnt_copied(const char *copy) {
+    char old[1100], neu[1100], op[1200], np[1200], id[40];
+    if (host_kept(copy, old, sizeof(old)) != 0) return 0;   /* ohne Kennung: nichts geteilt */
+    static unsigned seq;
+    snprintf(id, sizeof(id), "%s%08xc%07x", HOST_ID_TAG, (unsigned)getpid(), ++seq & 0xfffffffu);
+    const int fd = open(copy, O_WRONLY);
+    if (fd < 0 || pwrite(fd, id, strlen(id), HOST_ID_OFF) != (ssize_t)strlen(id)) { if (fd >= 0) close(fd); return -1; }
+    close(fd);
+    if (host_kept(copy, neu, sizeof(neu)) != 0) return -1;
+    struct stat st;
+    if (stat(old, &st) == 0) {
+        mkdir(neu, 0755);
+        if (host_copy_tree(old, neu) != 0) return -1;
+    }
+    snprintf(op, sizeof(op), "%s.param", old);
+    snprintf(np, sizeof(np), "%s.param", neu);
+    FILE *in = fopen(op, "rb");
+    if (in) {
+        FILE *out = fopen(np, "wb");
+        char buf[4096];
+        size_t n;
+        while (out && (n = fread(buf, 1, sizeof(buf), in)) > 0) fwrite(buf, 1, n, out);
+        if (out) fclose(out);
+        fclose(in);
+    }
+    return 0;
+}
+
 int savemnt_param_read(const char *image, int already_elevated, uint8_t *sfo, uint32_t sfo_cap, uint32_t *sfo_len, char *err, size_t err_len) {
     (void)already_elevated;
     if (err_len) err[0] = 0;
@@ -427,6 +455,11 @@ int savemnt_umount_path(const char *mount_dir, char *err, size_t err_len) {
         snprintf(err, err_len, T("Die Konsole hat einen Rest eines früheren Einhängens nicht gelöst (Antwort 0x%x)."), (unsigned)r);
         return -1;
     }
+    return 0;
+}
+
+int savemnt_copied(const char *copy) {
+    (void)copy;
     return 0;
 }
 

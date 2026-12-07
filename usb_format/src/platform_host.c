@@ -325,6 +325,8 @@ const char *plat_saves_dir(void) { return getenv("USBFMT_SAVES"); }
 
 const char *plat_sys_data_dir(void) { return getenv("USBFMT_SYSDATA"); }
 
+const char *plat_prosperoeden_dir(void) { return getenv("USBFMT_PROSPEROEDEN"); }
+
 /* nachgebildete Konsole: USBFMT_MODEL (sonst "CFI-1216A"), USBFMT_SERIAL (sonst "E00000001234"; "" = unbekannt) */
 void plat_console_info(char *model, size_t mn, char *masked, size_t sn) {
     const char *m = getenv("USBFMT_MODEL"), *s = getenv("USBFMT_SERIAL");

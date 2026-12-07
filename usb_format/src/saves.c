@@ -498,6 +498,7 @@ int saves_title_is_app(const char *id) {
     static int nmemo;
     static pthread_mutex_t lk = PTHREAD_MUTEX_INITIALIZER;
     if (!id || !id[0]) return 0;
+    if (!strcmp(id, "PPSA99008") || !strcmp(id, "PPSA99016")) return 0;   /* ProsperoEden: seine Spielstände sichert saveraw.c */
     pthread_mutex_lock(&lk);
     for (int i = 0; i < nmemo; i++)
         if (!strcmp(memo_id[i], id)) { const int r = memo_kind[i] == 'a'; pthread_mutex_unlock(&lk); return r; }
@@ -2262,6 +2263,52 @@ void saves_kept_list(void (*add)(void *ctx, const char *path), void *ctx) {
     if (ud) closedir(ud);
 }
 
+/* Neuere Spiele lehnen ein frisch angelegtes PS5-Abbild als beschädigt ab (Garlic SaveMgr 2.0): Kopf, Schlüssel und Aufbau stammen
+ * beim Spiel aus dem eigenen Abbild. Hat der Benutzer diesen Spielstand schon, wird deshalb in einer KOPIE seines Abbilds neu
+ * aufgebaut. Hier das vorhandene Abbild, wenn sein Kopf lesbar ist und die Dateien der ZIP mit Luft hineinpassen (wie beim Umbau
+ * eines Copy-on-write-Abbilds: Dateiblöcke + ein Achtel + 16). 1 = nehmen (src, ng gefüllt; ng mit chives_free), 0 = ein neues Abbild */
+static int native_pick(const char *home, const char *uid, const iinfo_t *info, char *src, size_t srcsz, chives_t *ng) {
+    struct stat st;
+    chives_init(ng);
+    if (path_fmt(src, srcsz, "%s/%s/%s/%s/sdimg_%s", home, uid, SAVE_SUBDIR, info->title_id, info->slot) || lstat(src, &st) != 0 ||
+        !S_ISREG(st.st_mode))
+        return 0;
+    uint8_t head[0x370];
+    const int fd = open(src, O_RDONLY);
+    const ssize_t hn = fd >= 0 ? pread(fd, head, sizeof(head), 0) : -1;
+    if (fd >= 0) close(fd);
+    if (hn < 0x36c || chives_from_header(head, (size_t)hn, (uint64_t)st.st_size, ng) != 0) { chives_free(ng); return 0; }
+    const uint64_t sys = ng->has_fs_ext ? ng->fs_ext : 0;
+    const uint64_t file_blocks = (info->bytes + ng->block_size - 1) / ng->block_size;
+    if (ng->block_count <= sys || ng->block_count - sys < file_blocks + file_blocks / 8 + 16 || ng->image_size > CHIVES_MAX_IMAGE) {
+        chives_free(ng);
+        return 0;
+    }
+    return 1;
+}
+
+/* den Inhalt eines eingehängten Abbilds löschen (der Einhängeordner bleibt). 0 = leer, sonst errno */
+static int clear_mounted(const char *mnt) {
+    for (int pass = 0; pass < 3; pass++) {   /* der letzte Durchgang nur noch zum Nachsehen */
+        DIR *d = opendir(mnt);
+        if (!d) return errno ? errno : EIO;
+        struct dirent *e;
+        int left = 0;
+        while ((e = readdir(d)) != NULL) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            char p[SP];
+            struct stat st;
+            if (path_fmt(p, sizeof(p), "%s/%s", mnt, e->d_name)) { left++; continue; }
+            if (lstat(p, &st) == 0 && S_ISDIR(st.st_mode)) rm_tree(p, strlen(p), 0);
+            else unlink(p);
+            left++;
+        }
+        closedir(d);
+        if (!left) return 0;
+    }
+    return ENOTEMPTY;
+}
+
 /* einen Spielstand (Ordner prefix der ZIP) für den Benutzer uid einspielen. Abschnitte: Promille a..b von p.
  * 0, ECANCELED oder -1 (err); note = Hinweise trotz Erfolg */
 static int import_root(szr_t *z, const char *prefix, const char *uid, prog_t *p, unsigned a, unsigned b, char *note, size_t notesz,
@@ -2272,6 +2319,9 @@ static int import_root(szr_t *z, const char *prefix, const char *uid, prog_t *p,
     uint8_t *sfo = NULL;
     size_t sfo_len = 0;
     int rc = -1, mounted = 0, stuck = 0, have_img = 0, ps4 = 0;
+    int native = 0;            /* in einer Kopie des vorhandenen Abbilds (native_pick) */
+    uint64_t native_sys = 0;   /* dessen Systemblöcke (fs_ext) */
+    char native_src[SP] = "";
     char img[SP] = "", mnt[SP] = "", icon_tmp[SP] = "", bin_tmp[SP] = "", username[64] = "";
     uint8_t sealed[SAVEMNT_SEALED_BYTES];
     char owner_note[600] = "", recover_note[600] = "", jpath[SP] = "";
@@ -2310,6 +2360,23 @@ static int import_root(szr_t *z, const char *prefix, const char *uid, prog_t *p,
         efail(err, errsz, "%s", T("Im param.sfo lassen sich das Konto und der Benutzer nicht eintragen (ACCOUNT_ID fehlt oder ist zu kurz)."));
         goto done;
     }
+    /* PS5: liegt der Spielstand schon da, wird in einer Kopie seines Abbilds aufgebaut - Größe, Aufbau und Blockzahlen sind dann seine */
+    if (!ps4) {
+        chives_t ng;
+        if (native_pick(home, uid, &info, native_src, sizeof(native_src), &ng)) {
+            native = 1;
+            native_sys = ng.has_fs_ext ? ng.fs_ext : 0;
+            info.image_size = ng.image_size;
+            info.block_size = ng.block_size;
+            info.block_count = ng.block_count;
+            info.converted = 0;
+            chives_free(&ng);
+            if (sfo_set_num(sfo, sfo_len, "SAVEDATA_BLOCKS", info.block_count - native_sys) != 0 || sfo_set_num(sfo, sfo_len, "SYSTEM_BLOCKS", native_sys) != 0) {
+                efail(err, errsz, "%s", T("Im param.sfo lassen sich die Blockzahlen des vorhandenen Abbilds nicht eintragen."));
+                goto done;
+            }
+        }
+    }
     if (info.converted && (sfo_set_num(sfo, sfo_len, "SAVEDATA_BLOCKS", info.block_count) != 0 || sfo_set_num(sfo, sfo_len, "SYSTEM_BLOCKS", 0) != 0)) {
         efail(err, errsz, "%s", T("Im param.sfo lassen sich die Blockzahlen für das klassische Abbild nicht eintragen."));
         goto done;
@@ -2343,11 +2410,17 @@ static int import_root(szr_t *z, const char *prefix, const char *uid, prog_t *p,
     }
     if (prog_stopped(p)) { rc = ECANCELED; goto done; }
 
-    /* das neue Abbild */
-    prog_phase(p, SEG(10, 15), 0);
-    {
+    /* das neue Abbild: die Kopie des vorhandenen oder ein frisch angelegtes */
+    prog_phase(p, SEG(10, 15), native ? info.image_size : 0);
+    if (native) {
+        const int ce = copy_file(p, native_src, img, info.image_size, 0644);
+        if (ce == ECANCELED) { rc = ECANCELED; goto done; }
+        if (ce) { efail(err, errsz, T("Das vorhandene Abbild des Spielstands ließ sich nicht kopieren: %s"), strerror(ce)); goto done; }
+        have_img = 1;
+        if (savemnt_copied(img) != 0) { efail(err, errsz, T("Das vorhandene Abbild des Spielstands ließ sich nicht kopieren: %s"), strerror(EIO)); goto done; }
+    } else {
         char e2[400];
-        if ((ps4 ? savemnt_create_ps4(img, info.image_size, sealed, e2, sizeof(e2)) : savemnt_create(img, info.image_size, info.block_size, e2, sizeof(e2))) != 0) {
+        if ((ps4 ?savemnt_create_ps4(img, info.image_size, sealed, e2, sizeof(e2)) : savemnt_create(img, info.image_size, info.block_size, e2, sizeof(e2))) != 0) {
             efail(err, errsz, "%s", e2);
             goto done;
         }
@@ -2404,6 +2477,11 @@ static int import_root(szr_t *z, const char *prefix, const char *uid, prog_t *p,
         if (mkdir(mnt, 0755) != 0 && errno != EEXIST) { efail(err, errsz, T("Der Einhängeordner ließ sich nicht anlegen: %s"), strerror(errno)); goto done; }
         if ((ps4 ? savemnt_open_sealed(img, sealed, mnt, &mt, e2, sizeof(e2)) : savemnt_open(img, mnt, &mt, e2, sizeof(e2))) != 0) { efail(err, errsz, "%s", e2); goto done; }
         mounted = 1;
+        if (native) {   /* die Kopie leeren: hinein kommt nur, was die ZIP mitbringt */
+            const int xe = clear_mounted(mnt);
+            if (xe) { efail(err, errsz, T("Die Kopie des vorhandenen Abbilds ließ sich nicht leeren: %s"), strerror(xe)); goto done; }
+            sync();
+        }
     }
     uint64_t free_blocks = 0;
     prog_phase(p, SEG(15, 55), info.bytes);
@@ -2416,7 +2494,7 @@ static int import_root(szr_t *z, const char *prefix, const char *uid, prog_t *p,
             free_blocks = (uint64_t)sv.f_bfree * (uint64_t)sv.f_frsize / info.block_size;
         else
             free_blocks = info.image_size > info.bytes ? (info.image_size - info.bytes) / info.block_size : 0;
-        if (free_blocks > info.block_count) free_blocks = info.block_count;
+        if (free_blocks > info.block_count - native_sys) free_blocks = info.block_count - native_sys;
         sync();
     }
     {
@@ -2555,10 +2633,10 @@ static int import_root(szr_t *z, const char *prefix, const char *uid, prog_t *p,
         row.account_id = account_id;
         row.user_id = user_id;
         row.user_param = info.user_param;
-        row.blocks = info.block_count;
+        row.blocks = info.block_count - native_sys;   /* die Datenblöcke (wie SAVEDATA_BLOCKS) */
         row.free_blocks = free_blocks;
         row.size_kib = info.image_size / 1024;
-        row.system_blocks = 0;
+        row.system_blocks = native_sys;
         /* das Abbild: auf demselben Dateisystem verschoben (daraus kann nichts halb Geschriebenes werden), sonst kopiert und mit dem
          * geprüften verglichen */
         e = 0;

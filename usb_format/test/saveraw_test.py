@@ -68,7 +68,7 @@ wr(os.path.join(HOME, ALEX, "savedata_prospero", "PPSA07890", "zzdamage.bin"), b
 
 env = dict(os.environ, USBFMT_SAVES=HOME, USBFMT_SYSDATA=SYS, USBFMT_SAVEMNT_STORE=STORE, USBFMT_DATA=DATA, USBFMT_IMAGES="",
            USBFMT_SANDBOX=SAND, USBFMT_ACCOUNTS="Alex=1122334455667788;Sam=aabbccdd00112233", USBFMT_RAW_DAMAGE="zzdamage",
-           USBFMT_MODEL="CFI-1216A", USBFMT_SERIAL="E00000001234")
+           USBFMT_MODEL="CFI-1216A", USBFMT_SERIAL="E00000001234", USBFMT_PROSPEROEDEN=os.path.join(W, "pe"))
 srv = subprocess.Popen([BIN], env=env, stdout=open(os.path.join(W, "srv.log"), "w"), stderr=subprocess.STDOUT)
 
 
@@ -328,6 +328,75 @@ try:
     st, h = req("GET", "/api/history")
     kinds = [e.get("kind") for e in (h.get("entries") or h.get("history") or [])] if isinstance(h, dict) else []
     check("Verlauf kennt die neuen Aufträge", {"save_raw_backup", "save_raw_verify", "save_raw_restore"} <= set(kinds), str(kinds[:12]))
+    # 11: ProsperoEden (Switch-Emulator) wie im Cooling Center: ein erfundener Benutzer 00000000 mit einem Titel PPSA99008,
+    # gewöhnliche Dateien unter <Emulator>/user/nand/user/save/0000000000000000 - sichern und zurückspielen ja, "Als ZIP" nicht
+    PEU, PEI = "00000000", "PPSA99008"
+    st, j = req("GET", "/api/saves")
+    check("ProsperoEden fehlt: kein Eintrag", st == 200 and not any(x["key"] == "prosperoeden" for x in j["saves"]), str(j)[:200])
+    st, r0 = req("POST", "/api/saves/raw/backup", {"root": W, "titles": f"{PEU}/{PEI}"})
+    check("ProsperoEden fehlt: Sichern 404", st == 404, f"{st} {r0}")
+    PE = os.path.join(W, "pe")
+    PSAVE = os.path.join(PE, "user", "nand", "user", "save", "0000000000000000")
+    prof, game = "0123456789abcdef0123456789abcdef", "0100000000010000"
+    pf1, pf2 = os.path.join(PSAVE, prof, game, "save.dat"), os.path.join(PSAVE, prof, game, "sub", "slot1.bin")
+    wr(pf1, b"S" * 4096)
+    wr(pf2, b"T" * 1500)
+    st, j = req("GET", "/api/saves")
+    pe = [x for x in j.get("saves", []) if x["key"] == "prosperoeden"]
+    check("Liste: ein Eintrag für ProsperoEden", len(pe) == 1 and pe[0]["uid"] == PEU and pe[0]["title_id"] == PEI and
+          pe[0]["platform"] == "Switch" and pe[0]["size"] == 4096 + 1500 and pe[0]["username"] == "ProsperoEden (Switch-Emulator)", str(pe))
+    st, r0 = req("POST", "/api/saves/backup", {"root": W, "keys": "prosperoeden"})
+    check("Als ZIP: 403 mit Grund", st == 403 and "ProsperoEden" in r0.get("error", ""), f"{st} {r0}")
+    st, r0 = req("GET", "/api/saves/download?keys=prosperoeden")
+    check("Download als ZIP: 403", st == 403, f"{st} {r0}")
+    st, r0 = req("POST", "/api/saves/raw/backup", {"root": W, "titles": f"{PEU}/PPSA01234"})
+    check("anderer Titel des Emulators: 404", st == 404, f"{st} {r0}")
+
+    time.sleep(1.1)
+    nb = set(os.listdir(BASE))
+    st, r0, res = run_job("/api/saves/raw/backup", {"root": W, "titles": f"{PEU}/{PEI}"})
+    check("ProsperoEden sichern", res.get("ok") is True, str(res)[:300])
+    new = sorted(set(os.listdir(BASE)) - nb)
+    P1 = os.path.join(BASE, new[0]) if len(new) == 1 else ""
+    mp = json.load(open(os.path.join(P1, "manifest.json"), encoding="utf-8")) if P1 else {}
+    check("... Benutzer und Titel wie das Cooling Center", mp.get("users") == [{"uid": PEU, "name": "ProsperoEden (Switch-Emulator)"}] and
+          [(t["uid"], t["id"], t["platform"], t["name"]) for t in mp.get("titles", [])] == [(PEU, PEI, "Switch", "ProsperoEden")],
+          str({k: mp.get(k) for k in ("users", "titles")})[:400])
+    prels = sorted(f["p"] for t in mp.get("titles", []) for f in t["files"])
+    pre = f"home/{PEU}/prosperoeden/{PEI}/{prof}/{game}/"
+    check("... Namen unter home/00000000/prosperoeden/PPSA99008, keine Datenbank", prels == [pre + "save.dat", pre + "sub/slot1.bin"] and
+          mp.get("system") == [], str(prels) + str(mp.get("system")))
+    if P1:
+        check("... Inhalt gleich", sha(os.path.join(P1, pre + "save.dat")) == sha(pf1))
+        st, r0, res = run_job("/api/saves/raw/verify", {"path": P1})
+        check("... prüfen", res.get("ok") is True, str(res)[:200])
+
+        # Zurückspielen: eine Datei verändert, eine fehlt, eine neue dazu
+        wr(pf1, b"X" * 10)
+        os.unlink(pf2)
+        os.rmdir(os.path.dirname(pf2))
+        pf3 = os.path.join(PSAVE, prof, game, "neu.dat")
+        wr(pf3, b"n" * 20)
+        nb = set(os.listdir(BASE))
+        st, r0, res = run_job("/api/saves/raw/restore", {"path": P1, "titles": f"{PEU}/{PEI}"})
+        check("ProsperoEden zurückspielen", res.get("ok") is True and "Zurückgespielt: 1 Titel" in (res.get("message") or ""), str(res)[:400])
+        check("... Datei wieder wie gesichert", open(pf1, "rb").read() == b"S" * 4096)
+        check("... fehlende Datei wieder da, offen für den Emulator (0666)", os.path.isfile(pf2) and (os.stat(pf2).st_mode & 0o777) == 0o666,
+              oct(os.stat(pf2).st_mode) if os.path.exists(pf2) else "fehlt")
+        check("... neue Datei entfernt", not os.path.exists(pf3))
+        und = sorted(set(os.listdir(BASE)) - nb)
+        check("... Sicherung davor", len(und) == 1 and und[0].endswith("_vor-Zurueckspielen_" + PEI), str(und))
+
+        # alles sichern nimmt ProsperoEden mit
+        time.sleep(1.1)
+        nb = set(os.listdir(BASE))
+        st, r0, res = run_job("/api/saves/raw/backup", {"root": W, "all": True})
+        new = sorted(set(os.listdir(BASE)) - nb)
+        ma = json.load(open(os.path.join(BASE, new[0], "manifest.json"), encoding="utf-8")) if len(new) == 1 else {}
+        check("alle Titel sichern nimmt ProsperoEden mit", res.get("ok") is True and (PEU, PEI) in [(t["uid"], t["id"]) for t in ma.get("titles", [])] and
+              any(u["uid"] == PEU for u in ma.get("users", [])), str(res)[:200])
+    shutil.rmtree(PE)
+
 finally:
     cleanup()
 

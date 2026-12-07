@@ -75,6 +75,15 @@ int saveraw_resolve(const char *path, const char *const *bases, int nbases, char
  * 0, sonst ein HTTP-Status mit Grund in err */
 int saveraw_restore_check(const char *dir, const char *uid, const char *id, char *err, size_t errsz);
 
+/* Die Spielstände des Switch-Emulators ProsperoEden (gewöhnliche Dateien unter /data/prosperoeden) gelten als ein Titel eines
+ * erfundenen Benutzers, wie im PS5 Cooling Center: sichern und zurückspielen ja, "Als ZIP" nicht */
+#define SAVERAW_PE_UID  "00000000"
+#define SAVERAW_PE_ID   "PPSA99008"
+#define SAVERAW_PE_NAME "ProsperoEden (Switch-Emulator)"
+#define SAVERAW_PE_KEY  "prosperoeden"   /* Schlüssel in der Liste der Spielstände */
+/* 1 und Größe, Dateizahl, neueste Änderung, wenn es den Ordner mit den Spielständen gibt; sonst 0 */
+int saveraw_pe_measure(uint64_t *bytes, unsigned *files, long long *mtime);
+
 /* alle Titel aller Benutzer (ohne Apps); liefert ihre Zahl, die ersten max stehen in out */
 unsigned saveraw_titles_all(saveraw_sel_t *out, unsigned max);
 
