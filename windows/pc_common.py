@@ -1186,7 +1186,7 @@ def speed_trends(entries):
         if not isinstance(e.get("mbps"), (int, float)) or e["mbps"] <= 0:
             continue
         k = ("i", e["ident"]) if e.get("ident") else ("m", e.get("model") or "", int(e.get("size") or 0))
-        g = groups.setdefault(k, {"name": e.get("model") or e.get("device") or "?", "size": int(e.get("size") or 0),
+        g = groups.setdefault(k, {"name": e.get("model") or e.get("usb") or e.get("device") or "?", "size": int(e.get("size") or 0),
                                   "vals": []})
         g["vals"].append(e["mbps"])
     out = []
@@ -1270,8 +1270,8 @@ def history_dialog(root, sources, on_clear):
         for i, (o, e) in enumerate(merged):
             state = "ok" if e.get("ok") else "cancel" if e.get("cancelled") else "fail"
             drive = " · ".join(str(x) for x in (
-                (e.get("model") or "") + (f" ({e['device']})" if e.get("device") and e.get("model") else
-                                          e.get("device") or ""),
+                (e.get("model") or "") + (f" ({e.get('usb') or e['device']})" if e.get("device") and e.get("model") else
+                                          e.get("usb") or e.get("device") or ""),
                 fmt_size(e["size"]) if e.get("size") else "", e.get("fs") or "",
                 quote(e["label"]) if e.get("label") else "", e.get("file") or "") if x)
             when = time.strftime(stamp, time.localtime(int(e.get("t") or 0)))

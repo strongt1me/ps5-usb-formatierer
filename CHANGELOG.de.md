@@ -6,6 +6,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Laufwerksnamen wie auf der PS5 (`usb0`, `usb1`) stehen jetzt auch bei Image-Sicherungen, unfertigen Sicherungen und Sicherungszielen auf einem gerade nicht eingesteckten Laufwerk sowie im Verlauf und in den Image-Listen des PC-Programms – dort stand noch der Gerätename (`da1`). Einträge im Verlauf von vor 2.6.75 behalten den alten Namen; er wurde damals nicht festgehalten.
+
 ## [2.6.77] – 2026-12-07
 
 ### Hinzugefügt

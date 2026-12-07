@@ -6,6 +6,10 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Fixed
+
+- Drive names like on the PS5 (`usb0`, `usb1`) now also appear for image backups, unfinished backups and backup targets on a drive that is not plugged in at the moment, and in the history and the image lists of the PC program – they still showed the device name (`da1`). Entries in the history from before 2.6.75 keep the old name; it was not recorded back then.
+
 ## [2.6.77] – 2026-12-07
 
 ### Added

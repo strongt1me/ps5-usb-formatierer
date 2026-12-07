@@ -2098,7 +2098,7 @@ class App(tk.Tk):
         self.img_tree.delete(*self.img_tree.get_children())
         for n, i in enumerate(imgs):
             src = " ".join(x for x in (i.get("model", ""), quote(i["label"]) if i.get("label") else "") if x)
-            where = _("intern") if not i.get("device") else i["device"]
+            where = _("intern") if not i.get("device") else i.get("usb") or i["device"]
             meta = " · ".join(x for x in (i.get("created", ""), fmt_size(i.get("bytes", 0)), where) if x)
             self.img_tree.insert("", "end", iid=i["path"], text="  " + (src or i["name"]), values=(meta,),
                                  tags=("odd",) if n % 2 else ())
@@ -2195,7 +2195,7 @@ class App(tk.Tk):
         keep = self.part_tree.selection()
         self.part_tree.delete(*self.part_tree.get_children())
         for n, x in enumerate(mine):
-            where = _("intern") if not x.get("device") else x["device"]
+            where = _("intern") if not x.get("device") else x.get("usb") or x["device"]
             when = date_text(x.get("when"))
             self.part_tree.insert("", "end", iid=x["path"], tags=("odd",) if n % 2 else (),
                                   text="  " + _("{pct} % gesichert ({done} von {used})", pct=self._part_pct(x),
@@ -4671,7 +4671,7 @@ class App(tk.Tk):
 
         def img_text(i):
             src = " ".join(x for x in (i.get("model", ""), quote(i["label"]) if i.get("label") else "") if x) or i["name"]
-            where = _("intern auf der PS5") if not i.get("device") else i["device"]
+            where = _("intern auf der PS5") if not i.get("device") else i.get("usb") or i["device"]
             return " · ".join(x for x in (src, i.get("created", ""), fmt_size(i["size"]), where) if x)
 
         choice = ask_choice(self, title, _("{name} ({dev}, {size}) wiederherstellen aus:", name=dev_title(dev),

@@ -3088,15 +3088,15 @@ async function loadImages() {
 }
 
 /* Ort einer Sicherung: intern oder ein USB-Laufwerk */
-function locName(device) {
+function locName(device, usb) {
   if (!device) return tr("intern");
   const x = devices.find(v => v.name === device);
-  return (x ? devTitle(x) + " (" + devUsb(x) + ")" : device) + (x && x.label ? " " + q(x.label) : "");
+  return (x ? devTitle(x) + " (" + devUsb(x) + ")" : usb || device) + (x && x.label ? " " + q(x.label) : "");
 }
 
 function imgText(i) {
   const from = [i.model, i.label ? q(i.label) : ""].filter(Boolean).join(" ") || i.name;
-  return [from, i.created, fmtSize(i.size), locName(i.device)].filter(Boolean).join(" · ");
+  return [from, i.created, fmtSize(i.size), locName(i.device, i.usb)].filter(Boolean).join(" · ");
 }
 
 function renderImages() {
@@ -3108,7 +3108,7 @@ function renderImages() {
   src.textContent = "";
   for (const l of imgs.locations) {   /* nie auf das Laufwerk selbst */
     if (l.device === d.name) continue;
-    dest.add(new Option((l.device ? locName(l.device) : tr("Intern (PS5-Speicher)")) +
+    dest.add(new Option((l.device ? locName(l.device, l.usb) : tr("Intern (PS5-Speicher)")) +
       (l.free !== undefined ? " · " + tr("{size} frei", { size: fmtSize(l.free) }) : ""), l.dir));
   }
   if (!tv0) dest.add(new Option(tr("Download in diesen Browser"), "download"));
@@ -3149,7 +3149,7 @@ function renderPartials(d) {
     const nm = el("span", "", "");
     nm.textContent = tr("{pct} % gesichert ({done} von {used})", { pct, done: fmtSize(p.done), used: fmtSize(p.used) });
     const info = el("i", "", "");
-    info.textContent = [new Date(p.when * 1000).toLocaleString(LOCALE[LANG], { dateStyle: "short", timeStyle: "short" }), locName(p.device)].join(" · ");
+    info.textContent = [new Date(p.when * 1000).toLocaleString(LOCALE[LANG], { dateStyle: "short", timeStyle: "short" }), locName(p.device, p.usb)].join(" · ");
     const acts = el("em", "gsize", "");
     acts.style.whiteSpace = "nowrap";
     const go = el("button", "solid primary", tr("Fortsetzen")), del = el("button", "", tr("Verwerfen"));
@@ -3575,7 +3575,7 @@ function speedTrends(entries) {
   for (const e of entries.slice().reverse()) {
     if (!(e.mbps > 0)) continue;
     const k = e.ident ? "i:" + e.ident : "m:" + (e.model || "") + "|" + (e.size || 0);
-    if (!groups.has(k)) groups.set(k, { name: e.model || e.device || "?", size: e.size || 0, vals: [] });
+    if (!groups.has(k)) groups.set(k, { name: e.model || e.usb || e.device || "?", size: e.size || 0, vals: [] });
     groups.get(k).vals.push(e.mbps);
   }
   const median = v => { const s = v.slice().sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
