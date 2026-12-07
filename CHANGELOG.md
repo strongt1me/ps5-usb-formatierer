@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.77] – 2026-12-07
+
 ### Added
 
 - Save games: the save data of the Switch emulator ProsperoEden (`/data/prosperoeden`) appear as one entry “ProsperoEden” tagged “Switch”, as in the PS5 Cooling & System Center. They are backed up and restored with the raw backup in the same format (made-up user `00000000`, title `PPSA99008`), including the state before and the check afterwards; “Back up all” takes them along. “As ZIP” is refused for them – they are ordinary files.
@@ -995,7 +997,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.76...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.77...HEAD
+[2.6.77]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.77
 [2.6.76]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.76
 [2.6.75]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.75
 [2.6.74]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.74

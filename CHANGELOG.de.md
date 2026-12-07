@@ -6,6 +6,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+## [2.6.77] – 2026-12-07
+
 ### Hinzugefügt
 
 - Spielstände: Die Spielstände des Switch-Emulators ProsperoEden (`/data/prosperoeden`) stehen als ein Eintrag „ProsperoEden“ mit dem Kennzeichen „Switch“ in der Liste, wie im PS5 Cooling & System Center. Sie werden mit der rohen Sicherung im selben Format gesichert und zurückgespielt (erfundener Benutzer `00000000`, Titel `PPSA99008`), samt Stand davor und Prüfung danach; „alles sichern“ nimmt sie mit. „Als ZIP“ wird für sie abgelehnt – es sind gewöhnliche Dateien.
@@ -995,7 +997,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 - App-Starter baut die Sandbox sauber ab.
 
-[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.76...HEAD
+[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.77...HEAD
+[2.6.77]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.77
 [2.6.76]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.76
 [2.6.75]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.75
 [2.6.74]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.74
