@@ -94,12 +94,18 @@ try:
         before = C.read(C.path(lang))
         check(f"zweites Schneiden ändert nichts ({lang})", C.cut(lang, new, "2099-01-03") == before)
 
-    # wichtige Punkte: im Release-Text als Hinweis-Kasten vor den Rubriken, nicht mehr in ihrer Rubrik (mit denen, die
-    # Unveröffentlicht schon hat, mehrere: als Liste im Kasten)
+    # wichtige Punkte: im Release-Text als Hinweis-Kasten vor den Rubriken, nicht mehr in ihrer Rubrik. Zwei eigene
+    # Punkte, damit der Kasten immer eine Liste ist - egal, ob Unveröffentlicht gerade selbst wichtige Punkte hat
+    check("ein wichtiger Punkt: Absatz im Kasten", C.alert(["eins\nzwei"]) == "> [!IMPORTANT]\n> eins\n> zwei",
+          C.alert(["eins\nzwei"]))
+    check("mehrere: Liste im Kasten", C.alert(["a\nb", "c"]) == "> [!IMPORTANT]\n> - a\n>   b\n> - c",
+          C.alert(["a\nb", "c"]))
     setup()
     edit("de", "## [Unveröffentlicht]\n",
-         "## [Unveröffentlicht]\n\n### Behoben\n\n- **Wichtig:** Testpunkt W\n  zweite Zeile\n- Testpunkt B\n")
-    edit("en", "## [Unreleased]\n", "## [Unreleased]\n\n### Fixed\n\n- **Important:** Test item W\n  second line\n- Test item B\n")
+         "## [Unveröffentlicht]\n\n### Behoben\n\n- **Wichtig:** Testpunkt W\n  zweite Zeile\n- **Wichtig:** Testpunkt V\n"
+         "- Testpunkt B\n")
+    edit("en", "## [Unreleased]\n", "## [Unreleased]\n\n### Fixed\n\n- **Important:** Test item W\n  second line\n"
+         "- **Important:** Test item V\n- Test item B\n")
     body = C.release_body(new)
     en_part, de_part = body.split("<summary>Deutsch</summary>")
     check("wichtiger Punkt (en) als Kasten vor den Rubriken",
