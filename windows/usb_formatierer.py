@@ -31,7 +31,7 @@ import pc_common
 import ps5_discovery
 import ui_msgbox as messagebox
 import ui_theme
-from i18n import _, quote
+from i18n import _, _c, quote
 from pc_common import (APP_VERSION, IMAGE_EXT, PC_WRITE_OPS, PcJob, admin_wait_text, ask_choice, ask_string, check_images, confirm,
                        date_text, disk_name, enable_dpi_awareness, enable_history, fmt_size, footer, history_clear, history_dialog,
                        history_load, hwnd_of, image_file_name, image_info, irreversible_admin_text, keep_on_screen,
@@ -70,7 +70,10 @@ def save_settings(data, keep=()):
 
 
 def dev_shown(d):
-    """Name wie auf der PS5 (usb1) zur Anzeige; 'name' (da1) bleibt der Schlüssel für Aufträge"""
+    """Name wie auf der PS5 (usb1) zur Anzeige; 'name' (da1) bleibt der Schlüssel für Aufträge.
+    Der interne Speicher heißt wie in der Weboberfläche übersetzt (englisch "internal"), ext1 bleibt der PS5-Name."""
+    if d.get("place") and d["name"] == "intern":
+        return _("intern")
     return d.get("usb") or d["name"]
 
 
@@ -1797,7 +1800,7 @@ class App(tk.Tk):
         self.saves_hint.grid(row=4, column=0, sticky="w", pady=(px(4), 0))
         sa = ttk.Frame(sc)
         sa.grid(row=5, column=0, sticky="e", pady=(px(8), 0))
-        self.saves_down_btn = ttk.Button(sa, text=_("Sichern …"), command=self._saves_backup,
+        self.saves_down_btn = ttk.Button(sa, text=_c("Spielstände", "Sichern …"), command=self._saves_backup,
                                          style="Accent.TButton")
         self.saves_down_btn.pack(side="left")
         self.saves_zip_btn = ttk.Button(sa, text=_("Als ZIP …"), command=self._saves_download)
@@ -2145,6 +2148,7 @@ class App(tk.Tk):
             meta = " · ".join(x for x in (i.get("created", ""), fmt_size(i.get("bytes", 0)), where) if x)
             self.img_tree.insert("", "end", iid=i["path"], text="  " + (src or i["name"]), values=(meta,),
                                  tags=("odd",) if n % 2 else ())
+        ui_theme.fit_column(self.img_tree, "meta", [self.img_tree.set(k, "meta") for k in self.img_tree.get_children()], ui_theme.px(270))
         sel = [k for k in keep if self.img_tree.exists(k)]
         if sel:
             self.img_tree.selection_set(sel)
@@ -2244,6 +2248,7 @@ class App(tk.Tk):
                                   text="  " + _("{pct} % gesichert ({done} von {used})", pct=self._part_pct(x),
                                                done=fmt_size(x.get("done", 0)), used=fmt_size(x.get("used", 0))),
                                   values=(f"{when} · {where}",))
+        ui_theme.fit_column(self.part_tree, "meta", [self.part_tree.set(k, "meta") for k in self.part_tree.get_children()], ui_theme.px(230))
         sel = [k for k in keep if self.part_tree.exists(k)]
         if sel:
             self.part_tree.selection_set(sel)
@@ -2564,7 +2569,7 @@ class App(tk.Tk):
                           + "\n\n" + _("Zu sichern: {n} Titel ({size}) – immer alle Spielstände der gewählten Spiele. Jede Datei wird "
                                        "geschrieben, zurückgelesen und geprüft.", n=len(titles), size=fmt_size(need))
                           + "\n\n" + _("Wohin soll gesichert werden?"),
-                          [self._saves_loc_text(x, x.get("rawdir") or "") for x in locs], _("Sichern"))
+                          [self._saves_loc_text(x, x.get("rawdir") or "") for x in locs], _c("Spielstände", "Sichern"))
         if pick is None or self.busy or api is not self.api:   # während der Auswahl begonnen oder andere PS5
             return
         loc = locs[pick]
@@ -3085,6 +3090,7 @@ class App(tk.Tk):
                 tags = (("odd",) if i % 2 else ()) + (("fpkg",) if fake else ())
                 self.pkg_tree.insert("", "end", iid=iid, text=name, values=(meta,), tags=tags,
                                      image=self.check_imgs[iid in self.pkg_checked])
+            ui_theme.fit_column(self.pkg_tree, "meta", [r[2] for r in rows], ui_theme.px(395))
             self._pkgs_shown = rows
         picked = [self._pkg_by_key[k] for k in self.pkg_checked if k in self._pkg_by_key]
         self.pkg_sum.configure(text=_("{n} angehakt · {size}", n=len(picked), size=fmt_size(sum(x.get("size", 0) for x in picked)))
@@ -3259,6 +3265,7 @@ class App(tk.Tk):
             for i, (iid, name, meta) in enumerate(rows):
                 self.games_tree.insert("", "end", iid=iid, text="  " + name, values=(meta,),
                                        image=self._game_image(iid), tags=("odd",) if i % 2 else ())
+            ui_theme.fit_column(self.games_tree, "meta", [m for _i, _n, m in rows], ui_theme.px(220))
             self.games_tree.yview_moveto(top)
             self._games_shown = rows
             self._load_icons([iid for iid, _n, _m in rows if iid])

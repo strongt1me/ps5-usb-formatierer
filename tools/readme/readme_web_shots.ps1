@@ -20,14 +20,14 @@ function Shot($size, $file, $url, $extra, $profile) {
 $P = "http://127.0.0.1:8095"
 foreach ($l in $Langs) {
     Set-Server @{ lang = $l; theme = "dark"; scale_pc = 100; scale_tv = 130 }
-    Shot "1280,1250" "backup_$l.png" "$P/?pick=2&img=1" "" "pc"
+    Shot "1280,1250" "backup_$l.png" "$P/?pick=da2&img=1" "" "pc"
     if ($BackupOnly) { "$l fertig"; continue }
-    Shot "1280,1260" "web_$l.png" "$P/?pick=0" "" "pc"
-    Shot "1280,1000" "dialog_$l.png" "$P/?pick=0&start=1" "" "pc"
-    Shot "1540,900" "ps5_$l.png" "$P/?pick=0" "`"--user-agent=$ua`"" "tv"
+    Shot "1280,1900" "web_$l.png" "$P/?pick=da0" "" "pc"
+    Shot "1280,1000" "dialog_$l.png" "$P/?pick=da0&start=1" "" "pc"
+    Shot "1540,900" "ps5_$l.png" "$P/?pick=da0" "`"--user-agent=$ua`"" "tv"
     Shot "1100,1050" "help_$l.png" "$P/help?lang=$l" "" "help"
     Set-Server @{ theme = "light" }
-    Shot "1280,1000" "light_$l.png" "$P/?pick=1" "" "pc"
+    Shot "1280,1000" "light_$l.png" "$P/?pick=da1" "" "pc"
     "$l fertig"
 }
 Set-Server @{ lang = ""; theme = "auto"; scale_pc = 100; scale_tv = 160 }

@@ -27,6 +27,11 @@ def code_texts():
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_" and node.args
                     and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
                 found.setdefault(node.args[0].value, f"{name}:{node.lineno}")
+            # _c("Zusammenhang", "Text"): eigener Schlüssel "Zusammenhang|Text" (siehe i18n._c)
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_c"
+                    and len(node.args) >= 2 and all(isinstance(a, ast.Constant) and isinstance(a.value, str)
+                                                    for a in node.args[:2])):
+                found.setdefault(f"{node.args[0].value}|{node.args[1].value}", f"{name}:{node.lineno}")
     sys.path.insert(0, HERE)
     import fsinfo
     import partition_editor
@@ -57,8 +62,8 @@ def unmarked(texts):
         skip = set()
         for node in ast.walk(tree):
             sub = []
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("_", "N_"):
-                sub = node.args[:1]
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("_", "N_", "_c"):
+                sub = node.args[:2] if node.func.id == "_c" else node.args[:1]
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) \
                     and node.func.value.id == "re":
                 sub = node.args[:1]

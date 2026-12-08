@@ -304,7 +304,14 @@ typedef struct {
 } shellui_uri_param_t;
 typedef int (*fn_shellui_init_t)(void);
 typedef int (*fn_shellui_uri_t)(const char *, shellui_uri_param_t *);
-static int g_close_busy;
+static pthread_mutex_t close_lock = PTHREAD_MUTEX_INITIALIZER;
+static time_t g_close_at;   /* Start des laufenden Aufrufs, 0 = keiner; hängt die Shell, gilt er nach 10 s als vorbei */
+
+static void close_done(void) {
+    pthread_mutex_lock(&close_lock);
+    g_close_at = 0;
+    pthread_mutex_unlock(&close_lock);
+}
 
 static void *close_browser_thread(void *arg) {
     static int ready;
@@ -312,16 +319,15 @@ static void *close_browser_thread(void *arg) {
     usleep(200 * 1000);
     fn_shellui_init_t init = (fn_shellui_init_t)dynsym("libSceShellUIUtil.sprx", "sceShellUIUtilInitialize");
     fn_shellui_uri_t launch = (fn_shellui_uri_t)dynsym("libSceShellUIUtil.sprx", "sceShellUIUtilLaunchByUri");
-    if (!ready && init) {
+    if (init && !__atomic_exchange_n(&ready, 1, __ATOMIC_ACQ_REL)) {   /* einmal, auch wenn ein hängender Aufruf noch läuft */
         int rc = init();
         if (rc != 0) printf("[usbfmt] sceShellUIUtilInitialize: 0x%08x\n", (unsigned)rc);
-        ready = 1;
     }
     shellui_uri_param_t prm = { sizeof(prm), uid };
     int rc = launch ? launch("pshomeui:navigateToHome?bootCondition=psButton", &prm) : -1;
     printf("[usbfmt] Browser schliessen (Startbildschirm, Benutzer 0x%08x): 0x%08x\n", (unsigned)uid, (unsigned)rc);
     fflush(stdout);
-    __atomic_store_n(&g_close_busy, 0, __ATOMIC_RELEASE);
+    close_done();
     return NULL;
 }
 
@@ -344,10 +350,15 @@ int plat_close_browser(char *err, size_t errlen) {
         snprintf(err, errlen, "%s", T("Der Browser lässt sich gerade nicht schließen – bitte über die PS-Taste."));
         return -1;
     }
-    if (__atomic_exchange_n(&g_close_busy, 1, __ATOMIC_ACQ_REL)) return 0;   /* läuft schon */
+    pthread_mutex_lock(&close_lock);
+    time_t now = time(NULL);
+    int busy = g_close_at && now - g_close_at < 10;
+    if (!busy) g_close_at = now;
+    pthread_mutex_unlock(&close_lock);
+    if (busy) return 0;   /* läuft schon */
     pthread_t t;
     if (pthread_create(&t, NULL, close_browser_thread, (void *)(uintptr_t)uid) != 0) {
-        __atomic_store_n(&g_close_busy, 0, __ATOMIC_RELEASE);
+        close_done();
         snprintf(err, errlen, "%s", T("Der Browser lässt sich gerade nicht schließen – bitte über die PS-Taste."));
         return -1;
     }

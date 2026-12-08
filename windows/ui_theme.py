@@ -650,6 +650,15 @@ def px(v):
     return max(1, round(v * _state["scale"]))
 
 
+def fit_column(tree, col, texts, base):
+    """Spalte einer Liste so breit wie ihr längster Text, mindestens base (Pixel) - bei fester Breite schnitt Tk rechts
+    ab ("54,4 G"); die dehnbare Namensspalte gibt den Platz ab"""
+    f = tkfont.nametofont("TkDefaultFont")
+    need = max((f.measure(t) for t in texts), default=0) + px(24)
+    if int(tree.column(col, "width")) != max(base, need):
+        tree.column(col, width=max(base, need))
+
+
 def pad(v):
     """Abstand bzw. Abstands-Tupel skalieren"""
     return tuple(px(x) for x in v) if isinstance(v, (tuple, list)) else px(v)

@@ -40,7 +40,7 @@ chk "Browser schließen: von der PS5 selbst" "$(code -H "$J" -d '{}' $B/api/brow
 chk "Browser schließen: weitergegeben" "$(grep -c '\[Browser schließen\]' "$W/log")" 1
 chk "Browser schließen: fremde Webseite (Origin) abgelehnt" "$(code -H "$J" -H 'Origin: http://boese.example' -d '{}' $B/api/browser/close)" 403
 chk "Browser schließen: GET abgelehnt" "$(code $B/api/browser/close)" 405
-OWN=$(hostname -I 2>/dev/null | awk '{print $1}') n=1
+OWN=$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -m1 -E '^[0-9]+(\.[0-9]+){3}$') n=1   # IPv4: eine IPv6-Adresse müsste in [] stehen
 if [ -n "$OWN" ]; then
     chk "Browser schließen: über die eigene Adresse ($OWN)" "$(code -H "$J" -d '{}' "http://$OWN:18092/api/browser/close")" 200
     n=2

@@ -60,6 +60,15 @@ def _(text, **kw):
     return text.format(**kw) if kw else text
 
 
+def _c(context, text, **kw):
+    """Wie _() für ein deutsches Wort, das je nach Zusammenhang anders übersetzt wird ("Sichern" bei Spielständen:
+    es "Copiar", bei Abbildern "Guardar"): Schlüssel "Zusammenhang|Text", auf Deutsch steht nur der Text"""
+    hit = (_catalog().get(f"{context}|{text}") or {}).get(_lang) if _lang != "de" else None
+    if hit:
+        return hit.format(**kw) if kw else hit
+    return _(text, **kw)
+
+
 def unit(name):
     """Einheiten: Französisch schreibt Ko/Mo/Go/To und octets"""
     if _lang == "fr":

@@ -1176,9 +1176,15 @@
   "fr": "{dev} sera sauvegardé dans : {dest}"
  },
  "Sichern": {
-  "en": "Backup",
-  "it": "Backup",
-  "es": "Copia",
+  "en": "Back up",
+  "it": "Salva",
+  "es": "Guardar",
+  "fr": "Sauvegarder"
+ },
+ "Spielstände|Sichern": {
+  "en": "Back up",
+  "it": "Esegui backup",
+  "es": "Copiar",
   "fr": "Sauvegarder"
  },
  "Der Download hat nicht begonnen.": {
@@ -1687,7 +1693,7 @@
  },
  "Sichern …": {
   "en": "Back up …",
-  "it": "Backup …",
+  "it": "Esegui backup …",
   "es": "Copiar …",
   "fr": "Sauvegarder …"
  },

@@ -6,6 +6,15 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Fixed
+
+- Two identical sticks (same serial number and size) that the PS5 has not mounted were shown under the same name (`usb1`). Each now gets its own number.
+- Holding ○ to close the app: if the PS5 shell did not answer a close request, later requests were ignored until the formatter restarted. After 10 seconds a new request goes through.
+- Web interface: in the PS5 browser the language menu in the header was larger than the buttons next to it – it now has the same font and height, and the “Size” setting scales both alike. On narrow phone screens the tabs wrap into a second line instead of scrolling sideways (“Format” was cut in half), and the search field above the game list takes the full width. Button icons are hidden from screen readers, which read only the button text.
+- Web interface and PC program: the backup buttons in English, Italian and Spanish now use a verb that matches the text around them – for drive images “Back up”, “Salva” and “Guardar” (as in “Salva immagine in” and “Guardar imagen en”), for saves “Back up”, “Esegui backup” and “Copiar” (as in the guide). Before, some read “Backup” or “Copia”, and the PC program used the words for images on the saves button as well.
+- PC program: in the game, image, unfinished backup and PKG lists the right-hand column (size, date) was cut off for long entries – it now widens to fit. In the partition editor long file system names such as “HFS+ (Mac OS Extended)” were cut off, and in the partition bar a label could run into the next partition with display scaling – a label that does not fit is now shortened (“HFS+ 8 GB”, otherwise just the number). The internal PS5 storage was labelled with the German word “intern” in every language; it now reads “internal” as in the web interface.
+- README: the screenshots show the current interface again, and the screenshots of the PC program no longer have black borders.
+
 ## [2.6.80] – 2026-12-08
 
 ### Changed

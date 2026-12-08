@@ -1,11 +1,16 @@
 """Aufnahme NUR eines eigenen Tk-Fensters über PrintWindow (keine Bildschirmpixel - andere Fenster bleiben außen vor)"""
 import ctypes
+import os
+import time
 from ctypes import wintypes
 
 from PIL import Image
 
 user32 = ctypes.WinDLL("user32")
 gdi32 = ctypes.WinDLL("gdi32")
+dwmapi = ctypes.WinDLL("dwmapi")
+dwmapi.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long
 user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 user32.GetWindowDC.argtypes = [wintypes.HWND]
 user32.GetWindowDC.restype = wintypes.HDC
@@ -30,8 +35,26 @@ class BITMAPINFOHEADER(ctypes.Structure):
                 ("biYPelsPerMeter", ctypes.c_long), ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
 
 
-def grab_window(widget, path):
-    hwnd = int(widget.winfo_toplevel().wm_frame(), 16)
+def grab_window(widget, path, tries=5):
+    """Fensterbild nach path. Ein Fenster, das gerade nicht dargestellt ist (einmal kam 103 x 34 statt des Fensters),
+    wird erneut nach vorn geholt; bleibt es zu klein, bricht die Aufnahme ab, statt ein unbrauchbares Bild zu speichern."""
+    top = widget.winfo_toplevel()
+    for n in range(tries):
+        im = _grab(int(top.wm_frame(), 16))
+        if im.width >= MIN_W and im.height >= MIN_H:
+            im.save(path)
+            return
+        top.deiconify()
+        top.lift()
+        top.update()
+        time.sleep(0.5 * (n + 1))
+    raise RuntimeError(f"Fensteraufnahme {os.path.basename(path)}: nur {im.width} x {im.height} Pixel")
+
+
+MIN_W, MIN_H = 400, 300
+
+
+def _grab(hwnd):
     r = wintypes.RECT()
     user32.GetWindowRect(hwnd, ctypes.byref(r))
     w, h = r.right - r.left, r.bottom - r.top
@@ -47,4 +70,34 @@ def grab_window(widget, path):
     gdi32.DeleteObject(bmp)
     gdi32.DeleteDC(mdc)
     user32.ReleaseDC(hwnd, wdc)
-    Image.frombuffer("RGB", (w, h), buf, "raw", "BGRX", 0, 1).save(path)
+    im = Image.frombuffer("RGB", (w, h), buf, "raw", "BGRX", 0, 1)
+    # GetWindowRect zählt die unsichtbaren Ziehränder mit (links, rechts, unten) - PrintWindow zeichnet das Fenster oben
+    # links, der Rest blieb schwarz: auf den sichtbaren Rahmen zuschneiden (DWMWA_EXTENDED_FRAME_BOUNDS)
+    vis = wintypes.RECT()
+    if dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(vis), ctypes.sizeof(vis)) == 0:
+        vw, vh = vis.right - vis.left, vis.bottom - vis.top
+        if 0 < vw <= w and 0 < vh <= h:
+            im = im.crop((0, 0, vw, vh))
+    return im.crop(_dark_trim(im))
+
+
+def _dark_trim(im, title=45):
+    """Ränder, die unterhalb der Titelleiste ganz schwarz sind (PrintWindow setzt den Inhalt um den Ziehrand versetzt)"""
+    w, h = im.size
+    if w < 100 or h < title + 50:   # zu klein für Ränder - grab_window verwirft es ohnehin
+        return 0, 0, w, h
+    px = im.load()
+
+    def dark_col(x):
+        return all(sum(px[x, y]) < 40 for y in range(title, h - 2, 7))
+
+    def dark_row(y):
+        return all(sum(px[x, y]) < 40 for x in range(20, w - 20, 7))
+    left, right, bottom = 0, w, h
+    while left < 40 and dark_col(left):
+        left += 1
+    while right > w - 40 and dark_col(right - 1):
+        right -= 1
+    while bottom > h - 40 and dark_row(bottom - 1):
+        bottom -= 1
+    return left, 0, right, bottom

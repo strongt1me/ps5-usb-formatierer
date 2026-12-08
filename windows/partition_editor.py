@@ -229,12 +229,14 @@ class PartitionEditor(ttk.Frame):
             "TkHeadingFont")
         # schmale Grundbreiten, alle Spalten wachsen mit: die Tabelle verlangt nicht mehr Breite als der einfache
         # Bereich - sonst würde das ganze Fenster beim Umschalten auf "Eigene Aufteilung" breiter
+        self._col_base = {}
         for c, text, w, anchor in (("nr", _("Nr."), 36, "center"), ("size", _("Größe"), 100, "e"),
                                    ("fs", _("Dateisystem"), 90, "w"), ("label", _("Bezeichnung"), 80, "w"),
                                    ("cluster", _("Einheit"), 60, "e"), ("type", _("Typ"), 80, "w")):
             self.tree.heading(c, text=text, anchor=anchor)
             # mit der Skalierung mitwachsen, mindestens so breit wie die Überschrift
             width = max(ui_theme.px(w), head_font.measure(text) + ui_theme.px(20))
+            self._col_base[c] = width
             self.tree.column(c, width=width, minwidth=width if c == "nr" else 30, anchor=anchor, stretch=c != "nr")
         self.tree.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         self.tree.bind("<Double-1>", lambda e: self.edit())
@@ -309,6 +311,7 @@ class PartitionEditor(ttk.Frame):
             cluster = unit_text(p["cluster"]) if p["cluster"] else "–" if p["fs"] == NO_FS else _("Standard")
             self.tree.insert("", "end", iid=str(i), values=(
                 i + 1, size, fs_display(p["fs"]), p["label"] or "–", cluster, ptype_text(p["ptype"], p.get("active"))))
+        self._fit_columns()
         if 0 <= sel < len(self.parts):
             self.tree.selection_set(str(sel))
         if not self.dev:
@@ -325,6 +328,17 @@ class PartitionEditor(ttk.Frame):
         self._buttons()
         self._draw()
         self.on_change()
+
+    def _fit_columns(self):
+        """Spalten mindestens so breit wie ihr längster Eintrag - mit den schmalen Grundbreiten schnitt Tk z. B.
+        "HFS+ (Mac OS Extended)" ab. Den Platz geben die übrigen (dehnbaren) Spalten ab, solange alles hineinpasst."""
+        f = tkfont.nametofont("TkDefaultFont")
+        gap = ui_theme.px(16)
+        rows = [self.tree.item(k, "values") for k in self.tree.get_children()]
+        for n, c in enumerate(self.tree["columns"]):
+            need = max([f.measure(str(r[n])) + gap for r in rows if n < len(r)] + [self._col_base[c]])
+            # genau auf den Bedarf (auch kleiner): den übrigen Platz verteilt Tk gleichmäßig auf die dehnbaren Spalten
+            self.tree.column(c, width=need, minwidth=need if c == "fs" else self.tree.column(c, "minwidth"))
 
     def valid(self):
         return bool(self.dev) and not self.error and len(self.sizes) == len(self.parts)
@@ -429,6 +443,9 @@ class PartitionEditor(ttk.Frame):
             return
         total = max(1, self.dev["size"])
         x, sel = 2.0, self._selected()
+        # Beschriftung nur, wenn sie in ihr Feld passt - gemessen mit der Schrift der Leiste (Canvas-Text: TkDefaultFont),
+        # eine feste Breite je Zeichen stimmte bei Bildschirmskalierung nicht ("3: HFS+ 8 Go" ragte ins Nachbarfeld)
+        font, pad = tkfont.nametofont("TkDefaultFont"), ui_theme.px(8)
         x += w * MB / total
         for i, n in enumerate(self.sizes):
             pw = max(4.0, (w - 4) * n / total)
@@ -436,17 +453,17 @@ class PartitionEditor(ttk.Frame):
             color = COLORS.get(p["fs"], "#777777")
             c.create_rectangle(x, 3, x + pw - 1, h - 3, fill=color, outline=ui_theme.colors()["text"] if i == sel else color,
                                width=2 if i == sel else 1, tags=(f"p{i}",))
-            text = f"{i + 1}: {fs_display(p['fs']).split(' ')[0]} {size_text(n)}"
-            if pw > 60:
-                c.create_text(x + pw / 2, h / 2, text=text if pw > len(text) * 6.5 else str(i + 1), fill="white",
-                              tags=(f"p{i}",))
+            short = f"{fs_display(p['fs']).split(' ')[0]} {size_text(n)}"
+            label = next((t for t in (f"{i + 1}: {short}", short, str(i + 1)) if font.measure(t) + pad < pw), "")
+            if label:
+                c.create_text(x + pw / 2, h / 2, text=label, fill="white", tags=(f"p{i}",))
             x += pw
         if self.free >= MB:
             c.create_rectangle(x, 3, w - 2, h - 3, fill=ui_theme.colors()["bar"], outline=ui_theme.colors()["border2"],
                                dash=(3, 2))
-            if w - x > 70:
-                c.create_text((x + w) / 2, h / 2, text=_("frei {size}", size=size_text(self.free)),
-                                   fill=ui_theme.colors()["muted"])
+            free = _("frei {size}", size=size_text(self.free))
+            if font.measure(free) + pad < w - x:
+                c.create_text((x + w) / 2, h / 2, text=free, fill=ui_theme.colors()["muted"])
 
     def _bar_click(self, event):
         hit = self.bar.find_overlapping(event.x, event.y, event.x, event.y)

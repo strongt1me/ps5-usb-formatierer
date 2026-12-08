@@ -452,10 +452,21 @@ static int memo_same(int i, const usbdev_t *d) {
     return strcmp(shown_memo[i].name, d->name) == 0;
 }
 
+/* Eintrag von d: zuerst einer mit demselben daN, sonst einer, den in dieser Liste noch kein anderer Stick hat - zwei
+ * baugleiche Sticks mit derselben Seriennummer und Größe bekommen so zwei Einträge statt einen gemeinsamen Namen.
+ * exact = nur Einträge mit demselben daN. */
+static int memo_find_ex(const usbdev_t *d, int exact) {
+    int any = -1;
+    for (int i = 0; i < SHOWN_MAX; i++) {
+        if (!memo_same(i, d)) continue;
+        if (!strcmp(shown_memo[i].name, d->name)) return i;
+        if (!exact && any < 0 && shown_memo[i].seen != shown_pass) any = i;
+    }
+    return any;
+}
+
 static int memo_find(const usbdev_t *d) {
-    for (int i = 0; i < SHOWN_MAX; i++)
-        if (memo_same(i, d)) return i;
-    return -1;
+    return memo_find_ex(d, 0);
 }
 
 /* Namen für d merken: im eigenen Eintrag, sonst in einem freien oder dem am längsten nicht gesehenen */
@@ -513,16 +524,20 @@ static void shown_assign(const usbdev_t *devs, int n) {
     if (n > MAX_DEVS) n = MAX_DEVS;
     pthread_mutex_lock(&shown_lock);
     shown_pass++;
-    for (int i = 0; i < n; i++) {
-        todo[i] = !dev_mount_usb(&devs[i], real, sizeof(real));
-        if (!todo[i]) memo_put(&devs[i], real);
-    }
-    for (int i = 0, slot; i < n; i++) {
-        if (!todo[i] || (slot = memo_find(&devs[i])) < 0 || shown_taken(shown_memo[slot].shown, slot)) continue;
-        snprintf(shown_memo[slot].name, sizeof(shown_memo[slot].name), "%s", devs[i].name);
-        shown_memo[slot].seen = shown_pass;
-        todo[i] = 0;
-    }
+    for (int i = 0; i < n; i++) todo[i] = 1;
+    for (int exact = 1; exact >= 0; exact--)   /* eingebundene: erst die am selben daN, sonst nähme ein Zwilling deren Eintrag */
+        for (int i = 0; i < n; i++)
+            if (todo[i] && (!exact || memo_find_ex(&devs[i], 1) >= 0) && dev_mount_usb(&devs[i], real, sizeof(real))) {
+                memo_put(&devs[i], real);
+                todo[i] = 0;
+            }
+    for (int exact = 1; exact >= 0; exact--)   /* erst die Sticks am selben daN wie zuletzt, dann die umgezogenen */
+        for (int i = 0, slot; i < n; i++) {
+            if (!todo[i] || (slot = memo_find_ex(&devs[i], exact)) < 0 || shown_taken(shown_memo[slot].shown, slot)) continue;
+            snprintf(shown_memo[slot].name, sizeof(shown_memo[slot].name), "%s", devs[i].name);
+            shown_memo[slot].seen = shown_pass;
+            todo[i] = 0;
+        }
     for (int i = 0; i < n; i++)
         if (todo[i]) memo_put_free(&devs[i]);
     pthread_mutex_unlock(&shown_lock);
@@ -538,8 +553,8 @@ static int scan_devs(usbdev_t *out, int max) {
 /* Stick nach dem Neu-Anmelden (anderes daN möglich): Namen mitnehmen - ohne Seriennummer hängt er am Gerätenamen */
 static void shown_follow(const usbdev_t *old, const usbdev_t *fresh) {
     pthread_mutex_lock(&shown_lock);
-    int slot = memo_find(old);
-    if (slot >= 0 && memo_find(fresh) < 0) {
+    int slot = memo_find(old), other = memo_find(fresh);
+    if (slot >= 0 && (other < 0 || other == slot)) {
         snprintf(shown_memo[slot].name, sizeof(shown_memo[slot].name), "%s", fresh->name);
         snprintf(shown_memo[slot].ident, sizeof(shown_memo[slot].ident), "%s", fresh->ident);
         shown_memo[slot].size = fresh->size;

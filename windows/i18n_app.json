@@ -1595,6 +1595,12 @@
   "es": "Guardar …",
   "fr": "Sauvegarder …"
  },
+ "Spielstände|Sichern …": {
+  "en": "Back up …",
+  "it": "Esegui backup …",
+  "es": "Copiar …",
+  "fr": "Sauvegarder …"
+ },
  "Wiederherstellen …": {
   "en": "Restore …",
   "it": "Ripristina …",
@@ -1639,7 +1645,13 @@
  },
  "Sichern": {
   "en": "Back up",
-  "it": "Backup",
+  "it": "Salva",
+  "es": "Guardar",
+  "fr": "Sauvegarder"
+ },
+ "Spielstände|Sichern": {
+  "en": "Back up",
+  "it": "Esegui backup",
   "es": "Copiar",
   "fr": "Sauvegarder"
  },

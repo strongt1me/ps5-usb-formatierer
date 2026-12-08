@@ -5,8 +5,8 @@ set -u
 cd "$(dirname "$0")/.."
 W=$(mktemp -d)
 PID=
-trap 'kill $PID $PID2 $PID3 $PID4 2>/dev/null; rm -rf "$W"' EXIT
-PID2= PID3= PID4=
+trap 'kill $PID $PID2 $PID3 $PID4 $PID5 2>/dev/null; rm -rf "$W"' EXIT
+PID2= PID3= PID4= PID5=
 bash test/host_build.sh "$W/srv" -DSERVER_PORT=18091 || exit 1
 truncate -s 1G "$W/a.img" "$W/b.img"
 USBFMT_IMAGES="$W/a.img:$W/b.img" USBFMT_MOUNTED="1,0" "$W/srv" >"$W/log" 2>&1 &
@@ -84,6 +84,26 @@ same "neuer Stick während des Auftrags: nicht der Name des fehlenden" "$(names)
 expect "Abbrechen angenommen" "$(post '{}' cancel)" 200
 wait_done "Auftrag abgebrochen" false
 same "nach dem Auftrag behält er seinen Namen" "$(names)" "da0=usb0 da1=usb2"
+kill $PID4; wait $PID4 2>/dev/null
+
+# Zwei baugleiche Sticks (gleiche Seriennummer, gleiche Größe) bekommen zwei Namen, nicht einen gemeinsamen
+truncate -s 64M "$W/t0.img" "$W/t1.img" "$W/t2.img"
+for t in t0 t1 t2; do echo ZWILLING >"$W/$t.img.ident"; done
+USBFMT_IMAGES="$W/t0.img:$W/t1.img:$W/t2.img" USBFMT_MOUNTED="0,0,0" "$W/srv" >"$W/log5" 2>&1 &
+PID5=$!
+sleep 0.5
+same "Zwillinge, nicht eingebunden: drei Namen" "$(names)" "da0=usb0 da1=usb1 da2=usb2"
+same "Zwillinge, nächste Liste: unverändert" "$(names)" "da0=usb0 da1=usb1 da2=usb2"
+mv "$W/t2.img" "$W/t2.off"
+same "Zwillinge, letzter abgezogen: die anderen bleiben" "$(names)" "da0=usb0 da1=usb1"
+mv "$W/t2.off" "$W/t2.img"
+same "Zwillinge, wieder eingesteckt" "$(names)" "da0=usb0 da1=usb1 da2=usb2"
+kill $PID5; wait $PID5 2>/dev/null
+USBFMT_IMAGES="$W/t0.img:$W/t1.img:$W/t2.img" USBFMT_MOUNTED="0,1,0" "$W/srv" >"$W/log5" 2>&1 &
+PID5=$!
+sleep 0.5
+same "Zwillinge, mittlerer eingebunden (usb1)" "$(names)" "da0=usb0 da1=usb1 da2=usb2"
+kill $PID5; wait $PID5 2>/dev/null
 
 echo
 [ $fails -eq 0 ] && echo "Alle Tests bestanden." || echo "$fails Test(s) fehlgeschlagen."

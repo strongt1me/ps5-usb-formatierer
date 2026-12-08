@@ -1,6 +1,6 @@
 """Übersetzungen der Weboberfläche (web/index.html) aus i18n/web.json einsetzen.
-Findet alle tr("...")/N_("...") im Skript und die festen Texte der Seite (Textknoten, placeholder, aria-label, title;
-ohne translate="no"), prüft Vollständigkeit und dass die {platzhalter} in jeder Sprache dieselben sind, und schreibt die
+Findet alle tr("...")/N_("...") und trc("Zusammenhang", "...") (Schlüssel "Zusammenhang|...") im Skript und die
+festen Texte der Seite (Textknoten, placeholder, aria-label, title; ohne translate="no"), prüft Vollständigkeit und dass die {platzhalter} in jeder Sprache dieselben sind, und schreibt die
 Tabelle zwischen /*I18N*/ und /*I18N-END*/ in die Seite.
     python tools/web_i18n.py            prüfen und Tabelle einsetzen (Exit 1 bei Fehlern)
     python tools/web_i18n.py --check    nur prüfen (auch ob die eingesetzte Tabelle aktuell ist)
@@ -16,6 +16,7 @@ PAGE = os.path.join(ROOT, "web", "index.html")
 CATALOG = os.path.join(ROOT, "i18n", "web.json")
 LANGS = ["en", "it", "es", "fr"]
 CALL = re.compile(r'\b(?:tr|N_)\(\s*"((?:[^"\\\n]|\\.)*)"')
+CTX_CALL = re.compile(r'\btrc\(\s*"((?:[^"\\\n]|\\.)*)"\s*,\s*"((?:[^"\\\n]|\\.)*)"')   # trc("Zusammenhang", "Text")
 VARS = re.compile(r"\{(\w+)\}")
 TABLE = re.compile(r"/\*I18N\*/.*?/\*I18N-END\*/", re.S)
 
@@ -62,6 +63,9 @@ def page_texts(page):
     found = {}
     for m in CALL.finditer(page):
         found.setdefault(js_unescape(m.group(1)), "Skript, Zeile %d" % (page.count("\n", 0, m.start()) + 1))
+    for m in CTX_CALL.finditer(page):   # Schlüssel "Zusammenhang|Text" (siehe trc in der Seite)
+        found.setdefault(js_unescape(m.group(1)) + "|" + js_unescape(m.group(2)),
+                         "Skript, Zeile %d" % (page.count("\n", 0, m.start()) + 1))
     p = Static()
     p.feed(page)
     for t, line in p.found.items():
