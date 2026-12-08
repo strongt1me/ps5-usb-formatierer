@@ -157,6 +157,30 @@ def ddp_discover(local_ips, timeout=2.0, port=DDP_PORT, targets=None, nets=None,
     return found
 
 
+def ps5_answers(ip, timeout=1.0, port=DDP_PORT):
+    """Antwortet unter ip eine PS5 (DDP, auch im Ruhemodus)? Zeigt, ob sie erreichbar ist, ohne einen ihrer TCP-Dienste
+    anzustoßen - den ELF-Loader (9021) nie: Jede Verbindung wäre für ihn ein leerer Ladeversuch."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        for _attempt in range(2):   # zweimal fragen: UDP kann verloren gehen
+            try:
+                s.sendto(DDP_SEARCH, (ip, port))
+            except OSError:   # Adresse ungültig oder nicht auflösbar, kein Netz
+                return False
+            end = time.time() + timeout / 2
+            while end - time.time() > 0:
+                s.settimeout(max(end - time.time(), 0.01))
+                try:
+                    data, _a = s.recvfrom(2048)
+                except OSError:   # Zeit um, oder Windows meldet ein ICMP "Port nicht erreichbar" (WSAECONNRESET)
+                    break
+                if parse_ddp(data):
+                    return True
+        return False
+    finally:
+        s.close()
+
+
 # Der Formatierer lauscht auf 8190; hat ein anderes Programm der PS5 den Port, nimmt er den nächsten freien bis 8199
 # (SERVER_PORT/SERVER_PORT_LAST in usb_format/src/server.h; bis 2.6.77 war es nur 8090)
 API_PORTS = range(8190, 8200)

@@ -6,6 +6,10 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Fixed
+
+- PC program: 2.6.79 checked whether the PS5 can be reached by connecting to its ELF loader (port 9021) – for the loader every such connection is an empty load attempt, and while no formatter was running it happened on every query. It now asks the PS5 over its discovery protocol (DDP, UDP 9302), which answers in rest mode too; the ELF loader is only contacted to send the ELF.
+
 ## [2.6.79] – 2026-12-08
 
 ### Fixed

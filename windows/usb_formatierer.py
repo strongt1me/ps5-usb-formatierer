@@ -217,10 +217,11 @@ class Api:
             self.port = found
         elif states.get(API_PORT) == "other":   # ein anderes Programm auf 8190, kein Formatierer
             raise Refused(_("Auf Port {port} antwortet ein anderes Programm, kein Formatierer.", port=API_PORT))
-        elif all(st == "free" for st in states.values()) and port_open(self.host, LOADER_PORT):
-            # keiner nimmt an, die PS5 selbst ist aber erreichbar (ELF-Loader): Es läuft keiner. Lehnt die PS5 die Ports
-            # ab, käme das auch so heraus; manche verwerfen Verbindungen zu geschlossenen Ports aber stumm - ohne diese
-            # Prüfung liefe die Anfrage dann in die Zeitüberschreitung, und "ELF senden" hielte den Zustand für unklar
+        elif all(st == "free" for st in states.values()) and ps5_discovery.ps5_answers(self.host):
+            # keiner nimmt an, die PS5 selbst antwortet aber (DDP - nie den ELF-Loader abtasten): Es läuft keiner. Lehnt
+            # die PS5 die Ports ab, käme das auch so heraus; manche verwerfen Verbindungen zu geschlossenen Ports aber
+            # stumm - ohne diese Prüfung liefe die Anfrage dann in die Zeitüberschreitung, und "ELF senden" hielte den
+            # Zustand für unklar
             raise Refused(_("Auf {host} läuft kein Formatierer (Ports {first} bis {last}).", host=self.host,
                             first=ps5_discovery.API_PORTS[0], last=ps5_discovery.API_PORTS[-1]))
 
