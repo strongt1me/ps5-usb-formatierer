@@ -90,8 +90,11 @@ def build(out_dir, langs=LANGS, exe=None):
                    "--disable-extensions", "--disable-sync", f"--user-data-dir={os.path.join(work, 'profile-' + lang)}",
                    "--no-pdf-header-footer", "--print-to-pdf-no-header", "--run-all-compositor-stages-before-draw",
                    "--virtual-time-budget=10000", f"--print-to-pdf={pdf}", pathlib.Path(src).as_uri()]
-            if sys.platform.startswith("linux") and os.geteuid() == 0:
-                cmd.insert(1, "--no-sandbox")   # als root startet Chromium sonst nicht
+            # ohne Sandbox: als root startet Chromium sonst nicht, und die GitHub-Runner (Ubuntu 24.04) verbieten die
+            # Benutzer-Namensräume, die sie braucht (Edge bricht dort mit "msedge-sandbox ... mode 4755" ab). Gedruckt
+            # wird nur die eigene, lokale Hilfe ohne Netz.
+            if sys.platform.startswith("linux") and (os.geteuid() == 0 or os.environ.get("GITHUB_ACTIONS") == "true"):
+                cmd.insert(1, "--no-sandbox")
             r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=300)
             data = open(pdf, "rb").read() if os.path.isfile(pdf) else b""
             if not data.startswith(b"%PDF") or len(data) < 20000:
