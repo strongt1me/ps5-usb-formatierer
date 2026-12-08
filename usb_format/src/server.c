@@ -452,15 +452,27 @@ static int memo_same(int i, const usbdev_t *d) {
     return strcmp(shown_memo[i].name, d->name) == 0;
 }
 
-/* Eintrag von d: zuerst einer mit demselben daN, sonst einer, den in dieser Liste noch kein anderer Stick hat - zwei
- * baugleiche Sticks mit derselben Seriennummer und Größe bekommen so zwei Einträge statt einen gemeinsamen Namen.
- * exact = nur Einträge mit demselben daN. */
+/* Geräteliste, die shown_assign gerade verteilt (sonst assign_n = 0) */
+static const usbdev_t *assign_devs;
+static int assign_n;
+
+/* Eintrag i gehört einem anderen Stick dieser Liste: der steckt noch am selben daN und passt dazu */
+static int memo_owned(int i, const usbdev_t *d) {
+    for (int j = 0; j < assign_n; j++)
+        if (&assign_devs[j] != d && !strcmp(assign_devs[j].name, shown_memo[i].name) && memo_same(i, &assign_devs[j]))
+            return 1;
+    return 0;
+}
+
+/* Eintrag von d: zuerst einer mit demselben daN, sonst einer, den in dieser Liste noch kein anderer Stick hat oder
+ * bekommt - zwei baugleiche Sticks mit derselben Seriennummer und Größe bekommen so zwei Einträge statt einen
+ * gemeinsamen Namen. exact = nur Einträge mit demselben daN. */
 static int memo_find_ex(const usbdev_t *d, int exact) {
     int any = -1;
     for (int i = 0; i < SHOWN_MAX; i++) {
         if (!memo_same(i, d)) continue;
         if (!strcmp(shown_memo[i].name, d->name)) return i;
-        if (!exact && any < 0 && shown_memo[i].seen != shown_pass) any = i;
+        if (!exact && any < 0 && shown_memo[i].seen != shown_pass && !memo_owned(i, d)) any = i;
     }
     return any;
 }
@@ -524,6 +536,8 @@ static void shown_assign(const usbdev_t *devs, int n) {
     if (n > MAX_DEVS) n = MAX_DEVS;
     pthread_mutex_lock(&shown_lock);
     shown_pass++;
+    assign_devs = devs;
+    assign_n = n;
     for (int i = 0; i < n; i++) todo[i] = 1;
     for (int exact = 1; exact >= 0; exact--)   /* eingebundene: erst die am selben daN, sonst nähme ein Zwilling deren Eintrag */
         for (int i = 0; i < n; i++)
@@ -540,6 +554,7 @@ static void shown_assign(const usbdev_t *devs, int n) {
         }
     for (int i = 0; i < n; i++)
         if (todo[i]) memo_put_free(&devs[i]);
+    assign_n = 0;
     pthread_mutex_unlock(&shown_lock);
 }
 
@@ -550,10 +565,16 @@ static int scan_devs(usbdev_t *out, int max) {
     return n;
 }
 
-/* Stick nach dem Neu-Anmelden (anderes daN möglich): Namen mitnehmen - ohne Seriennummer hängt er am Gerätenamen */
+/* Stick nach dem Neu-Anmelden (anderes daN möglich): Namen mitnehmen - ohne Seriennummer hängt er am Gerätenamen.
+ * Ein älterer Eintrag am neuen daN (dieser Stick oder ein Zwilling, nicht in der letzten Liste) ist veraltet und weicht;
+ * nur ein Eintrag eines Sticks, der in der letzten Liste an diesem daN stand, behält ihn. */
 static void shown_follow(const usbdev_t *old, const usbdev_t *fresh) {
     pthread_mutex_lock(&shown_lock);
-    int slot = memo_find(old), other = memo_find(fresh);
+    int slot = memo_find(old), other = memo_find_ex(fresh, 1);
+    if (slot >= 0 && other >= 0 && other != slot && shown_memo[other].seen != shown_pass) {
+        shown_memo[other].shown[0] = 0;
+        other = -1;
+    }
     if (slot >= 0 && (other < 0 || other == slot)) {
         snprintf(shown_memo[slot].name, sizeof(shown_memo[slot].name), "%s", fresh->name);
         snprintf(shown_memo[slot].ident, sizeof(shown_memo[slot].ident), "%s", fresh->ident);

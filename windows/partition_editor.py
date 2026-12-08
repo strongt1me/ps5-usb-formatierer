@@ -239,6 +239,9 @@ class PartitionEditor(ttk.Frame):
             self._col_base[c] = width
             self.tree.column(c, width=width, minwidth=width if c == "nr" else 30, anchor=anchor, stretch=c != "nr")
         self.tree.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        self._fit_width = 0
+        # neue Breite (Fenstergröße, erstes Anzeigen): Spalten neu aufteilen
+        self.tree.bind("<Configure>", lambda e: e.width != self._fit_width and self._fit_columns())
         self.tree.bind("<Double-1>", lambda e: self.edit())
         self.tree.bind("<<TreeviewSelect>>", lambda e: (self._buttons(), self._draw()))
         row = ttk.Frame(self)   # Knöpfe unter der Tabelle statt daneben (auch das hält den Bereich schmal)
@@ -335,10 +338,18 @@ class PartitionEditor(ttk.Frame):
         f = tkfont.nametofont("TkDefaultFont")
         gap = ui_theme.px(16)
         rows = [self.tree.item(k, "values") for k in self.tree.get_children()]
-        for n, c in enumerate(self.tree["columns"]):
-            need = max([f.measure(str(r[n])) + gap for r in rows if n < len(r)] + [self._col_base[c]])
+        cols = self.tree["columns"]
+        need = {c: max([f.measure(str(r[n])) + gap for r in rows if n < len(r)] + [self._col_base[c]])
+                for n, c in enumerate(cols)}
+        # passt nicht alles hinein, gibt eine lange Bezeichnung (bis 32 Zeichen) nach - sonst schöbe Tk die Spalten
+        # rechts davon zusammen und schnitte Einheit und Typ ab
+        self._fit_width = self.tree.winfo_width() if self.tree.winfo_ismapped() else self.tree.winfo_reqwidth()
+        over = sum(need.values()) - (self._fit_width - ui_theme.px(4))
+        if over > 0:
+            need["label"] = max(self._col_base["label"], need["label"] - over)
+        for c in cols:
             # genau auf den Bedarf (auch kleiner): den übrigen Platz verteilt Tk gleichmäßig auf die dehnbaren Spalten
-            self.tree.column(c, width=need, minwidth=need if c == "fs" else self.tree.column(c, "minwidth"))
+            self.tree.column(c, width=need[c], minwidth=need[c] if c == "fs" else self.tree.column(c, "minwidth"))
 
     def valid(self):
         return bool(self.dev) and not self.error and len(self.sizes) == len(self.parts)

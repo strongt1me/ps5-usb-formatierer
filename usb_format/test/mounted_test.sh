@@ -105,6 +105,35 @@ sleep 0.5
 same "Zwillinge, mittlerer eingebunden (usb1)" "$(names)" "da0=usb0 da1=usb1 da2=usb2"
 kill $PID5; wait $PID5 2>/dev/null
 
+# Nach dem Neu-Anmelden unter dem daN eines abgezogenen Zwillings: Meldungen nennen weiter den eigenen Namen (usb0)
+USBFMT_IMAGES="$W/t0.img:$W/t1.img:$W/t2.img" USBFMT_MOUNTED="1,0,0" USBFMT_REPLUG_AS=da2 "$W/srv" >"$W/log5" 2>&1 &
+PID5=$!
+sleep 0.5
+same "Zwillinge, erster eingebunden" "$(names)" "da0=usb0 da1=usb1 da2=usb2"
+mv "$W/t2.img" "$W/t2.off"
+same "Zwillinge, dritter abgezogen" "$(names)" "da0=usb0 da1=usb1"
+expect "Zwilling mit replug angenommen" \
+    "$(post "{\"device\":\"da0\",\"fs\":\"exfat\",\"size\":$((64 << 20)),\"replug\":true}" format)" 202
+wait_done "Zwilling nach dem Neu-Anmelden als da2 formatiert" true
+grep -q "usb0 erfolgreich formatiert" "$W/body" && echo "OK      Meldung nennt usb0, nicht den Namen des abgezogenen Zwillings" \
+    || { echo "FEHLER  Meldung nennt nicht usb0: $(cat "$W/body")"; fails=$((fails+1)); }
+kill $PID5; wait $PID5 2>/dev/null
+mv "$W/t2.off" "$W/t2.img"
+
+# Ein eingebundener Zwilling nimmt einem freien, der an seinem daN geblieben ist, den Namen nicht weg
+truncate -s 32M "$W/p.img" "$W/q.img"   # p, q: andere Sticks (Seriennummer = Dateiname)
+truncate -s 64M "$W/z0.img" "$W/z1.off"
+echo ZWILLING2 >"$W/z0.img.ident"; echo ZWILLING2 >"$W/z1.img.ident"
+USBFMT_IMAGES="$W/p.img:$W/q.img:$W/z0.img:$W/z1.img" USBFMT_MOUNTED="0,1,0" "$W/srv" >"$W/log5" 2>&1 &
+PID5=$!
+sleep 0.5
+same "Zwilling frei neben zwei anderen" "$(names)" "da0=usb0 da1=usb1 da2=usb2"
+mv "$W/p.img" "$W/p.off"; mv "$W/q.img" "$W/q.off"
+same "die anderen abgezogen: der Zwilling behält usb2" "$(names)" "da0=usb2"
+mv "$W/z1.off" "$W/z1.img"
+same "zweiter Zwilling eingebunden: der erste behält usb2" "$(names)" "da0=usb2 da1=usb1"
+kill $PID5; wait $PID5 2>/dev/null
+
 echo
 [ $fails -eq 0 ] && echo "Alle Tests bestanden." || echo "$fails Test(s) fehlgeschlagen."
 exit $((fails > 0))

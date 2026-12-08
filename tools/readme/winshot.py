@@ -71,28 +71,31 @@ def _grab(hwnd):
     gdi32.DeleteDC(mdc)
     user32.ReleaseDC(hwnd, wdc)
     im = Image.frombuffer("RGB", (w, h), buf, "raw", "BGRX", 0, 1)
-    # GetWindowRect zählt die unsichtbaren Ziehränder mit (links, rechts, unten) - PrintWindow zeichnet das Fenster oben
-    # links, der Rest blieb schwarz: auf den sichtbaren Rahmen zuschneiden (DWMWA_EXTENDED_FRAME_BOUNDS)
+    # GetWindowRect zählt die unsichtbaren Ziehränder mit (links, rechts, unten); PrintWindow zeichnet das Fenster an
+    # seiner Stelle darin, die Ränder bleiben schwarz: auf den sichtbaren Rahmen zuschneiden (DWMWA_EXTENDED_FRAME_BOUNDS,
+    # um den Versatz der Ränder verschoben - sonst fehlt rechts ein Streifen des Fensters)
     vis = wintypes.RECT()
     if dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(vis), ctypes.sizeof(vis)) == 0:
+        dx, dy = vis.left - r.left, vis.top - r.top
         vw, vh = vis.right - vis.left, vis.bottom - vis.top
-        if 0 < vw <= w and 0 < vh <= h:
-            im = im.crop((0, 0, vw, vh))
+        if dx >= 0 and dy >= 0 and 0 < vw and dx + vw <= w and 0 < vh and dy + vh <= h:
+            im = im.crop((dx, dy, dx + vw, dy + vh))
     return im.crop(_dark_trim(im))
 
 
 def _dark_trim(im, title=45):
-    """Ränder, die unterhalb der Titelleiste ganz schwarz sind (PrintWindow setzt den Inhalt um den Ziehrand versetzt)"""
+    """Ränder, die unterhalb der Titelleiste reines Schwarz sind (übrig, wenn der sichtbare Rahmen nicht bekannt war).
+    Nur echtes Schwarz: ein sehr dunkles Design (Spalten in fast schwarz) bleibt so ganz."""
     w, h = im.size
     if w < 100 or h < title + 50:   # zu klein für Ränder - grab_window verwirft es ohnehin
         return 0, 0, w, h
     px = im.load()
 
     def dark_col(x):
-        return all(sum(px[x, y]) < 40 for y in range(title, h - 2, 7))
+        return all(max(px[x, y]) <= 2 for y in range(title, h - 2, 7))
 
     def dark_row(y):
-        return all(sum(px[x, y]) < 40 for x in range(20, w - 20, 7))
+        return all(max(px[x, y]) <= 2 for x in range(20, w - 20, 7))
     left, right, bottom = 0, w, h
     while left < 40 and dark_col(left):
         left += 1

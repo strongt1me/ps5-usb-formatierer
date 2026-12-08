@@ -305,17 +305,27 @@ typedef struct {
 typedef int (*fn_shellui_init_t)(void);
 typedef int (*fn_shellui_uri_t)(const char *, shellui_uri_param_t *);
 static pthread_mutex_t close_lock = PTHREAD_MUTEX_INITIALIZER;
-static time_t g_close_at;   /* Start des laufenden Aufrufs, 0 = keiner; hängt die Shell, gilt er nach 10 s als vorbei */
+static unsigned g_close_gen;   /* Nummer des laufenden Aufrufs, 0 = keiner */
+static time_t g_close_at;      /* dessen Start (monotone Uhr); hängt die Shell, gilt er nach 10 s als vorbei */
 
-static void close_done(void) {
+/* Aufruf gen ist fertig - ein abgelöster, der erst spät zurückkommt, gibt den neueren nicht frei */
+static void close_done(unsigned gen) {
     pthread_mutex_lock(&close_lock);
-    g_close_at = 0;
+    if (g_close_gen == gen) g_close_gen = 0;
     pthread_mutex_unlock(&close_lock);
+}
+
+static time_t mono_sec(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec;
 }
 
 static void *close_browser_thread(void *arg) {
     static int ready;
-    uint32_t uid = (uint32_t)(uintptr_t)arg;
+    uint64_t a = (uint64_t)(uintptr_t)arg;   /* Aufrufnummer << 32 | Benutzer */
+    uint32_t uid = (uint32_t)a;
+    unsigned gen = (unsigned)(a >> 32);
     usleep(200 * 1000);
     fn_shellui_init_t init = (fn_shellui_init_t)dynsym("libSceShellUIUtil.sprx", "sceShellUIUtilInitialize");
     fn_shellui_uri_t launch = (fn_shellui_uri_t)dynsym("libSceShellUIUtil.sprx", "sceShellUIUtilLaunchByUri");
@@ -327,7 +337,7 @@ static void *close_browser_thread(void *arg) {
     int rc = launch ? launch("pshomeui:navigateToHome?bootCondition=psButton", &prm) : -1;
     printf("[usbfmt] Browser schliessen (Startbildschirm, Benutzer 0x%08x): 0x%08x\n", (unsigned)uid, (unsigned)rc);
     fflush(stdout);
-    close_done();
+    close_done(gen);
     return NULL;
 }
 
@@ -350,15 +360,22 @@ int plat_close_browser(char *err, size_t errlen) {
         snprintf(err, errlen, "%s", T("Der Browser lässt sich gerade nicht schließen – bitte über die PS-Taste."));
         return -1;
     }
+    static unsigned next_gen;
+    unsigned gen = 0;
     pthread_mutex_lock(&close_lock);
-    time_t now = time(NULL);
-    int busy = g_close_at && now - g_close_at < 10;
-    if (!busy) g_close_at = now;
+    time_t now = mono_sec();
+    int busy = g_close_gen && now - g_close_at < 10;
+    if (!busy) {
+        if (!++next_gen) next_gen = 1;
+        gen = g_close_gen = next_gen;
+        g_close_at = now;
+    }
     pthread_mutex_unlock(&close_lock);
     if (busy) return 0;   /* läuft schon */
     pthread_t t;
-    if (pthread_create(&t, NULL, close_browser_thread, (void *)(uintptr_t)uid) != 0) {
-        close_done();
+    uint64_t arg = (uint64_t)gen << 32 | (uint32_t)uid;
+    if (pthread_create(&t, NULL, close_browser_thread, (void *)(uintptr_t)arg) != 0) {
+        close_done(gen);
         snprintf(err, errlen, "%s", T("Der Browser lässt sich gerade nicht schließen – bitte über die PS-Taste."));
         return -1;
     }

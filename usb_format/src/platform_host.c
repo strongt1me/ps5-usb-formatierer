@@ -132,6 +132,8 @@ int plat_wait_replug(const usbdev_t *d, usbdev_t *out, progress_fn progress, vol
     progress("Stick jetzt wieder einstecken", 0);
     *out = *d;
     out->nmounts = 0;
+    const char *as = getenv("USBFMT_REPLUG_AS");   /* Test: meldet sich unter diesem daN neu an (die PS5 vergibt manchmal ein anderes) */
+    if (as) snprintf(out->name, sizeof(out->name), "%s", as);
     return plat_open_rw(out, err, errlen);
 }
 
