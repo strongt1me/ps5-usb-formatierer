@@ -4576,5 +4576,11 @@
   "it": "Sulla porta {port} risponde un altro programma, non il formattatore.",
   "es": "En el puerto {port} responde otro programa, no el formateador.",
   "fr": "Sur le port {port} répond un autre programme, pas le formateur."
+ },
+ "Auf {host} läuft kein Formatierer (Ports {first} bis {last}).": {
+  "en": "No formatter is running on {host} (ports {first} to {last}).",
+  "it": "Su {host} non è in esecuzione nessun formattatore (porte da {first} a {last}).",
+  "es": "En {host} no se está ejecutando ningún formateador (puertos {first} a {last}).",
+  "fr": "Aucun formateur ne tourne sur {host} (ports {first} à {last})."
  }
 }

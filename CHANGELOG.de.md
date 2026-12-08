@@ -6,6 +6,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- PC-Programm und `tools/ps5_deploy.py`: Auf einer PS5, die Verbindungen zu geschlossenen Ports stumm verwirft, statt sie abzulehnen, meldete „ELF senden“ „antwortet nicht (Port 8190)“, und `update` brach mit „Zustand unklar“ ab, obwohl kein Formatierer lief – die ELF wurde nicht gesendet. Ein Port, der die Verbindung nicht annimmt, gilt jetzt als frei; ob die PS5 selbst erreichbar ist, zeigt ihr ELF-Loader (Port 9021). Der Formatierer auf der PS5 war nicht betroffen.
+
 ## [2.6.78] – 2026-12-08
 
 ### Hinzugefügt

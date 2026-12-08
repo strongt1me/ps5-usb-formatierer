@@ -425,5 +425,61 @@ try:
 except OSError:
     pass
 
+# Suche des Formatierers, wenn die PS5 Verbindungen zu geschlossenen Ports stumm verwirft, statt sie abzulehnen (so
+# eine PS5 im Test: 192.0.2.94, nichts davon geht ins Netz): Das heißt "kein Formatierer", sofern der ELF-Loader
+# annimmt - sonst ist die PS5 selbst nicht erreichbar, und der Zustand bleibt unklar
+import ps5_discovery  # noqa: E402
+
+PS5 = "192.0.2.94"
+real_cc = socket.create_connection
+listeners = {}
+for name in ("loader", "quiet"):   # quiet: nimmt an, antwortet aber nie
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen(16)
+    listeners[name] = s
+net = {"loader": True, "quiet": None}
+
+
+def fake_cc(addr, timeout=None, *a, **k):
+    if addr[0] != PS5:
+        return real_cc(addr, timeout, *a, **k)
+    port = addr[1]
+    if port == uf.LOADER_PORT and net["loader"]:
+        return real_cc(("127.0.0.1", listeners["loader"].getsockname()[1]), timeout)
+    if port == net["quiet"]:
+        return real_cc(("127.0.0.1", listeners["quiet"].getsockname()[1]), timeout)
+    raise TimeoutError("timed out")   # wie die PS5: das SYN verschwindet, keine Ablehnung
+
+
+old_port, uf.API_PORT = uf.API_PORT, ps5_discovery.API_PORTS[0]
+socket.create_connection = fake_cc
+try:
+    check(ps5_discovery.port_state(PS5, 8190) == "free", "verworfene Verbindung: Port gilt als frei, nicht als still")
+    net["quiet"] = 8190
+    check(ps5_discovery.port_state(PS5, 8190) == "silent", "nimmt an, antwortet aber nicht: still")
+    net["quiet"] = None
+    t = time.time()
+    try:
+        uf.Api(PS5).status()
+        check(False, "alle Ports verworfen, ELF-Loader da: kein Formatierer (Refused)")
+    except uf.Refused as e:
+        check(PS5 in str(e) and time.time() - t < 3, "alle Ports verworfen, ELF-Loader da: kein Formatierer (Refused)", e)
+    except Exception as e:
+        check(False, "alle Ports verworfen, ELF-Loader da: kein Formatierer (Refused)", repr(e))
+    net["loader"] = False
+    try:
+        uf.Api(PS5).status()
+        check(False, "PS5 gar nicht erreichbar: Zustand unklar (kein Refused)")
+    except uf.Refused as e:
+        check(False, "PS5 gar nicht erreichbar: Zustand unklar (kein Refused)", repr(e))
+    except ConnectionError:
+        check(True, "PS5 gar nicht erreichbar: Zustand unklar (kein Refused)")
+finally:
+    socket.create_connection = real_cc
+    uf.API_PORT = old_port
+    for s in listeners.values():
+        s.close()
+
 print("Alle App-Logik-Tests bestanden." if not fails else "%d Fehler" % fails)
 sys.exit(1 if fails else 0)

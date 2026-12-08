@@ -64,6 +64,20 @@ import ps5_deploy as d
 d.API_PORT, d.API_PORTS = $P, $PORTS
 st = d.port_states('127.0.0.1')
 print(st[$P], st[$((P + 1))], d.find_port('127.0.0.1'), d.api('127.0.0.1', '/api/info')['port'])")" "other ours $((P + 1)) $((P + 1))"
+# eine PS5, die Verbindungen zu geschlossenen Ports stumm verwirft, statt sie abzulehnen (192.0.2.94, geht nicht ins
+# Netz): Die Ports gelten als frei, nicht als "still" - sonst bräche update mit "Zustand unklar" ab
+chk "Deploy-Werkzeug: verworfene Verbindungen heißen frei" "$(python3 -c "
+import socket, sys, time; sys.path.insert(0, '../tools')
+import ps5_deploy as d
+real = socket.create_connection
+def cc(addr, *a, **k):
+    if addr[0] == '192.0.2.94':
+        raise TimeoutError('timed out')
+    return real(addr, *a, **k)
+socket.create_connection = cc
+t = time.time()
+st = d.port_states('192.0.2.94')
+print(sorted(set(st.values())), d.api('192.0.2.94', '/api/info'), time.time() - t < 3)")" "['free'] None True"
 
 # der fremde Server endet, P ist wieder frei: ein dritter Start darf trotzdem nicht auf P starten (sonst liefen zwei)
 kill "${PIDS%% *}" 2>/dev/null

@@ -87,14 +87,14 @@ def port_open(host, port, timeout=2):
 
 def port_state(host, port):
     """"ours" = dort läuft ein Formatierer (Kennzeile X-USB-Formatter, zur Sicherheit auch an seiner
-    Content-Security-Policy oder an /api/info), "free" = niemand, "other" = ein anderes Programm, "silent" = nimmt an,
-    antwortet nicht"""
+    Content-Security-Policy oder an /api/info), "free" = niemand nimmt an, "other" = ein anderes Programm, "silent" =
+    nimmt an, antwortet nicht"""
     try:
         socket.create_connection((host, port), timeout=1).close()
-    except ConnectionRefusedError:
-        return "free"
     except OSError:
-        return "silent" if port == API_PORT else "free"
+        # abgelehnt oder gar keine Antwort: Manche PS5 verwerfen Verbindungen zu geschlossenen Ports stumm, statt sie
+        # abzulehnen - ein Formatierer nähme dagegen sofort an (das erledigt der Kernel, auch wenn er viel zu tun hat)
+        return "free"
     conn = http.client.HTTPConnection(host, port, timeout=5)
     try:
         conn.request("GET", "/api/info")
@@ -139,7 +139,7 @@ def api(host, path, body=None, timeout=10):
     data = json.dumps(body).encode() if body is not None else None
     states = None if host in _found_port else port_states(host)
     port = find_port(host, states)
-    if port is None and states[API_PORT] == "other":   # ein anderes Programm auf 8190: läuft nicht
+    if port is None and states[API_PORT] != "silent":   # 8190 zu oder ein anderes Programm darauf: läuft nicht
         return None
     req = urllib.request.Request(f"http://{host}:{port or API_PORT}{path}", data=data,
                                  headers={"Content-Type": "application/json"} if data else {})

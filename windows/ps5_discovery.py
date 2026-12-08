@@ -164,14 +164,15 @@ API_PORTS = range(8190, 8200)
 
 def port_state(ip, port, timeout=0.6):
     """Was lauscht auf ip:port? "ours" = ein Formatierer (Kennzeile X-USB-Formatter, zur Sicherheit auch an seiner
-    Content-Security-Policy oder an /api/info), "free" = niemand, "other" = ein anderes Programm, "silent" = nimmt an,
-    antwortet aber nicht in 3 s (vielleicht ein Formatierer, der gerade viel zu tun hat)"""
+    Content-Security-Policy oder an /api/info), "free" = niemand nimmt an, "other" = ein anderes Programm, "silent" =
+    nimmt an, antwortet aber nicht in 3 s (vielleicht ein Formatierer, der gerade viel zu tun hat)"""
     try:
         socket.create_connection((ip, port), timeout=timeout).close()
-    except ConnectionRefusedError:
-        return "free"
     except OSError:
-        return "free" if port != API_PORTS[0] else "silent"   # erster Port still: eher ein langsamer Formatierer
+        # abgelehnt oder gar keine Antwort: Manche PS5 lehnen Verbindungen zu geschlossenen Ports nicht ab, sondern
+        # verwerfen sie stumm - ein Formatierer nähme dagegen sofort an (das erledigt der Kernel, auch wenn er
+        # gerade viel zu tun hat). Ob die PS5 selbst erreichbar ist, sagt das nicht (dafür: ELF-Loader, FTP)
+        return "free"
     conn = http.client.HTTPConnection(ip, port, timeout=3)
     try:
         conn.request("GET", "/api/info")
