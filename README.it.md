@@ -164,6 +164,7 @@ Tutti i file sono nell'[ultima release](../../releases/latest). Le novità di og
 | `USB-Formatierer.exe` | **Programma Windows senza funzioni PS5:** tutti i file system, partizioni e modalità esperto. |
 | `PS5-USB-Formatierer-x86_64.AppImage`<br>`USB-Formatierer-x86_64.AppImage` | **Gli stessi due programmi per Linux** come AppImage: rendilo eseguibile (`chmod +x`) e avvialo – nessuna installazione. Per ARM64 (ad es. Raspberry Pi 4/5) usa i file con `aarch64`. |
 | `PS5-USB-Formatierer-linux-x86_64.tar.gz`<br>`USB-Formatierer-linux-x86_64.tar.gz` | Gli stessi programmi Linux come archivio: estrai e avvia (anche come `aarch64`). |
+| `USB-Formatierer-Guide-it.pdf`<br>(anche `-de`, `-en`, `-es`, `-fr`) | **La guida in PDF** in tutte e cinque le lingue – con la risoluzione dei problemi. |
 | `SHA256SUMS` | **Checksum di tutti i file** per controllare i download: `sha256sum -c --ignore-missing SHA256SUMS` (Windows: `certutil -hashfile <file> SHA256`). |
 
 **Requisiti:** una PS5 con jailbreak attivo ed ELF loader (firmware da 1.00 a 14.22 grazie al PS5 Payload SDK 0.50, testato con 12.00); ShadowMountPlus per il riquadro app e per eliminare i giochi. Windows 10 o 11 (64 bit); per formattare sul PC, Windows chiede una volta i diritti di amministratore. Linux (x86_64 o ARM64): per formattare, il sistema chiede la password di amministratore (pkexec/polkit); NTFS, FAT16 ed ext li scrivono gli strumenti di sistema di `ntfs-3g`, `dosfstools` ed `e2fsprogs`.
@@ -171,13 +172,16 @@ Tutti i file sono nell'[ultima release](../../releases/latest). Le novità di og
 ## 🚀 Avvio rapido
 
 1. **Installa:** copia la cartella `PPSA86920` dello ZIP in `/data/homebrew/` sulla PS5.
-2. **Avvia:** carica il jailbreak e apri il riquadro **USB-Formatierer**. L'interfaccia compare nel browser della PS5 – con il codice QR o su `http://<IP-PS5>:8090` anche su smartphone o PC. Senza riquadro: nel programma per PC «PS5-USB-Formatierer» fai clic su **Invia ELF**.
+2. **Avvia:** carica il jailbreak e apri il riquadro **USB-Formatierer**. L'interfaccia compare nel browser della PS5 – con il codice QR o su `http://<IP-PS5>:8190` anche su smartphone o PC (se la porta è occupata: dalla 8191 alla 8199 – la notifica «pronto» indica l'indirizzo). Senza riquadro: nel programma per PC «PS5-USB-Formatierer» fai clic su **Invia ELF**.
 3. **Formatta:** scegli l'unità, imposta file system ed etichetta, premi **Formatta** – fatto.
+
+> [!IMPORTANT]
+> **Nuova porta: 8190 invece di 8090.** Fino alla versione 2.6.77 il formattatore usava la porta 8090. Aggiorna i segnalibri e anche il programma per PC – le versioni precedenti cercano solo sulla 8090. Spegni un vecchio formattatore ancora in esecuzione prima di inviare la nuova versione (o riavvia la PS5).
 
 > [!WARNING]
 > Durante l'uso non scollegare né ricollegare unità USB alla PS5. La PS5 le collega ai giochi e alle app in esecuzione – dopo spesso questi ripartono solo dopo un riavvio della console. Scollega solo quando il formattatore te lo chiede esplicitamente.
 
-Il pulsante **Aiuto** apre la guida dettagliata in cinque lingue – nell'interfaccia web e nei programmi per PC.
+Il pulsante **Aiuto** apre la guida dettagliata in cinque lingue – nell'interfaccia web e nei programmi per PC; ogni release la contiene anche in PDF.
 
 ## 🖼️ Schermate
 

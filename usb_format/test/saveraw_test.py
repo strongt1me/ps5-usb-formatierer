@@ -328,7 +328,7 @@ try:
     st, h = req("GET", "/api/history")
     kinds = [e.get("kind") for e in (h.get("entries") or h.get("history") or [])] if isinstance(h, dict) else []
     check("Verlauf kennt die neuen Aufträge", {"save_raw_backup", "save_raw_verify", "save_raw_restore"} <= set(kinds), str(kinds[:12]))
-    # 11: ProsperoEden (Switch-Emulator) wie im Cooling Center: ein erfundener Benutzer 00000000 mit einem Titel PPSA99008,
+    # 11: ProsperoEden wie im Cooling Center: ein erfundener Benutzer 00000000 mit einem Titel PPSA99008,
     # gewöhnliche Dateien unter <Emulator>/user/nand/user/save/0000000000000000 - sichern und zurückspielen ja, "Als ZIP" nicht
     PEU, PEI = "00000000", "PPSA99008"
     st, j = req("GET", "/api/saves")
@@ -344,7 +344,7 @@ try:
     st, j = req("GET", "/api/saves")
     pe = [x for x in j.get("saves", []) if x["key"] == "prosperoeden"]
     check("Liste: ein Eintrag für ProsperoEden", len(pe) == 1 and pe[0]["uid"] == PEU and pe[0]["title_id"] == PEI and
-          pe[0]["platform"] == "Switch" and pe[0]["size"] == 4096 + 1500 and pe[0]["username"] == "ProsperoEden (Switch-Emulator)", str(pe))
+          pe[0]["platform"] == "ProsperoEden" and pe[0]["size"] == 4096 + 1500 and pe[0]["username"] == "ProsperoEden", str(pe))
     st, r0 = req("POST", "/api/saves/backup", {"root": W, "keys": "prosperoeden"})
     check("Als ZIP: 403 mit Grund", st == 403 and "ProsperoEden" in r0.get("error", ""), f"{st} {r0}")
     st, r0 = req("GET", "/api/saves/download?keys=prosperoeden")
@@ -359,8 +359,8 @@ try:
     new = sorted(set(os.listdir(BASE)) - nb)
     P1 = os.path.join(BASE, new[0]) if len(new) == 1 else ""
     mp = json.load(open(os.path.join(P1, "manifest.json"), encoding="utf-8")) if P1 else {}
-    check("... Benutzer und Titel wie das Cooling Center", mp.get("users") == [{"uid": PEU, "name": "ProsperoEden (Switch-Emulator)"}] and
-          [(t["uid"], t["id"], t["platform"], t["name"]) for t in mp.get("titles", [])] == [(PEU, PEI, "Switch", "ProsperoEden")],
+    check("... Benutzer und Titel wie das Cooling Center", mp.get("users") == [{"uid": PEU, "name": "ProsperoEden"}] and
+          [(t["uid"], t["id"], t["platform"], t["name"]) for t in mp.get("titles", [])] == [(PEU, PEI, "ProsperoEden", "ProsperoEden")],
           str({k: mp.get(k) for k in ("users", "titles")})[:400])
     prels = sorted(f["p"] for t in mp.get("titles", []) for f in t["files"])
     pre = f"home/{PEU}/prosperoeden/{PEI}/{prof}/{game}/"
@@ -395,6 +395,19 @@ try:
         ma = json.load(open(os.path.join(BASE, new[0], "manifest.json"), encoding="utf-8")) if len(new) == 1 else {}
         check("alle Titel sichern nimmt ProsperoEden mit", res.get("ok") is True and (PEU, PEI) in [(t["uid"], t["id"]) for t in ma.get("titles", [])] and
               any(u["uid"] == PEU for u in ma.get("users", [])), str(res)[:200])
+
+        # eine Sicherung von 2.6.77 nannte den Benutzer "ProsperoEden (Switch-Emulator)" mit Kennzeichen "Switch": gelistet wie neu
+        mpath = os.path.join(P1, "manifest.json")
+        old = json.load(open(mpath, encoding="utf-8"))
+        old["users"] = [{"uid": PEU, "name": "ProsperoEden (Switch-Emulator)"}]
+        for t in old["titles"]:
+            t["platform"] = "Switch"
+        with open(mpath, "w", encoding="utf-8") as f:
+            json.dump(old, f)
+        ob = [b for b in (listing().get("raw") or []) if b["path"] == P1]
+        check("ältere Sicherung: Benutzer und Kennzeichen ProsperoEden", len(ob) == 1 and
+              ob[0]["users"] == [{"uid": PEU, "name": "ProsperoEden"}] and
+              [(t["id"], t["platform"]) for t in ob[0]["titles"]] == [(PEI, "ProsperoEden")], str(ob)[:400])
     shutil.rmtree(PE)
 
 finally:

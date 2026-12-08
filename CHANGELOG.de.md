@@ -6,6 +6,15 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Die Anleitung (mit Hilfe bei Problemen) liegt jetzt jedem Release als PDF in allen fünf Sprachen der App bei: `USB-Formatierer-Guide-de.pdf`, `-en`, `-it`, `-es` und `-fr`.
+
+### Geändert
+
+- **Wichtig:** **Der Formatierer läuft jetzt auf Port 8190 statt 8090** – die Adresse ist `http://<PS5-IP>:8190`; Lesezeichen bitte anpassen. Nutzt ein anderes Programm auf der PS5 schon 8190, nimmt er den nächsten freien Port (8191, dann 8192 und so weiter bis 8199), statt nicht zu starten; die Meldung „bereit“ nennt die Adresse mit dem Port. **Auch das PC-Programm aktualisieren:** Ältere Fassungen suchen nur auf Port 8090 und finden den neuen Formatierer nicht. Läuft auf der PS5 noch ein alter Formatierer, ihn vorher ausschalten („Formatierer ausschalten“ in seiner Weboberfläche oder die PS5 neu starten) – sonst läuft er auf 8090 neben dem neuen weiter. Die App-Kachel, das PC-Programm (Verbinden und Suche im Netz) und `tools/ps5_deploy.py` suchen ihn auf 8190 bis 8199; läuft auf einem dieser Ports schon ein Formatierer, startet kein zweiter. Seine Antworten tragen die Kopfzeile `X-USB-Formatter`, daran ist er von anderen Programmen zu unterscheiden.
+- Spielstände: ProsperoEden steht jetzt einfach als „ProsperoEden“ in der Liste – als Benutzername und als Kennzeichen, wie im PS5 Cooling & System Center. Rohe Sicherungen von 2.6.77 werden genauso angezeigt.
+
 ### Behoben
 
 - Laufwerksnamen wie auf der PS5 (`usb0`, `usb1`) stehen jetzt auch bei Image-Sicherungen, unfertigen Sicherungen und Sicherungszielen auf einem gerade nicht eingesteckten Laufwerk sowie im Verlauf und in den Image-Listen des PC-Programms – dort stand noch der Gerätename (`da1`). Einträge im Verlauf von vor 2.6.75 behalten den alten Namen; er wurde damals nicht festgehalten.
@@ -14,7 +23,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ### Hinzugefügt
 
-- Spielstände: Die Spielstände des Switch-Emulators ProsperoEden (`/data/prosperoeden`) stehen als ein Eintrag „ProsperoEden“ mit dem Kennzeichen „Switch“ in der Liste, wie im PS5 Cooling & System Center. Sie werden mit der rohen Sicherung im selben Format gesichert und zurückgespielt (erfundener Benutzer `00000000`, Titel `PPSA99008`), samt Stand davor und Prüfung danach; „alles sichern“ nimmt sie mit. „Als ZIP“ wird für sie abgelehnt – es sind gewöhnliche Dateien.
+- Spielstände: Die Spielstände von ProsperoEden (`/data/prosperoeden`) stehen als ein Eintrag „ProsperoEden“ in der Liste, wie im PS5 Cooling & System Center. Sie werden mit der rohen Sicherung im selben Format gesichert und zurückgespielt (erfundener Benutzer `00000000`, Titel `PPSA99008`), samt Stand davor und Prüfung danach; „alles sichern“ nimmt sie mit. „Als ZIP“ wird für sie abgelehnt – es sind gewöhnliche Dateien.
 
 ### Geändert
 

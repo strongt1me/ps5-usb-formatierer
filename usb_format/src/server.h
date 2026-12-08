@@ -4,8 +4,14 @@
 #include <stddef.h>
 
 #ifndef SERVER_PORT
-#define SERVER_PORT 8090
+#define SERVER_PORT 8190
 #endif
+/* Ist SERVER_PORT von einem anderen Programm belegt, nimmt der Formatierer den nächsten freien bis SERVER_PORT_LAST
+ * (8190 bis 8199; bis 2.6.77 war es nur 8090). Starter, PC-Programm und tools/ps5_deploy.py suchen ihn auf denselben
+ * Ports (über /api/info). */
+#define SERVER_PORT_LAST (SERVER_PORT + 9)
+
+extern int server_port;   /* tatsächlich benutzter Port (main.c setzt ihn nach server_listen) */
 
 /* Version aus der Datei VERSION im Projekt (Makefile bzw. test/host_build.sh), über /api/info gemeldet */
 #ifndef USBFMT_VERSION

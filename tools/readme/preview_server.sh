@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lokaler Testserver auf Port 8090 mit nachgebauten Laufwerken für Vorschau-Bilder:
+# Lokaler Testserver auf Port 8190 mit nachgebauten Laufwerken für Vorschau-Bilder:
 #  da0 "Realtek RTL9210C NVME" eingebunden, mit Spielen, PKG und einem Duplikat
 #  da1 "VendorCo ProductCode" frei (No-Name-Stick)
 set -e

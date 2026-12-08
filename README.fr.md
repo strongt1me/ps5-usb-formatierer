@@ -164,6 +164,7 @@ Tous les fichiers se trouvent dans la [dernière version](../../releases/latest)
 | `USB-Formatierer.exe` | **Programme Windows sans fonctions PS5 :** tous les systèmes de fichiers, partitions et mode expert. |
 | `PS5-USB-Formatierer-x86_64.AppImage`<br>`USB-Formatierer-x86_64.AppImage` | **Les deux mêmes programmes pour Linux** en AppImage : le rendre exécutable (`chmod +x`) et le lancer – aucune installation. Pour ARM64 (p. ex. Raspberry Pi 4/5), les fichiers avec `aarch64`. |
 | `PS5-USB-Formatierer-linux-x86_64.tar.gz`<br>`USB-Formatierer-linux-x86_64.tar.gz` | Les mêmes programmes Linux en archive : décompresser et lancer (aussi en `aarch64`). |
+| `USB-Formatierer-Guide-fr.pdf`<br>(aussi `-de`, `-en`, `-it`, `-es`) | **Le guide en PDF** dans les cinq langues – avec l'aide en cas de problème. |
 | `SHA256SUMS` | **Sommes de contrôle de tous les fichiers** pour vérifier les téléchargements : `sha256sum -c --ignore-missing SHA256SUMS` (Windows : `certutil -hashfile <fichier> SHA256`). |
 
 **Prérequis :** une PS5 avec un jailbreak actif et un chargeur ELF (firmware 1.00 à 14.22 grâce au PS5 Payload SDK 0.50, testé avec 12.00) ; ShadowMountPlus pour la vignette de l'app et la suppression des jeux. Windows 10 ou 11 (64 bits) ; pour formater sur le PC, Windows demande une fois les droits d'administrateur. Linux (x86_64 ou ARM64) : pour formater, le système demande le mot de passe administrateur (pkexec/polkit) ; NTFS, FAT16 et ext sont écrits par les outils système de `ntfs-3g`, `dosfstools` et `e2fsprogs`.
@@ -171,13 +172,16 @@ Tous les fichiers se trouvent dans la [dernière version](../../releases/latest)
 ## 🚀 Démarrage rapide
 
 1. **Installer :** copiez le dossier `PPSA86920` du ZIP dans `/data/homebrew/` sur la PS5.
-2. **Lancer :** chargez le jailbreak et ouvrez la vignette **USB-Formatierer**. L'interface s'affiche dans le navigateur de la PS5 – via le code QR ou à l'adresse `http://<IP-PS5>:8090` aussi sur téléphone ou PC. Sans vignette : dans le programme PC « PS5-USB-Formatierer », cliquez sur **Envoyer l'ELF**.
+2. **Lancer :** chargez le jailbreak et ouvrez la vignette **USB-Formatierer**. L'interface s'affiche dans le navigateur de la PS5 – via le code QR ou à l'adresse `http://<IP-PS5>:8190` aussi sur téléphone ou PC (si le port est pris : 8191 à 8199 – la notification « prêt » indique l'adresse). Sans vignette : dans le programme PC « PS5-USB-Formatierer », cliquez sur **Envoyer l'ELF**.
 3. **Formater :** choisissez un lecteur, réglez le système de fichiers et le nom, appuyez sur **Formater** – c'est fait.
+
+> [!IMPORTANT]
+> **Nouveau port : 8190 au lieu de 8090.** Jusqu'à la version 2.6.77, le formateur utilisait le port 8090. Mettez à jour vos favoris ainsi que le programme PC – les versions antérieures ne cherchent que sur le 8090. Éteignez un ancien formateur encore en marche avant d'envoyer la nouvelle version (ou redémarrez la PS5).
 
 > [!WARNING]
 > Pendant l'utilisation, ne débranchez ni ne rebranchez aucun support USB sur la PS5. Elle les rattache aux jeux et applications en cours – ceux-ci ne redémarrent souvent qu'après un redémarrage de la console. Ne débranchez que si le formateur vous le demande expressément.
 
-Le bouton **Aide** ouvre le guide détaillé en cinq langues – dans l'interface web et dans les programmes PC.
+Le bouton **Aide** ouvre le guide détaillé en cinq langues – dans l'interface web et dans les programmes PC ; chaque version le contient aussi en PDF.
 
 ## 🖼️ Aperçus
 

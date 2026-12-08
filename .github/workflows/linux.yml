@@ -80,7 +80,7 @@ jobs:
           cd windows && python -m pyflakes usb_formatierer.py usb_standard.py standard_panel.py partition_editor.py \
             pc_common.py pc_linux.py fsinfo.py i18n.py ps5_discovery.py ui_theme.py ui_widgets.py ui_msgbox.py \
             tests/linux_ui_test.py tests/ps5_image_flow_test.py tests/pc_tools_test.py zsync_update.py tests/zsync_test.py
-          cd .. && python -m pyflakes tools/release.py tools/ps5_deploy.py tools/changelog.py tools/changelog_test.py \
+          cd .. && python -m pyflakes tools/release.py tools/ps5_deploy.py tools/changelog.py tools/changelog_test.py tools/guide_pdf.py \
             && python tools/ps5_deploy.py --help >/dev/null
 
       - name: Changelog (format, both languages, link references)
@@ -307,6 +307,8 @@ jobs:
           python3 -m playwright install --with-deps chromium
           bash test/host_build.sh /tmp/websrv -DSERVER_PORT=18124
           python3 test/web_smoke_test.py /tmp/websrv
+          # the guide as a PDF per language, as tools/release.py attaches it to every release
+          python3 ../tools/guide_pdf.py /tmp/guides
 
       - name: Payload tests (host)
         working-directory: usb_format
@@ -319,7 +321,7 @@ jobs:
           mkdir -p /tmp/san
           fails=0
           for t in test/run_tests.sh test/extfs_test.sh test/mounted_test.sh test/format_settings_test.sh \
-                   test/open_test.sh test/layout_test.sh test/devtest_test.sh test/library_test.sh test/fsck_test.sh \
+                   test/open_test.sh test/port_test.sh test/layout_test.sh test/devtest_test.sh test/library_test.sh test/fsck_test.sh \
                    test/features_test.sh test/delete_test.sh test/concurrency_test.sh test/parts_test.sh \
                    test/imgbak_test.sh test/backup_test.sh test/sha_test.sh test/tile_test.sh test/history_test.sh test/saves_test.sh test/saveraw_test.sh test/move_test.sh \
                    test/places_test.sh test/pkginfo_test.sh test/precheck_test.sh test/gverify_test.sh test/partials_test.sh test/orphans_test.sh test/manifest_test.sh test/compare_test.sh test/smp_test.sh test/toggle_test.sh test/fsread_fuzz.sh test/api_fuzz.sh \

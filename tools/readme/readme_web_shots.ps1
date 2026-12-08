@@ -8,7 +8,7 @@ $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
 $ua = 'Mozilla/5.0 (PlayStation; PlayStation 5/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'
 function Set-Server($body) {
     Invoke-RestMethod -Method Post -ContentType 'application/json' -Body ($body | ConvertTo-Json) `
-        http://127.0.0.1:8090/api/settings | Out-Null
+        http://127.0.0.1:8190/api/settings | Out-Null
 }
 function Shot($size, $file, $url, $extra, $profile) {
     $prof = Join-Path $s "edge_readme_$profile"

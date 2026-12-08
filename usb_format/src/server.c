@@ -1395,6 +1395,7 @@ static void respond_hdr(int c, int code, const char *ctype, const char *body, si
                      "Cache-Control: %s\r\nX-Content-Type-Options: nosniff\r\n"
                      "X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n"
                      "Cross-Origin-Resource-Policy: same-origin\r\n"
+                     "X-USB-Formatter: 1\r\n"   /* Kennung: main.c (Port belegt?), Starter und PC-Programm erkennen ihn daran */
                      /* nur eigene Inhalte (die Seite ist eine Datei mit eingebettetem Skript/Stil); nach außen nur
                         die Abfrage der neuesten Version bei GitHub (Hinweis unten auf der Seite) */
                      "Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; "
@@ -1937,7 +1938,7 @@ static void api_info(int c) {
     plat_local_ip(ip, sizeof(ip));
     sb_add(&b, "{\"ip\":");
     sb_str(&b, ip);
-    sb_add(&b, ",\"port\":%d,\"version\":", SERVER_PORT);
+    sb_add(&b, ",\"port\":%d,\"version\":", server_port);
     sb_str(&b, USBFMT_VERSION);
     sb_add(&b, "}");
     respond_json(c, 200, &b);
@@ -2272,7 +2273,7 @@ static void api_diag(int c, int is_post, const char *body) {
 /* Vom App-Starter (app/title/starter.c) aufgerufen: Web-UI im PS5-Browser öffnen */
 static void api_open(int c) {
     char url[64], err[160];
-    snprintf(url, sizeof(url), "http://127.0.0.1:%d/", SERVER_PORT);
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/", server_port);
     if (plat_open_browser(url, err, sizeof(err)) != 0) {
         respond_error(c, 500, err);
         return;
@@ -4209,8 +4210,8 @@ static void api_saves(int c) {
         if (saveraw_pe_measure(&pb, NULL, &pm)) {
             sb_add(&b, "%s{\"key\":\"" SAVERAW_PE_KEY "\",\"title_id\":\"" SAVERAW_PE_ID "\",\"title_name\":\"ProsperoEden\","
                        "\"save_dir\":\"\",\"uid\":\"" SAVERAW_PE_UID "\",\"username\":", ns ? "," : "");
-            sb_str(&b, T("ProsperoEden (Switch-Emulator)"));   /* wie SAVERAW_PE_NAME */
-            sb_add(&b, ",\"platform\":\"Switch\",\"size\":%llu,\"mtime\":%lld}", (unsigned long long)pb, pm);
+            sb_str(&b, SAVERAW_PE_NAME);
+            sb_add(&b, ",\"platform\":\"ProsperoEden\",\"size\":%llu,\"mtime\":%lld}", (unsigned long long)pb, pm);
         }
     }
     sb_add(&b, "]}");
@@ -7742,6 +7743,8 @@ static void handle(int c) {
 out:
     free(req);
 }
+
+int server_port = SERVER_PORT;
 
 int server_listen(int port) {
     int s = socket(AF_INET, SOCK_STREAM, 0), one = 1;

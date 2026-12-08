@@ -164,6 +164,7 @@ All files are in the [latest release](../../releases/latest). What changed in ea
 | `USB-Formatierer.exe` | **Windows program without PS5 features:** all file systems, partitions and expert mode. |
 | `PS5-USB-Formatierer-x86_64.AppImage`<br>`USB-Formatierer-x86_64.AppImage` | **The same two programs for Linux** as AppImage: make it executable (`chmod +x`) and start – no installation. For ARM64 (e.g. Raspberry Pi 4/5) use the files with `aarch64`. |
 | `PS5-USB-Formatierer-linux-x86_64.tar.gz`<br>`USB-Formatierer-linux-x86_64.tar.gz` | The same Linux programs as an archive: unpack and start (also as `aarch64`). |
+| `USB-Formatierer-Guide-en.pdf`<br>(also `-de`, `-it`, `-es`, `-fr`) | **The guide as a PDF** in all five languages – with troubleshooting. |
 | `SHA256SUMS` | **Checksums of all files** to check the downloads: `sha256sum -c --ignore-missing SHA256SUMS` (Windows: `certutil -hashfile <file> SHA256`). |
 
 **Requirements:** a PS5 with a running jailbreak and ELF loader (firmware 1.00 to 14.22 thanks to PS5 Payload SDK 0.50, tested with 12.00); ShadowMountPlus for the app tile and for deleting games. Windows 10 or 11 (64-bit); for formatting on the PC, Windows asks once for administrator rights. Linux (x86_64 or ARM64): for formatting, the system asks for the administrator password (pkexec/polkit); NTFS, FAT16 and ext are written by the system tools from `ntfs-3g`, `dosfstools` and `e2fsprogs`.
@@ -171,13 +172,16 @@ All files are in the [latest release](../../releases/latest). What changed in ea
 ## 🚀 Quick start
 
 1. **Install:** copy the folder `PPSA86920` from the ZIP to `/data/homebrew/` on the PS5.
-2. **Start:** load the jailbreak and open the **USB-Formatierer** tile. The interface appears in the PS5 browser – via QR code or at `http://<PS5-IP>:8090` also on your phone or PC. Without the tile: click **Send ELF** in the “PS5-USB-Formatierer” PC program.
+2. **Start:** load the jailbreak and open the **USB-Formatierer** tile. The interface appears in the PS5 browser – via QR code or at `http://<PS5-IP>:8190` also on your phone or PC (if the port is taken: 8191 to 8199 – the “ready” notification shows the address). Without the tile: click **Send ELF** in the “PS5-USB-Formatierer” PC program.
 3. **Format:** choose a drive, set the file system and label, press **Format** – done.
+
+> [!IMPORTANT]
+> **New port: 8190 instead of 8090.** Up to version 2.6.77 the formatter ran on port 8090. Update bookmarks and update the PC program as well – older versions only look on 8090. Turn off an old formatter that is still running before sending the new version (or restart the PS5).
 
 > [!WARNING]
 > Do not unplug or reconnect USB drives on the PS5 while it is in use. The PS5 attaches them to running games and apps – afterwards these often only start again after restarting the console. Only unplug when the formatter explicitly asks you to.
 
-The **Help** button opens the detailed guide in five languages – in the web interface and in the PC programs.
+The **Help** button opens the detailed guide in five languages – in the web interface and in the PC programs; every release also includes it as a PDF.
 
 ## 🖼️ Screenshots
 

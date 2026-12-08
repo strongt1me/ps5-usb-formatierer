@@ -2,11 +2,11 @@
 
 1. Device Discovery Protocol (DDP) der PS5: UDP-Broadcast an Port 9302, die Konsole antwortet
    mit host-type/host-name - auch im Ruhemodus (Status 620).
-2. Rueckfallebene: Suche nach einem bereits laufenden usb_format-Payload (TCP 8090) im eigenen Netz (echte
+2. Rueckfallebene: Suche nach einem bereits laufenden usb_format-Payload (TCP 8190) im eigenen Netz (echte
    Netzmaske; Netze groesser als /22 nur im eigenen /24, sonst dauerte die Suche Minuten).
 3. Nichts gefunden: Der Rechner steckt womöglich hinter einem NAT (WSL im Standardmodus, virtuelle Maschine) -
    Broadcasts erreichen das Heimnetz dann nicht, einzelne Adressen aber schon. Dann die üblichen Heimnetze direkt
-   fragen: DDP an jede Adresse und TCP 8090.
+   fragen: DDP an jede Adresse und TCP 8190.
 """
 import ctypes
 import http.client
@@ -157,6 +157,57 @@ def ddp_discover(local_ips, timeout=2.0, port=DDP_PORT, targets=None, nets=None,
     return found
 
 
+# Der Formatierer lauscht auf 8190; hat ein anderes Programm der PS5 den Port, nimmt er den nächsten freien bis 8199
+# (SERVER_PORT/SERVER_PORT_LAST in usb_format/src/server.h; bis 2.6.77 war es nur 8090)
+API_PORTS = range(8190, 8200)
+
+
+def port_state(ip, port, timeout=0.6):
+    """Was lauscht auf ip:port? "ours" = ein Formatierer (Kennzeile X-USB-Formatter, zur Sicherheit auch an seiner
+    Content-Security-Policy oder an /api/info), "free" = niemand, "other" = ein anderes Programm, "silent" = nimmt an,
+    antwortet aber nicht in 3 s (vielleicht ein Formatierer, der gerade viel zu tun hat)"""
+    try:
+        socket.create_connection((ip, port), timeout=timeout).close()
+    except ConnectionRefusedError:
+        return "free"
+    except OSError:
+        return "free" if port != API_PORTS[0] else "silent"   # erster Port still: eher ein langsamer Formatierer
+    conn = http.client.HTTPConnection(ip, port, timeout=3)
+    try:
+        conn.request("GET", "/api/info")
+        r = conn.getresponse()
+        body = r.read(65536)
+        if r.getheader("X-USB-Formatter") or "api.github.com" in (r.getheader("Content-Security-Policy") or ""):
+            return "ours"
+        try:
+            data = json.loads(body.decode("utf-8", "replace"))
+        except ValueError:
+            return "other"
+        return "ours" if r.status == 200 and isinstance(data, dict) and "version" in data and "port" in data else "other"
+    except socket.timeout:
+        return "silent"
+    except (OSError, http.client.HTTPException):
+        return "other"
+    finally:
+        conn.close()
+
+
+def port_states(ip, ports=API_PORTS):
+    """{port: Zustand wie port_state} für alle Ports, gleichzeitig gefragt"""
+    with ThreadPoolExecutor(max_workers=len(ports)) as pool:
+        return dict(zip(ports, pool.map(lambda p: port_state(ip, p), ports)))
+
+
+def first_ours(states):
+    """niedrigster Port mit einem Formatierer, sonst None"""
+    return next((p for p in sorted(states) if states[p] == "ours"), None)
+
+
+def locate(ip, ports=API_PORTS):
+    """Port, auf dem auf ip ein Formatierer läuft (der niedrigste), sonst None"""
+    return first_ours(port_states(ip, ports))
+
+
 def is_formatter(ip, port, timeout=0.4):
     try:
         with socket.create_connection((ip, port), timeout=timeout):
@@ -269,11 +320,11 @@ def discover(api_port, timeout=2.0, progress=None):
 
             consoles, formatters = _with_progress(report, stage, timeout, len(hosts), search_home)
     report(97, stage)
-    # Die DDP-Antwort sagt nichts über den Formatierer, und die Abfrage von Port 8090 deckt nicht jede Adresse ab (der
-    # allgemeine Broadcast erreicht auch fremde Netze): jede gefundene PS5 direkt fragen - sonst würde der Payload
-    # womöglich ein zweites Mal geschickt
+    # Die DDP-Antwort sagt nichts über den Formatierer, und die Abfrage von Port 8190 deckt nicht jede Adresse ab (der
+    # allgemeine Broadcast erreicht auch fremde Netze; belegt ein anderes Programm 8190, läuft er auf 8191 ff.): jede
+    # gefundene PS5 direkt fragen - sonst würde der Payload womöglich ein zweites Mal geschickt
     for ip in consoles:
-        if ip not in formatters and is_formatter(ip, api_port):
+        if ip not in formatters and locate(ip):
             formatters.add(ip)
     result = {}
     for ip, info in consoles.items():

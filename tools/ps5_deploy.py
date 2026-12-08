@@ -14,7 +14,7 @@ Kernel-Log (klogsrv, 3232), das während update mitgeschnitten wird.
 update in dieser Reihenfolge:
   1. Vorprüfung: gebaute ELF und App-Ordner (usb_format/dump/out/PPSA86920) haben die Version aus VERSION, laufen auf der
      PS5 ein Spiel/eine App (/mnt/sandbox) oder ein Auftrag des Formatierers: Abbruch (--ignore-running übergeht nur
-     das Spiel, nie einen Auftrag). Antwortet Port 8090, aber nicht die API: Abbruch (Zustand unklar).
+     das Spiel, nie einen Auftrag). Antwortet einer der Ports 8190 bis 8199, aber nicht die API: Abbruch (Zustand unklar).
   2. App-Ordner /data/homebrew/PPSA86920: jede Datei, die anders ist (eboot.bin immer), erst von der PS5 sichern, dann hochladen und
      zurücklesen. Scheitert FTP mittendrin: Abbruch mit Liste der schon ersetzten Dateien und dem Sicherungsordner. Sicherung und Kernel-Log unter ~/.usbfmt-ps5/<zeit>/ (oder --backup <ordner>).
   3. Formatierer: läuft er, per /api/quit beenden; die neue ELF an den ELF-Loader (weist er die Verbindung ab, wird bis
@@ -28,6 +28,7 @@ import argparse
 import ftplib
 import hashlib
 import io
+import http.client
 import json
 import os
 import re
@@ -37,13 +38,17 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USB = os.path.join(ROOT, "usb_format")
 APP_LOCAL = os.path.join(USB, "dump", "out", "PPSA86920")
 APP_REMOTE = "/data/homebrew/PPSA86920"
 OWN_TITLE = "PPSA86920"
-FTP_PORT, API_PORT, LOADER_PORT, KLOG_PORT = 2121, 8090, 9021, 3232
+FTP_PORT, API_PORT, LOADER_PORT, KLOG_PORT = 2121, 8190, 9021, 3232
+# belegt ein anderes Programm 8190, nimmt der Formatierer den nächsten freien bis 8199 (usb_format/src/server.h)
+API_PORTS = range(API_PORT, API_PORT + 10)
+_found_port = {}   # host -> Port, auf dem der Formatierer gefunden wurde
 DATA_REMOTE = "/data/usb_format"   # Datenordner des Formatierers (running, quit.log)
 
 
@@ -80,10 +85,63 @@ def port_open(host, port, timeout=2):
         return False
 
 
+def port_state(host, port):
+    """"ours" = dort läuft ein Formatierer (Kennzeile X-USB-Formatter, zur Sicherheit auch an seiner
+    Content-Security-Policy oder an /api/info), "free" = niemand, "other" = ein anderes Programm, "silent" = nimmt an,
+    antwortet nicht"""
+    try:
+        socket.create_connection((host, port), timeout=1).close()
+    except ConnectionRefusedError:
+        return "free"
+    except OSError:
+        return "silent" if port == API_PORT else "free"
+    conn = http.client.HTTPConnection(host, port, timeout=5)
+    try:
+        conn.request("GET", "/api/info")
+        r = conn.getresponse()
+        body = r.read(65536)
+        if r.getheader("X-USB-Formatter") or "api.github.com" in (r.getheader("Content-Security-Policy") or ""):
+            return "ours"
+        data = json.loads(body.decode("utf-8", "replace"))
+        return "ours" if r.status == 200 and isinstance(data, dict) and "version" in data and "port" in data else "other"
+    except socket.timeout:
+        return "silent"
+    except (OSError, ValueError, http.client.HTTPException):
+        return "other"
+    finally:
+        conn.close()
+
+
+def port_states(host):
+    """{port: Zustand} für 8190 bis 8199, gleichzeitig gefragt"""
+    with ThreadPoolExecutor(max_workers=len(API_PORTS)) as pool:
+        return dict(zip(API_PORTS, pool.map(lambda p: port_state(host, p), API_PORTS)))
+
+
+def find_port(host, states=None):
+    """Port des Formatierers (der niedrigste von 8190 bis 8199), sonst None"""
+    if host not in _found_port:
+        states = states or port_states(host)
+        port = next((p for p in API_PORTS if states[p] == "ours"), None)
+        if port is None:
+            return None
+        _found_port[host] = port
+    return _found_port[host]
+
+
+def api_port(host):
+    """Port für Anfragen: der gefundene, sonst 8190"""
+    return find_port(host) or API_PORT
+
+
 def api(host, path, body=None, timeout=10):
     """JSON vom Formatierer; None, wenn er nicht antwortet"""
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(f"http://{host}:{API_PORT}{path}", data=data,
+    states = None if host in _found_port else port_states(host)
+    port = find_port(host, states)
+    if port is None and states[API_PORT] == "other":   # ein anderes Programm auf 8190: läuft nicht
+        return None
+    req = urllib.request.Request(f"http://{host}:{port or API_PORT}{path}", data=data,
                                  headers={"Content-Type": "application/json"} if data else {})
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:
@@ -262,18 +320,18 @@ def last_line(f, path):
 
 
 def stopped_state(f):
-    """Port 8090 ist zu - warum? Der Formatierer legt beim Start /data/usb_format/running an (Startzeit, Version,
+    """Der Port des Formatierers ist zu - warum? Der Formatierer legt beim Start /data/usb_format/running an (Startzeit, Version,
     Startzeit der PS5) und löscht sie beim sauberen Ende; jedes /api/quit steht in quit.log (Zeit, Adresse, Absender).
     Wie ein Lauf ohne Stopp-Befehl endete, hält der nächste Start in ends.log fest."""
     running = last_line(f, f"{DATA_REMOTE}/running")
     quit_line = last_line(f, f"{DATA_REMOTE}/quit.log")
     if not running:
-        return "läuft nicht (Port 8090 zu)"
+        return "läuft nicht (Port zu)"
     started = running[:19]
     if quit_line[:19] > started:   # gleiche Uhr (PS5), gleiches Format: als Text vergleichbar
-        return f"beendet sich gerade (Port 8090 schon zu) - Stopp-Befehl: {quit_line}"
+        return f"beendet sich gerade (Port schon zu) - Stopp-Befehl: {quit_line}"
     run = running.split("  boot ")[0].split("  pid ")[0]   # Startzeit/Prozessnummer der PS5 nur für note_last_end()
-    return (f"Port 8090 zu, aber nicht sauber beendet (gestartet {run}, seitdem kein Stopp-Befehl) - PS5 neu gestartet "
+    return (f"Port zu, aber nicht sauber beendet (gestartet {run}, seitdem kein Stopp-Befehl) - PS5 neu gestartet "
             f"oder abgestürzt? Der nächste Start schreibt es nach ends.log")
 
 
@@ -326,9 +384,10 @@ def cmd_update(host, dry_run, ignore_running, resend, backup, wait_loader=300, t
         f.quit()
         fail(f"auf der PS5 läuft {', '.join(titles)} - erst beenden (oder --ignore-running, wenn es sicher ist)")
     info = api(host, "/api/info")
-    if info is None and port_open(host, API_PORT):   # läuft, antwortet aber nicht: nicht blind ersetzen
+    silent = [p for p, st in port_states(host).items() if st == "silent"] if info is None else []
+    if silent:   # läuft, antwortet aber nicht: nicht blind ersetzen (sonst liefen danach zwei)
         f.quit()
-        fail("Port 8090 ist offen, der Formatierer antwortet aber nicht - Zustand unklar, nichts geändert")
+        fail(f"Port {silent[0]} ist offen, der Formatierer antwortet aber nicht - Zustand unklar, nichts geändert")
     st = api(host, "/api/status") if info else None
     if info and (st is None or st.get("busy")):
         f.quit()
@@ -391,14 +450,16 @@ def cmd_update(host, dry_run, ignore_running, resend, backup, wait_loader=300, t
             if not r or r.get("error"):
                 klog.finish(0)
                 fail(f"Formatierer lässt sich nicht beenden: {r}")
+            old_port = api_port(host)
             for _ in range(30):
-                if not port_open(host, API_PORT):
+                if not port_open(host, old_port):
                     break
                 time.sleep(0.5)
             else:
                 klog.finish(0)
                 fail("der alte Formatierer läuft noch")
             time.sleep(1)
+            _found_port.pop(host, None)   # der neue kann einen anderen Port bekommen
         try:
             s = loader_connect(host, wait_loader)
         except OSError as e:
@@ -490,7 +551,7 @@ def selftest(host, version):
     sv = api(host, "/api/saves")
     check("/api/saves", sv is not None and ("saves" in sv or sv.get("status") in (400, 404)), f"{len(sv.get('saves', []))} Spielstände" if sv and "saves" in sv else str(sv))
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://{host}:{API_PORT}/", timeout=15) as r:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://{host}:{api_port(host)}/", timeout=15) as r:
             page = r.read().decode("utf-8", "replace")
         check("Weboberfläche (HTML)", "I18N" in page and "</html>" in page and len(page) > 100000, f"{len(page) // 1024} KB")
     except OSError as e:

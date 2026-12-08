@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PS5-USB-Formatierer (windows/usb_formatierer.py), Modus "An der PS5": Image-Sicherung gegen den Testserver.
 # Baut den Formatierer als Host-Programm, legt drei Abbilder als Sticks an (da0 exFAT mit Daten und da1 eingebunden,
-# da2 frei), startet ihn auf 127.0.0.1:8090 und lässt windows/tests/ps5_image_flow_test.py das Programm bedienen.
+# da2 frei), startet ihn auf 127.0.0.1:8190 und lässt windows/tests/ps5_image_flow_test.py das Programm bedienen.
 # Ohne Bildschirm über xvfb-run. Braucht python3 mit tkinter.
 set -u
 cd "$(dirname "$0")/.."
@@ -21,7 +21,7 @@ USBFMT_IMAGES="$W/a.img:$W/b.img:$W/c.img" USBFMT_MOUNTED="1,1,0" USBFMT_MOUNTRO
     USBFMT_DATA="$W/data/usb_format" USBFMT_MODELS="SanDisk Ultra|Kingston DT|Samsung T7" USBFMT_SANDBOX="$W/sandbox" \
     "$W/srv" >"$W/log" 2>&1 &
 PID=$!
-for _ in $(seq 1 50); do curl -s http://127.0.0.1:8090/api/info >/dev/null 2>&1 && break; sleep 0.1; done
+for _ in $(seq 1 50); do curl -s http://127.0.0.1:8190/api/info >/dev/null 2>&1 && break; sleep 0.1; done
 RUN=(python3 ../windows/tests/ps5_image_flow_test.py "$W/sandbox")
 if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then RUN=(xvfb-run -a "${RUN[@]}"); fi
 "${RUN[@]}"

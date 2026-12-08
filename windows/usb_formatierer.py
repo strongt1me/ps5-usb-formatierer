@@ -1,7 +1,7 @@
 """PS5-USB-Formatierer fuer Windows.
 
 Findet die PS5 im Netz (ps5_discovery) und spricht mit dem usb_format-Payload (HTTP-API,
-Port 8090). Laeuft der Payload noch nicht, wird er an den ELF-Loader der PS5 (Port 9021) geschickt.
+Port 8190 bis 8199). Laeuft der Payload noch nicht, wird er an den ELF-Loader der PS5 (Port 9021) geschickt.
 Am PC formatiert der Windows-Helfer (pc_common) - für die PS5 oder frei ("Am PC – frei", standard_panel).
 Sprachen: Deutsch, English, Italiano, Español, Français (i18n).
 """
@@ -42,7 +42,7 @@ from standard_panel import StandardPanel
 from ui_widgets import THEME_NEXT, ChoiceChips, DriveList, Tooltip, header_tools
 
 APP_NAME = "PS5USBFormatierer"
-API_PORT = 8090
+API_PORT = 8190   # erster der Ports 8190 bis 8199 (ps5_discovery.API_PORTS)
 LOADER_PORT = 9021
 LABEL_RE = re.compile(r"^[A-Za-z0-9 _-]{0,11}\Z")   # \Z: kein Zeilenumbruch am Ende
 IP_RE = re.compile(r"^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$")
@@ -178,14 +178,48 @@ def read_limited(r, limit=None):
 
 
 class Refused(ConnectionError):
-    """Port 8090 lehnt ab: dort läuft (noch) kein Formatierer"""
+    """kein Formatierer auf 8190 bis 8199 (alle lehnen ab, oder auf 8190 antwortet ein anderes Programm)"""
 
 
 class Api:
-    def __init__(self, host):
-        self.base = f"http://{host}:{API_PORT}"
+    def __init__(self, host, port=None):
+        self.host = host
+        self.port = port   # None: beim ersten Aufruf suchen (8190, belegt ein anderes Programm ihn: 8191 ff.)
+        self.fixed = port is not None   # fest vorgegeben: nie neu suchen
+
+    @property
+    def base(self):
+        """Adresse des Formatierers - sucht nicht (das tut _call, immer in einem Hintergrund-Thread)"""
+        return f"http://{self.host}:{self.port_now()}"
+
+    @base.setter
+    def base(self, url):   # Tests: feste Adresse, ohne Suche
+        u = urllib.parse.urlsplit(url)
+        self.host, self.port, self.fixed = u.hostname, u.port or 80, True
+
+    def port_now(self):
+        """Port des Formatierers, wenn schon gefunden, sonst 8190"""
+        return self.port or API_PORT
+
+    def forget_port(self):
+        """nach dem Beenden: der neue Formatierer kann einen anderen Port bekommen"""
+        self.port = None
+
+    def _find_port(self):
+        if self.port is not None:
+            return
+        if API_PORT != ps5_discovery.API_PORTS[0]:   # fest eingestellter Port (Tests): nicht suchen
+            self.port, self.fixed = API_PORT, True
+            return
+        states = ps5_discovery.port_states(self.host)
+        found = ps5_discovery.first_ours(states)
+        if found:
+            self.port = found
+        elif states.get(API_PORT) == "other":   # ein anderes Programm auf 8190, kein Formatierer
+            raise Refused(_("Auf Port {port} antwortet ein anderes Programm, kein Formatierer.", port=API_PORT))
 
     def _call(self, path, body=None, timeout=4):
+        self._find_port()
         data = None
         headers = {}
         if body is not None:
@@ -207,6 +241,8 @@ class Api:
             reason = getattr(e, "reason", e)
             err = Refused if isinstance(e, ConnectionRefusedError) or isinstance(reason, ConnectionRefusedError) \
                 else ConnectionError
+            if err is Refused and not self.fixed:   # beendet - ein neu gestarteter kann einen anderen Port haben
+                self.forget_port()
             raise err(str(e) or type(e).__name__) from None
         if not isinstance(result, dict):   # Formatierer liefert immer ein Objekt - alles andere ist kaputt
             raise ConnectionError(_("HTTP-Fehler {code}", code=200))
@@ -3584,6 +3620,7 @@ class App(tk.Tk):
 
         def work():
             self.q.put(("status", _("Verbinde mit {host} …", host=host)))
+            refused = False   # sicher kein Formatierer (Port zu oder ein anderes Programm darauf): gleich senden
             try:
                 self.q.put(("connected", api, api.devices(timeout=2)))
                 return
@@ -3591,7 +3628,7 @@ class App(tk.Tk):
                 self.q.put(("error", str(e)))
                 return
             except Refused:
-                pass
+                refused = True
             except ConnectionError:   # keine Antwort in 2 s: läuft er vielleicht schon (WLAN-Aussetzer)? Geduldiger fragen
                 try:
                     self.q.put(("connected", api, api.devices(timeout=8)))
@@ -3599,9 +3636,11 @@ class App(tk.Tk):
                 except ApiError as e:
                     self.q.put(("error", str(e)))
                     return
+                except Refused:
+                    refused = True
                 except ConnectionError:
                     pass
-            if port_open(host, API_PORT):   # er läuft und antwortet nur langsam: nicht noch einmal senden
+            if not refused and port_open(host, api.port_now()):   # er läuft und antwortet nur langsam: nicht noch einmal senden
                 try:
                     self.q.put(("connected", api, api.devices(timeout=25)))
                 except (ConnectionError, ApiError) as e:
@@ -3655,7 +3694,7 @@ class App(tk.Tk):
             self.q.put(("status", _("Prüfe {host} …", host=host)))
             try:
                 st = Api(host).status()
-            except Refused:      # Port 8090 lehnt ab: dort läuft kein Formatierer
+            except Refused:      # kein Formatierer auf 8190 bis 8199
                 st = None
             except ApiError:     # es antwortet ein Formatierer (z. B. "zu viele Anfragen"): als laufend behandeln
                 st = {"busy": False}
@@ -3699,6 +3738,8 @@ class App(tk.Tk):
         def send():
             if running:
                 self.q.put(("status", _("Beende den Formatierer auf {host} …", host=host)))
+                old_port = ps5_discovery.locate(host) or API_PORT   # sein Port, auch wenn quit() ihn vergisst
+                api.port = old_port
                 try:
                     api.quit()
                 except ApiError as e:   # z. B. inzwischen ein Auftrag gestartet - die Verbindung bleibt bestehen
@@ -3706,15 +3747,16 @@ class App(tk.Tk):
                     return
                 except ConnectionError:
                     pass
-                for _attempt in range(30):   # bis Port 8090 frei ist (der alte Formatierer ist beendet)
-                    if not port_open(host, API_PORT):
+                for _attempt in range(30):   # bis sein Port frei ist (der alte Formatierer ist beendet)
+                    if not port_open(host, old_port):
                         break
                     time.sleep(0.5)
                 else:
                     self.q.put(("error", _("Der Formatierer auf {host} ließ sich nicht beenden.", host=host)))
                     return
                 time.sleep(1)
-            elif port_open(host, API_PORT):   # inzwischen gestartet: die neue Fassung bekäme den Port nicht
+                api.forget_port()
+            elif ps5_discovery.locate(host):   # inzwischen gestartet: die neue Fassung startete nicht
                 self.q.put(("error", _("Auf {host} wurde inzwischen ein Formatierer gestartet. Bitte erneut „ELF "
                                        "senden“.", host=host)))
                 return

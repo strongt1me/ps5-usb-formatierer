@@ -14,14 +14,14 @@ Die Änderungen stehen vorher im Abschnitt "Unreleased" von CHANGELOG.md und "Un
 (tools/changelog.py prüft beide). Beim Veröffentlichen werden sie zur neuen Version; der Text des GitHub-Releases entsteht
 daraus (englisch, Deutsch aufklappbar) samt Abschnitt "Aktualisieren" - --notes fügt nur freien Zusatztext ein.
 payload-manager.json (Quelle für den Payload Manager) entsteht dabei mit Adresse, Version, Datum und Prüfsumme der
-neuen ELF und hängt am Release.
+neuen ELF und hängt am Release - ebenso die Anleitung als PDF je Sprache (tools/guide_pdf.py, aus der aktuellen Hilfe).
 
 Die Windows-Programme und die Linux-Fassungen (Archive und AppImages, x86_64 und aarch64) baut und hängt die CI an
 das Release (release: published), danach die SHA256SUMS (checksums.yml). Die eigene PS5 danach mit
 tools/ps5_deploy.py update (und tile) auf denselben Stand bringen.
 Voraussetzungen: WSL mit dem ps5-payload-sdk (PS5_PAYLOAD_SDK, sonst ~/ps5-build/sdk050/ps5-payload-sdk), .NET-SDK für
 den Dump, Python mit Pillow, Microsoft Edge für die Bilder der Weboberfläche, gh (angemeldet) zum Veröffentlichen.
-Nie gleichzeitig mit den Host-Tests laufen lassen: beide brauchen Port 8090."""
+Nie gleichzeitig mit den Host-Tests laufen lassen: beide brauchen Port 8190."""
 import argparse
 import hashlib
 import json
@@ -36,6 +36,7 @@ import urllib.request
 import zipfile
 
 import changelog   # tools/changelog.py
+import guide_pdf   # tools/guide_pdf.py
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USB = os.path.join(ROOT, "usb_format")
@@ -134,6 +135,8 @@ def preflight(version, publish):
             fail(f"{version} ist nicht neuer als {old}")
     if publish and not shutil.which("gh"):
         fail("gh (GitHub CLI) fehlt")
+    if publish and not guide_pdf.browser():
+        fail("kein Browser für die Anleitung als PDF (Edge, Chrome oder Chromium; USBFMT_BROWSER)")
     if publish:
         run(["git", "fetch", "-q", "origin", "main"])
         behind = run(["git", "rev-list", "--count", "HEAD..origin/main"], capture=True).strip()
@@ -301,7 +304,7 @@ def images():
     finally:
         proxy.terminate()
         try:
-            req = urllib.request.Request("http://127.0.0.1:8090/api/quit", data=b'{"from":"release"}',
+            req = urllib.request.Request("http://127.0.0.1:8190/api/quit", data=b'{"from":"release"}',
                                          headers={"Content-Type": "application/json"})
             urllib.request.urlopen(req, timeout=5).close()
         except OSError:
@@ -309,7 +312,8 @@ def images():
 
 
 def package(version, out):
-    """Release-Dateien: usb_format.elf und PPSA86920.zip (Dump-Ordner, passend zur gebauten App)"""
+    """Release-Dateien: PPSA86920.zip (Dump-Ordner, passend zur gebauten App), usb_format.elf und die Anleitung als PDF
+    je Sprache (aus der aktuellen Hilfe) - in dieser Reihenfolge"""
     dump = os.path.join(USB, "dump", "out", "PPSA86920")
     sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()  # noqa: E731
     if sha(os.path.join(dump, "eboot.bin")) != sha(os.path.join(USB, "app", "eboot.bin")):
@@ -328,7 +332,11 @@ def package(version, out):
                 z.write(p, "PPSA86920/" + os.path.relpath(p, dump).replace(os.sep, "/"))
     elf = os.path.join(out, "usb_format.elf")
     shutil.copy2(os.path.join(USB, "usb_format.elf"), elf)
-    return [zpath, elf]
+    try:
+        guides = guide_pdf.build(out)
+    except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
+        fail(f"Anleitung als PDF: {e}")
+    return [zpath, elf] + guides
 
 
 def changelog_ready(version):
@@ -445,7 +453,7 @@ def publish(version, title, notes, message, resume=False):
 EXPECTED_ASSETS = ["usb_format.elf", "PPSA86920.zip", PAYLOAD_MANAGER, "SHA256SUMS", "PS5-USB-Formatierer.exe", "USB-Formatierer.exe"] + [
     f"{n}-{a}.AppImage{z}" for n in ("PS5-USB-Formatierer", "USB-Formatierer") for a in ("x86_64", "aarch64")
     for z in ("", ".zsync")] + [
-    f"{n}-linux-{a}.tar.gz" for n in ("PS5-USB-Formatierer", "USB-Formatierer") for a in ("x86_64", "aarch64")]
+    f"{n}-linux-{a}.tar.gz" for n in ("PS5-USB-Formatierer", "USB-Formatierer") for a in ("x86_64", "aarch64")] + guide_pdf.names()
 
 
 def gh_json(args):

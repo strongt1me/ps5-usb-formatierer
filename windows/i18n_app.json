@@ -4570,5 +4570,11 @@
   "it": "Verifica backup dei salvataggi",
   "es": "Comprobar copia de partidas",
   "fr": "Vérifier la sauvegarde des parties"
+ },
+ "Auf Port {port} antwortet ein anderes Programm, kein Formatierer.": {
+  "en": "Another program answers on port {port}, not the formatter.",
+  "it": "Sulla porta {port} risponde un altro programma, non il formattatore.",
+  "es": "En el puerto {port} responde otro programa, no el formateador.",
+  "fr": "Sur le port {port} répond un autre programme, pas le formateur."
  }
 }

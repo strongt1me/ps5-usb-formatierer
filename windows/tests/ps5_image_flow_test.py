@@ -1,5 +1,5 @@
 """PS5-USB-Formatierer, Modus "An der PS5": Image-Sicherung gegen den Testserver des Formatierers
-(usb_format/test/pc_flow_test.sh startet ihn auf 127.0.0.1:8090 mit da0 = exFAT mit Daten, eingebunden; da1 eingebunden;
+(usb_format/test/pc_flow_test.sh startet ihn auf 127.0.0.1:8190 mit da0 = exFAT mit Daten, eingebunden; da1 eingebunden;
 da2 frei). Echtes Programmfenster, nur Auswahl-, Datei- und Rückfragedialoge sind gestellt.
 Geprüft: Sichern auf den PC (Download, .sha256), Sichern auf der PS5, Hochladen, Wiederherstellen aus einer
 PS5-Sicherung, Sperre bei laufendem Spiel, Ablehnen einer Datei ohne Sicherung, Versionsabgleich mit der PS5.
@@ -53,7 +53,7 @@ def choose(last):
 
 
 def labels():
-    data = json.loads(urllib.request.urlopen("http://127.0.0.1:8090/api/devices", timeout=10).read())
+    data = json.loads(urllib.request.urlopen("http://127.0.0.1:8190/api/devices", timeout=10).read())
     return {d["name"]: d["label"] for d in data["devices"]}
 
 

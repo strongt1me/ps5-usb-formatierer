@@ -6,6 +6,15 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Added
+
+- The guide (manual with troubleshooting FAQ) is now attached to every release as a PDF in all five languages of the app: `USB-Formatierer-Guide-en.pdf`, `-de`, `-it`, `-es` and `-fr`.
+
+### Changed
+
+- **Important:** **The formatter now runs on port 8190 instead of 8090** – the address is `http://<PS5-IP>:8190`; please update bookmarks. If another program on the PS5 already uses 8190, it takes the next free port (8191, then 8192 and so on up to 8199) instead of not starting; the “ready” notification shows the address with the port. **Update the PC program as well:** older versions only look on port 8090 and do not find the new formatter. If an old formatter is still running on the PS5, turn it off first (“Turn off formatter” in its web interface, or restart the PS5) – otherwise it keeps running on 8090 next to the new one. The app tile, the PC program (connect and network search) and `tools/ps5_deploy.py` look for it on 8190 to 8199; if a formatter is already running on one of these ports, no second one starts. Its answers carry the header `X-USB-Formatter`, so it can be told apart from other programs.
+- Save games: ProsperoEden is now listed simply as “ProsperoEden” – as user name and as tag, like in the PS5 Cooling & System Center. Raw backups made with 2.6.77 are shown the same way.
+
 ### Fixed
 
 - Drive names like on the PS5 (`usb0`, `usb1`) now also appear for image backups, unfinished backups and backup targets on a drive that is not plugged in at the moment, and in the history and the image lists of the PC program – they still showed the device name (`da1`). Entries in the history from before 2.6.75 keep the old name; it was not recorded back then.
@@ -14,7 +23,7 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ### Added
 
-- Save games: the save data of the Switch emulator ProsperoEden (`/data/prosperoeden`) appear as one entry “ProsperoEden” tagged “Switch”, as in the PS5 Cooling & System Center. They are backed up and restored with the raw backup in the same format (made-up user `00000000`, title `PPSA99008`), including the state before and the check afterwards; “Back up all” takes them along. “As ZIP” is refused for them – they are ordinary files.
+- Save games: the save data of ProsperoEden (`/data/prosperoeden`) appear as one entry “ProsperoEden”, as in the PS5 Cooling & System Center. They are backed up and restored with the raw backup in the same format (made-up user `00000000`, title `PPSA99008`), including the state before and the check afterwards; “Back up all” takes them along. “As ZIP” is refused for them – they are ordinary files.
 
 ### Changed
 

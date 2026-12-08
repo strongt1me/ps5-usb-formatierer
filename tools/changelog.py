@@ -17,6 +17,9 @@ FILES = {
     "en": ("CHANGELOG.md", "Unreleased", ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security")),
 }
 VERSION_RE = r"\d+\.\d+\.\d+"
+# Punkte, die für die Nutzer wichtig sind ("- **Important:** …" bzw. "- **Wichtig:** …"), stehen im Release-Text groß
+# als Hinweis-Kasten ganz oben statt in ihrer Rubrik; im Changelog bleiben sie, wo sie sind
+IMPORTANT = {"de": "**Wichtig:**", "en": "**Important:**"}
 
 
 def path(lang):
@@ -54,6 +57,43 @@ def sections(body, kinds):
     return [(k, "\n".join(found[k]).strip()) for k in kinds if "\n".join(found.get(k, [])).strip()]
 
 
+def items(text):
+    """Punkte einer Rubrik, jeder mit seinen Fortsetzungs- und Unterzeilen: ["- …\n  …", …]"""
+    out = []
+    for ln in text.split("\n"):
+        if ln.startswith("- ") or not out:
+            out.append(ln)
+        else:
+            out[-1] += "\n" + ln
+    return [i.rstrip() for i in out if i.strip()]
+
+
+def split_important(lang, secs):
+    """(Text der wichtigen Punkte ohne Kennzeichen, Rubriken ohne sie - leer gewordene fallen weg)"""
+    mark = "- " + IMPORTANT[lang]
+    imp, rest = [], []
+    for kind, text in secs:
+        keep = []
+        for it in items(text):
+            if it.startswith(mark):
+                imp.append(re.sub(r"(?m)^  ", "", it[len(mark):].strip()))
+            else:
+                keep.append(it)
+        if keep:
+            rest.append((kind, "\n".join(keep)))
+    return imp, rest
+
+
+def important_count(lang, body):
+    return len(split_important(lang, sections(body, FILES[lang][2]))[0])
+
+
+def alert(points):
+    """GitHub-Hinweis-Kasten "Important" (> [!IMPORTANT]) mit den Punkten - einer als Absatz, mehrere als Liste"""
+    body = points[0] if len(points) == 1 else "\n".join("- " + p.replace("\n", "\n  ") for p in points)
+    return "> [!IMPORTANT]\n" + "\n".join(("> " + ln).rstrip() for ln in body.split("\n"))
+
+
 def unreleased(lang, version=None):
     """Rubriken des Unveröffentlicht-Abschnitts - bzw. der Version, wenn sie schon geschnitten ist"""
     _file, label, kinds = FILES[lang]
@@ -82,9 +122,11 @@ def cut(lang, version, date):
 
 def release_body(version, extra=""):
     """Text des GitHub-Releases: Rubriken aus beiden Changelogs (Englisch, Deutsch aufklappbar), freier Zusatztext, Aktualisieren
-    und Dateien (aus Unveröffentlicht oder, schon geschnitten, aus dem Abschnitt der Version)"""
+    und Dateien (aus Unveröffentlicht oder, schon geschnitten, aus dem Abschnitt der Version). Wichtige Punkte
+    (IMPORTANT) stehen je Sprache als Hinweis-Kasten vor den Rubriken."""
     def md(lang, level):
-        return "\n\n".join(f"{level} {k}\n\n{v}" for k, v in unreleased(lang, version))
+        imp, secs = split_important(lang, unreleased(lang, version))
+        return "\n\n".join(([alert(imp)] if imp else []) + [f"{level} {k}\n\n{v}" for k, v in secs])
     parts = [md("en", "##")]
     if extra.strip():
         parts.append(extra.strip())
@@ -105,12 +147,13 @@ The easiest way is "Send ELF" in the PS5 USB Formatter. For the app tile, copy t
 | `…-linux-x86_64.tar.gz`, `…-linux-aarch64.tar.gz` | Linux as an archive: extract and start |
 | `usb_format.elf` | formatter as a payload for the ELF loader (port 9021) |
 | `PPSA86920.zip` | app tile |
+| `USB-Formatierer-Guide-en.pdf` (`-de`, `-it`, `-es`, `-fr`) | the guide with troubleshooting (FAQ) as a PDF in English, German, Italian, Spanish and French |
 | `SHA256SUMS` | checksums of all files |
 """
 
 UPDATE_DE = """#### Aktualisieren
 
-Am einfachsten im PS5-USB-Formatierer auf „ELF senden“ klicken. Für die App-Kachel den Ordner `PPSA86920` aus dem ZIP nach `/data/homebrew/` kopieren und in der Weboberfläche „Kachel neu anmelden“ wählen. `.exe` für Windows, `.AppImage`/`.tar.gz` für Linux, `usb_format.elf` für den ELF-Loader (Port 9021), `SHA256SUMS` mit den Prüfsummen."""
+Am einfachsten im PS5-USB-Formatierer auf „ELF senden“ klicken. Für die App-Kachel den Ordner `PPSA86920` aus dem ZIP nach `/data/homebrew/` kopieren und in der Weboberfläche „Kachel neu anmelden“ wählen. `.exe` für Windows, `.AppImage`/`.tar.gz` für Linux, `usb_format.elf` für den ELF-Loader (Port 9021), `USB-Formatierer-Guide-de.pdf` die Anleitung mit Hilfe bei Problemen als PDF (auch `-en`, `-it`, `-es`, `-fr`), `SHA256SUMS` mit den Prüfsummen."""
 
 
 def check(tags=False):
@@ -169,6 +212,17 @@ def check(tags=False):
                 errs.append(f"{v}: Rubriken in CHANGELOG.md und CHANGELOG.de.md verschieden")
         if [de.index(k) for k, _ in unreleased("de")] != [en.index(k) for k, _ in unreleased("en")]:
             errs.append("Unveröffentlicht/Unreleased: Rubriken in beiden Sprachen verschieden")
+        # wichtige Punkte: in beiden Sprachen gleich viele, das Kennzeichen der jeweiligen Sprache
+        dimp = {v: important_count("de", b) for v, _d, b in blocks(read(path("de")))}
+        eimp = {v: important_count("en", b) for v, _d, b in blocks(read(path("en")))}
+        for v in [FILES["de"][1]] + versions["de"]:
+            if dimp.get(v, 0) != eimp.get(FILES["en"][1] if v == FILES["de"][1] else v, 0):
+                errs.append(f"{v}: verschieden viele wichtige Punkte ({IMPORTANT['de']} / {IMPORTANT['en']}) in "
+                            "CHANGELOG.de.md und CHANGELOG.md")
+    for lang, (name, _label, _kinds) in FILES.items():
+        other = IMPORTANT["en" if lang == "de" else "de"]
+        if other in read(path(lang)):
+            errs.append(f"{name}: Kennzeichen {other} gehört in die andere Sprache - hier {IMPORTANT[lang]}")
     current = read(os.path.join(ROOT, "VERSION")).strip()
     if versions["de"] and versions["de"][0] != current:
         errs.append(f"neueste Version im Changelog ist {versions['de'][0]}, VERSION sagt {current}")

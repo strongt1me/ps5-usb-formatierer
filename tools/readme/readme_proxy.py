@@ -1,4 +1,4 @@
-"""Vorschau-Proxy für README-Bilder (Port 8095) vor dem lokalen Testserver (127.0.0.1:8090).
+"""Vorschau-Proxy für README-Bilder (Port 8095) vor dem lokalen Testserver (127.0.0.1:8190).
 Macht die Testdaten realistisch (Belegung, /mnt/usbN-Pfade, Spielgrößen, gefälschter Stick, ein freier NTFS-Stick)
 und lässt nur Lesen sowie /api/settings und /api/diag durch - Aufträge (Formatieren, Löschen, ...) werden abgelehnt.
 Auf "/" lässt sich per Abfrage steuern, was nach dem Laden geklickt wird: ?pick=<n>&start=1 (Formatieren-Dialog)."""
@@ -9,7 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-UP = "http://127.0.0.1:8090"
+UP = "http://127.0.0.1:8190"
 PREFIX = re.compile(r"/home/[^/\"]+/usbfmt_preview/mnt/")   # Einhängepunkte des Testservers in der WSL
 GB = 1000 ** 3
 SIZES = {"PPSA01325": 58.4, "PPSA02433": 37.9, "PPSA06328": 3.2, "PPSA01316": 112.6, "PPSA01284": 61.8,

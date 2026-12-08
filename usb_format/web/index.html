@@ -4048,7 +4048,7 @@ function renderSavesUsers() {
   sel.textContent = "";
   sel.add(new Option(tr("Alle Benutzer"), ""));
   for (const u of saveUsers) sel.add(new Option(u.username || u.uid, u.uid));
-  const pe = savesList.find(s => s.platform === "Switch");   /* ProsperoEden: ein erfundener Benutzer, nur zum Filtern */
+  const pe = savesList.find(s => s.key === "prosperoeden");   /* ProsperoEden: ein erfundener Benutzer, nur zum Filtern */
   if (pe) sel.add(new Option(pe.username, pe.uid));
   sel.value = prev;
   savesFilter = sel.value;
@@ -4310,8 +4310,8 @@ $("bsavedown").addEventListener("click", async () => {
 $("bsavezip").addEventListener("click", async () => {
   const sel = savesList.filter(s => savesChecked.has(s.key));
   if (!sel.length || busy || starting) return;
-  /* ProsperoEden (Switch-Emulator): gewöhnliche Dateien, nur die rohe Sicherung (wie im Cooling Center) */
-  if (sel.some(s => s.platform === "Switch")) return jobRefused(tr("Die Spielstände von ProsperoEden sind gewöhnliche Dateien; als ZIP auslesen gibt es für sie nicht. Hier lassen sie sich sichern und zurückspielen, auf eine andere Konsole bringen geht im Dateimanager."));
+  /* ProsperoEden: gewöhnliche Dateien, nur die rohe Sicherung (wie im Cooling Center) */
+  if (sel.some(s => s.key === "prosperoeden")) return jobRefused(tr("Die Spielstände von ProsperoEden sind gewöhnliche Dateien; als ZIP auslesen gibt es für sie nicht. Hier lassen sie sich sichern und zurückspielen, auf eine andere Konsole bringen geht im Dateimanager."));
   let locs = [];
   try { locs = (await api("/api/saves/locations")).locations || []; } catch (e) { showMsg(e.message, false); return; }
   const extra = el("div", "", "");

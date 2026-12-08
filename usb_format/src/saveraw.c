@@ -70,7 +70,7 @@
 #define SV_MAX_BACKUPS  40                  /* so viele (die neuesten) werden gelistet */
 #define SV_NAMES_MAX    1024                /* Ordner, die dafür angesehen werden */
 
-/* ProsperoEden, der Switch-Emulator (Titel PPSA99008, dazu PPSA99016: derselbe Emulator unter anderem Titel), hält seine Spielstände
+/* ProsperoEden (Titel PPSA99008, dazu PPSA99016: dasselbe Programm unter anderem Titel) hält seine Spielstände
  * als gewöhnliche Dateien, ein Ordner je Profil und Spiel, an einem Ort auf der internen Platte - für keinen Benutzer der Konsole.
  * Wie im Cooling Center (07.12.2026, gelernt aus Garlic SaveMgr 2.0) ist dieser Ort ein dritter Bereich eines erfundenen Benutzers
  * SV_PE_UID mit einem Titel SV_PE_ID: Sichern, Prüfen und Zurückspielen samt Stand davor gehen denselben Weg wie bei den Spielständen
@@ -88,7 +88,7 @@ typedef struct { const char *data, *meta, *plat; } area_t;
 static const area_t k_area[SV_AREAS] = {
     {"savedata", "savedata_meta/user", "PS4"},
     {"savedata_prospero", "savedata_prospero_meta/user", "PS5"},
-    {"prosperoeden", "prosperoeden-meta", "Switch"},
+    {"prosperoeden", "prosperoeden-meta", "ProsperoEden"},
 };
 
 typedef struct { char rel[SV_REL_MAX]; uint64_t size; uint8_t sha[32]; uint32_t crc; } frec_t;
@@ -1677,7 +1677,8 @@ cJSON *saveraw_list(const char *const *bases, int nbases, unsigned *unfinished) 
             if (!cJSON_IsString(u)) continue;
             cJSON *uj = cJSON_CreateObject();
             cJSON_AddStringToObject(uj, "uid", u->valuestring);
-            cJSON_AddStringToObject(uj, "name", cJSON_IsString(nm) ? nm->valuestring : u->valuestring);
+            /* ProsperoEden immer mit seinem heutigen Namen (Sicherungen bis 2.6.77 nennen ihn anders) */
+            cJSON_AddStringToObject(uj, "name", is_pe(u->valuestring) ? SV_PE_NAME : cJSON_IsString(nm) ? nm->valuestring : u->valuestring);
             cJSON_AddItemToArray(bu, uj);
         }
         cJSON *bt = cJSON_AddArrayToObject(b, "titles");
@@ -1692,7 +1693,8 @@ cJSON *saveraw_list(const char *const *bases, int nbases, unsigned *unfinished) 
             char now_name[256];   /* der Name, wie er jetzt bekannt ist, sonst wie beim Sichern */
             saves_title_name(tid->valuestring, now_name, sizeof(now_name));
             cJSON_AddStringToObject(tj, "name", now_name[0] ? now_name : cJSON_IsString(nm) ? nm->valuestring : "");
-            cJSON_AddStringToObject(tj, "platform", cJSON_IsString(pl) ? pl->valuestring : "");
+            const int pe = is_pe(u->valuestring) && !strcmp(tid->valuestring, SV_PE_ID);   /* bis 2.6.77 Kennzeichen "Switch" */
+            cJSON_AddStringToObject(tj, "platform", pe ? k_area[SV_PE_AREA].plat : cJSON_IsString(pl) ? pl->valuestring : "");
             cJSON_AddNumberToObject(tj, "bytes", cJSON_IsNumber(tb) ? tb->valuedouble : 0);
             cJSON_AddItemToArray(bt, tj);
         }

@@ -4,7 +4,7 @@ set -u
 T=${FSTOOLS:-$HOME/fstools/root}
 export PATH="$T/usr/sbin:$T/usr/bin:$PATH"
 B=${BUILD:-$HOME/usbfmt_test}
-U=http://127.0.0.1:8090
+U=http://127.0.0.1:8190
 fails=0
 
 expect() {  # expect <name> <erwarteter HTTP-Code> curl-Argumente...
@@ -42,11 +42,11 @@ expect "ungueltiges Label"            400 -H "$J" -d "{\"device\":\"da0\",\"fs\"
 expect "kaputtes JSON"                400 -H "$J" -d "{\"device\":" $U/api/format
 expect "ohne JSON-Content-Type (CSRF per Formular)" 415 -H 'Content-Type: text/plain' -d "{\"device\":\"da0\",\"fs\":\"exfat\",\"size\":$size0}" $U/api/format
 expect "fremde Origin (CSRF)"         403 -H "$J" -H 'Origin: http://boese.example' -d "{\"device\":\"da0\",\"fs\":\"exfat\",\"size\":$size0}" $U/api/format
-expect "DNS-Rebinding-Host"           403 -H 'Host: boese.example:8090' $U/api/devices
+expect "DNS-Rebinding-Host"           403 -H 'Host: boese.example:8190' $U/api/devices
 expect "GET auf format"               405 $U/api/format
 expect "unbekannter Pfad"             404 $U/geheim
 expect "zu grosser Body"              400 -H "$J" -d "$(head -c 6000 /dev/zero | tr '\0' a)" $U/api/format
-expect "gleiche Origin erlaubt (Status)" 200 -H 'Origin: http://127.0.0.1:8090' $U/api/status
+expect "gleiche Origin erlaubt (Status)" 200 -H 'Origin: http://127.0.0.1:8190' $U/api/status
 
 echo
 if [ $fails -eq 0 ]; then echo "Alle API-Tests bestanden."; else echo "$fails Test(s) fehlgeschlagen."; fi

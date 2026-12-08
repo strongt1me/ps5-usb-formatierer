@@ -1217,11 +1217,17 @@
   "es": "Abrir el volumen",
   "fr": "Ouverture du volume"
  },
- "USB-Formatierer: Port %d belegt (läuft er schon?)": {
-  "en": "USB Formatter: port %d in use (already running?)",
-  "it": "USB Formatter: porta %d occupata (è già in esecuzione?)",
-  "es": "USB Formatter: puerto %d ocupado (¿ya se está ejecutando?)",
-  "fr": "USB Formatter : port %d occupé (déjà lancé ?)"
+ "USB-Formatierer läuft schon (Port %d)": {
+  "en": "USB Formatter is already running (port %d)",
+  "it": "USB Formatter è già in esecuzione (porta %d)",
+  "es": "USB Formatter ya se está ejecutando (puerto %d)",
+  "fr": "USB Formatter est déjà lancé (port %d)"
+ },
+ "USB-Formatierer: Die Ports %d bis %d sind alle belegt": {
+  "en": "USB Formatter: ports %d to %d are all in use",
+  "it": "USB Formatter: le porte da %d a %d sono tutte occupate",
+  "es": "USB Formatter: los puertos %d a %d están todos ocupados",
+  "fr": "USB Formatter : les ports %d à %d sont tous occupés"
  },
  "USB-Formatierer bereit: http://%s:%d": {
   "en": "USB Formatter ready: http://%s:%d",
@@ -4954,11 +4960,5 @@
   "it": "I salvataggi di ProsperoEden sono normali file; per loro non esiste l'estrazione come ZIP. Qui si possono salvare e ripristinare; per portarli su un'altra console si usa il file manager.",
   "es": "Las partidas guardadas de ProsperoEden son archivos normales; para ellas no existe la extracción como ZIP. Aquí se pueden copiar y restaurar; para llevarlas a otra consola se usa el gestor de archivos.",
   "fr": "Les sauvegardes de ProsperoEden sont des fichiers ordinaires ; l'extraction en ZIP n'existe pas pour elles. Ici, elles peuvent être sauvegardées et restaurées ; pour les transférer sur une autre console, utilisez le gestionnaire de fichiers."
- },
- "ProsperoEden (Switch-Emulator)": {
-  "en": "ProsperoEden (Switch emulator)",
-  "it": "ProsperoEden (emulatore Switch)",
-  "es": "ProsperoEden (emulador de Switch)",
-  "fr": "ProsperoEden (émulateur Switch)"
  }
 }

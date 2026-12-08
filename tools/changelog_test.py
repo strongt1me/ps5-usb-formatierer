@@ -93,6 +93,29 @@ try:
     for lang in C.FILES:
         before = C.read(C.path(lang))
         check(f"zweites Schneiden ändert nichts ({lang})", C.cut(lang, new, "2099-01-03") == before)
+
+    # wichtige Punkte: im Release-Text als Hinweis-Kasten vor den Rubriken, nicht mehr in ihrer Rubrik (mit denen, die
+    # Unveröffentlicht schon hat, mehrere: als Liste im Kasten)
+    setup()
+    edit("de", "## [Unveröffentlicht]\n",
+         "## [Unveröffentlicht]\n\n### Behoben\n\n- **Wichtig:** Testpunkt W\n  zweite Zeile\n- Testpunkt B\n")
+    edit("en", "## [Unreleased]\n", "## [Unreleased]\n\n### Fixed\n\n- **Important:** Test item W\n  second line\n- Test item B\n")
+    body = C.release_body(new)
+    en_part, de_part = body.split("<summary>Deutsch</summary>")
+    check("wichtiger Punkt (en) als Kasten vor den Rubriken",
+          "> [!IMPORTANT]\n> - " in en_part and "\n> - Test item W\n>   second line" in en_part
+          and en_part.index("> [!IMPORTANT]") < en_part.index("## Fixed"), en_part[:400])
+    check("wichtiger Punkt (de) als Kasten im deutschen Teil",
+          "> [!IMPORTANT]\n> - " in de_part and "\n> - Testpunkt W\n>   zweite Zeile" in de_part
+          and de_part.index("> [!IMPORTANT]") < de_part.index("#### Behoben"), de_part[:400])
+    check("Kennzeichen und Doppel weg, übrige Punkte bleiben",
+          "**Important:**" not in body and "**Wichtig:**" not in body and body.count("Test item W") == 1
+          and "- Test item B" in body and "- Testpunkt B" in body, body[:600])
+    check("mit wichtigen Punkten fehlerfrei", C.check() == [], C.check())
+    edit("en", "- **Important:** Test item W", "- Test item W")
+    check("erkannt: verschieden viele wichtige Punkte", any("wichtige Punkte" in e for e in C.check()), C.check())
+    edit("en", "- Test item W", "- **Wichtig:** Test item W")
+    check("erkannt: Kennzeichen der anderen Sprache", any("andere Sprache" in e for e in C.check()), C.check())
 finally:
     C.ROOT = REAL
 
