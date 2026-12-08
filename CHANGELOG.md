@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.81] – 2026-12-08
+
 ### Fixed
 
 - Two identical sticks (same serial number and size) that the PS5 has not mounted were shown under the same name (`usb1`). Each now gets its own number and keeps it when the PS5 mounts the other one, and messages after unplugging and replugging during a job name the stick itself, not a twin that was removed.
@@ -1038,7 +1040,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.80...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.81...HEAD
+[2.6.81]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.81
 [2.6.80]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.80
 [2.6.79]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.79
 [2.6.78]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.78

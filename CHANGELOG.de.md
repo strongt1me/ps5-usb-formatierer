@@ -6,6 +6,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+## [2.6.81] – 2026-12-08
+
 ### Behoben
 
 - Zwei baugleiche Sticks (gleiche Seriennummer und Größe), die die PS5 nicht eingebunden hat, standen unter demselben Namen (`usb1`). Jetzt bekommt jeder seine eigene Nummer und behält sie, wenn die PS5 den anderen einbindet, und Meldungen nach dem Abziehen und Einstecken während eines Auftrags nennen den Stick selbst, nicht einen abgezogenen Zwilling.
@@ -1038,7 +1040,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 - App-Starter baut die Sandbox sauber ab.
 
-[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.80...HEAD
+[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.81...HEAD
+[2.6.81]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.81
 [2.6.80]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.80
 [2.6.79]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.79
 [2.6.78]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.78
