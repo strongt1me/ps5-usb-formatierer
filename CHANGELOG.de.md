@@ -6,6 +6,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+## [2.6.80] – 2026-12-08
+
 ### Geändert
 
 - Weboberfläche im PS5-Browser: ○ schließt die App nicht mehr sofort. Ein kurzer Druck schließt einen offenen Dialog, sonst fragt er „App schließen?“; ○ lange gedrückt halten schließt die App – der Formatierer holt dazu den Startbildschirm nach vorn wie die PS-Taste (wie im PS5 Cooling & System Center). Der Formatierer läuft im Hintergrund weiter. Nach „Formatierer ausschalten“ schließt ○ den Browser wie bisher sofort. „Zurück zum Formatierer“ in der Anleitung geht im PS5-Browser jetzt im Verlauf zurück, statt die Oberfläche neu aufzurufen.
@@ -1027,7 +1029,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 - App-Starter baut die Sandbox sauber ab.
 
-[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.79...HEAD
+[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.80...HEAD
+[2.6.80]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.80
 [2.6.79]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.79
 [2.6.78]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.78
 [2.6.77]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.77

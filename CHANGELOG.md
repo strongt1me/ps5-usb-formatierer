@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.80] – 2026-12-08
+
 ### Changed
 
 - Web interface in the PS5 browser: ○ no longer closes the app straight away. A short press closes an open dialog, otherwise it asks “Close the app?”; holding ○ down closes the app – the formatter brings the home screen to the front, like the PS button (as in the PS5 Cooling & System Center). The formatter keeps running in the background. After “Turn off formatter”, ○ closes the browser at once as before. “Back to the formatter” in the guide now goes back in the PS5 browser's history instead of opening the interface again.
@@ -1027,7 +1029,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.79...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.80...HEAD
+[2.6.80]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.80
 [2.6.79]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.79
 [2.6.78]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.78
 [2.6.77]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.77
