@@ -24,6 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER = os.path.abspath(sys.argv[1])
 PORT = 18124
 URL = "http://127.0.0.1:%d" % PORT
+PS5_UA = ("Mozilla/5.0 (PlayStation; PlayStation 5/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 "
+          "Safari/605.1.15")   # Kennung des PS5-Browsers (FW 12.00): die Seite schaltet damit auf die Fernseh-Bedienung
 W = tempfile.mkdtemp(prefix="websmoke-")
 fails = []
 errors = []
@@ -560,6 +562,37 @@ try:
         pg.wait_for_timeout(400)
         check(pg.locator("#dlg:not([hidden])").count() == 0, "Tastatur: Esc schließt den Dialog")
         c3.close()
+
+        # PS5-Browser (Kennung PlayStation): ○ kommt dort als Escape und schließt sonst sofort den Browser - der erste Druck
+        # fragt nach (abgefangen), erst der zweite bei offener Nachfrage bleibt unberührt (dann schließt die PS5 den Browser)
+        c4 = browser.new_context(locale="de-DE", viewport={"width": 1540, "height": 700}, user_agent=PS5_UA)
+        pg = c4.new_page()
+        pg.on("pageerror", lambda e: errors.append("pageerror (PS5): %s" % e))
+        pg.goto(URL)
+        pg.wait_for_selector("#devs .dev", timeout=15000)
+        pg.evaluate("""() => { window.escSeen = [];   /* nach den Handlern der Seite: wurde der Druck abgefangen? */
+            window.addEventListener('keydown', e => { if (e.key === 'Escape') window.escSeen.push(e.defaultPrevented); }); }""")
+        pg.keyboard.press("Escape")
+        pg.wait_for_selector("#dlg:not([hidden])", timeout=5000)
+        check(pg.inner_text("#dtitle") == "App schließen?" and pg.evaluate("window.escSeen") == [True],
+              "PS5-Browser: erstes ○ abgefangen, Nachfrage „App schließen?“", [pg.inner_text("#dtitle"), pg.evaluate("window.escSeen")])
+        pg.wait_for_timeout(400)   # ein neuer Druck, keine Wiederholung beim Halten (die prüft test/web_logic_test.js)
+        pg.keyboard.press("Escape")
+        seen = pg.evaluate("window.escSeen")
+        check(seen == [True, False], "PS5-Browser: zweites ○ bei offener Nachfrage nicht abgefangen (die PS5 schließt den Browser)", seen)
+        pg.locator("#dlg button:visible", has_text="Abbrechen").first.click()
+        pg.wait_for_timeout(300)
+        check(pg.locator("#dlg:not([hidden])").count() == 0, "PS5-Browser: „Abbrechen“ schließt die Nachfrage")
+        n0 = pg.evaluate("history.length")   # zählt eine leere Startseite des Browsers mit
+        pg.click("#help")
+        pg.wait_for_selector("article.on .toc a", timeout=10000)
+        check("back=1" in pg.url, "PS5-Browser: Anleitung mit back=1 geöffnet", pg.url)
+        pg.click("#back")
+        pg.wait_for_selector("#devs .dev", timeout=15000)
+        # zurück im Verlauf: die Anleitung bleibt als Eintrag davor stehen (+1); ein neuer Aufruf der Oberfläche wäre +2
+        check(pg.url.rstrip("/") == URL and pg.evaluate("history.length") == n0 + 1,
+              "PS5-Browser: „Zurück zum Formatierer“ geht im Verlauf zurück (kein neuer Eintrag)", [pg.url, n0, pg.evaluate("history.length")])
+        c4.close()
         browser.close()
 
     if errors:

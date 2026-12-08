@@ -160,21 +160,25 @@ def ddp_discover(local_ips, timeout=2.0, port=DDP_PORT, targets=None, nets=None,
 def ps5_answers(ip, timeout=1.0, port=DDP_PORT):
     """Antwortet unter ip eine PS5 (DDP, auch im Ruhemodus)? Zeigt, ob sie erreichbar ist, ohne einen ihrer TCP-Dienste
     anzustoßen - den ELF-Loader (9021) nie: Jede Verbindung wäre für ihn ein leerer Ladeversuch."""
+    try:
+        addr = socket.gethostbyname(ip)   # zählt nur die Antwort genau dieser Adresse
+    except OSError:   # nicht auflösbar
+        return False
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         for _attempt in range(2):   # zweimal fragen: UDP kann verloren gehen
             try:
-                s.sendto(DDP_SEARCH, (ip, port))
-            except OSError:   # Adresse ungültig oder nicht auflösbar, kein Netz
+                s.sendto(DDP_SEARCH, (addr, port))
+            except OSError:   # Adresse ungültig, kein Netz
                 return False
             end = time.time() + timeout / 2
             while end - time.time() > 0:
                 s.settimeout(max(end - time.time(), 0.01))
                 try:
-                    data, _a = s.recvfrom(2048)
+                    data, src = s.recvfrom(2048)
                 except OSError:   # Zeit um, oder Windows meldet ein ICMP "Port nicht erreichbar" (WSAECONNRESET)
                     break
-                if parse_ddp(data):
+                if src[0] == addr and parse_ddp(data):
                     return True
         return False
     finally:

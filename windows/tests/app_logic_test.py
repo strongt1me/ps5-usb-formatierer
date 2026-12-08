@@ -506,6 +506,27 @@ free.bind(("127.0.0.1", 0))
 free_port = free.getsockname()[1]
 free.close()
 check(not ps5_discovery.ps5_answers("127.0.0.1", timeout=0.6, port=free_port), "ps5_answers: keine Antwort heißt nicht erreichbar")
+# Antwort von einer anderen Adresse (hier 127.0.0.2) zählt nicht: gefragt war 127.0.0.1
+ddp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+ddp.bind(("127.0.0.1", 0))
+other = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+other.bind(("127.0.0.2", 0))
+
+
+def ddp_reply_other():
+    try:
+        for _ in range(2):
+            _data, addr = ddp.recvfrom(2048)
+            other.sendto(b"HTTP/1.1 200 Ok\nhost-type:PS5\nhost-name:PS5-Fremd\n", addr)
+    except OSError:
+        pass
+
+
+threading.Thread(target=ddp_reply_other, daemon=True).start()
+check(not ps5_discovery.ps5_answers("127.0.0.1", timeout=0.6, port=ddp.getsockname()[1]),
+      "ps5_answers: Antwort einer anderen Adresse zählt nicht")
+ddp.close()
+other.close()
 
 print("Alle App-Logik-Tests bestanden." if not fails else "%d Fehler" % fails)
 sys.exit(1 if fails else 0)

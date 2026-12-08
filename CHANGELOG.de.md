@@ -6,6 +6,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Weboberfläche im PS5-Browser: ○ schließt die App nicht mehr sofort. Der erste Druck fragt „App schließen?“, ein zweites ○ schließt sie, „Abbrechen“ lässt sie offen – der Formatierer läuft so oder so im Hintergrund weiter. Ist ein anderer Dialog offen, schließt ○ nur diesen. „Zurück zum Formatierer“ in der Anleitung geht im PS5-Browser jetzt im Verlauf zurück, statt die Oberfläche neu aufzurufen – sonst wäre ○ danach zur Anleitung zurückgesprungen, statt die App zu schließen.
+
 ### Behoben
 
 - PC-Programm: 2.6.79 prüfte die Erreichbarkeit der PS5 mit einer Verbindung zu ihrem ELF-Loader (Port 9021) – für den Loader ist jede solche Verbindung ein leerer Ladeversuch, und solange kein Formatierer lief, geschah das bei jeder Abfrage. Jetzt fragt es die PS5 über ihr Suchprotokoll (DDP, UDP 9302), das auch im Ruhemodus antwortet; den ELF-Loader spricht es nur zum Senden der ELF an.

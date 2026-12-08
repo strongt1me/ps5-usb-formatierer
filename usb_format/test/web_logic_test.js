@@ -298,6 +298,59 @@ const flush = () => new Promise(r => setImmediate(r));
   dt = await diagText({ quits: [], ends: [], klog: [] });
   ok("Diagnose: keine unerwarteten Enden", dt.includes("\nUnexpected ends:\n  none logged"), dt);
 
+  // --------------------------------------------------------------- ○ (Escape) im PS5-Browser: erst nachfragen, zweiter Druck schließt
+  {
+    const ec = { console, now: 1000, isTv: true, dlgHidden: true, asked: [], closed: [], answer: null, tr: s => s };
+    ec.Date = { now: () => ec.now };
+    ec.$ = id => id === "dlg" ? { get hidden() { return ec.dlgHidden; } } : null;
+    ec.closeDialog = r => { ec.closed.push(r); ec.dlgHidden = true; };
+    ec.dialog = o => { ec.asked.push(o); ec.dlgHidden = false; return new Promise(r => { ec.answer = v => { ec.dlgHidden = true; r(v); }; }); };
+    vm.createContext(ec);
+    const erun = c => vm.runInContext(c, ec);
+    erun("var quit = false, closeAsk = false, escAt = 0;");
+    for (const h of ["async function askClose(", "function escKey(", "function escKeyUp("]) erun(grab(h));
+    const down = (ms, key = "Escape") => { ec.now += ms; let p = false; ec.escKey({ key, keyCode: key === "Escape" ? 27 : 0, preventDefault: () => { p = true; } }); return p; };
+    const up = () => ec.escKeyUp({ key: "Escape", keyCode: 27 });
+    ok("○: Handler im Erfassungsschritt angemeldet (vor anderen Tasten-Handlern)",
+       page.includes('document.addEventListener("keydown", escKey, true);') && page.includes('document.addEventListener("keyup", escKeyUp, true);'));
+    let p = down(0);
+    ok("○ erster Druck: abgefangen, Nachfrage offen", p && ec.asked.length === 1 && ec.asked[0].title === "App schließen?"
+       && erun("closeAsk") && !ec.dlgHidden, ec.asked);
+    ok("○ Nachfrage: nennt ○ zum Schließen und hat nur Abbrechen", ec.asked[0].text.includes("○") && ec.asked[0].no === false
+       && ec.asked[0].yes === "Abbrechen");
+    p = down(80) && down(80) && down(80);
+    ok("○ gehalten (Wiederholungen alle 80 ms): abgefangen, keine zweite Nachfrage, nichts geschlossen",
+       p && ec.asked.length === 1 && ec.closed.length === 0 && !ec.dlgHidden);
+    up();
+    p = down(150);
+    ok("○ zweiter Druck bei offener Nachfrage: nicht abgefangen (die PS5 schließt den Browser)", !p && ec.closed.length === 0);
+    up();
+    ec.answer("yes"); await flush();
+    ok("Abbrechen: Nachfrage zu, nicht mehr scharf", !erun("closeAsk") && ec.dlgHidden);
+    p = down(1000);
+    ok("○ danach: wieder zuerst die Nachfrage", p && ec.asked.length === 2);
+    p = down(500);   /* keyup verloren: ein Druck nach > 300 ms ist ein neuer */
+    ok("○ ohne keyup, neuer Druck nach 500 ms: nicht abgefangen", !p);
+    up(); ec.answer("yes"); await flush();
+    ec.dlgHidden = false;   /* anderer Dialog offen (Rückfrage eines Auftrags) */
+    p = down(1000);
+    ok("○ bei anderem Dialog: abgefangen, schließt nur den Dialog", p && ec.closed.length === 1 && ec.closed[0] === false
+       && ec.asked.length === 2);
+    up();
+    erun("quit = true");
+    p = down(1000);
+    ok("○ nach dem Ausschalten: nicht abgefangen, keine Nachfrage", !p && ec.asked.length === 2);
+    up(); erun("quit = false");
+    p = down(1000, "Enter");
+    ok("andere Tasten: unberührt", !p && ec.asked.length === 2);
+    ec.isTv = false;
+    p = down(1000);
+    ok("PC-Browser: Escape ohne Dialog tut nichts", !p && ec.asked.length === 2 && ec.closed.length === 1);
+    up(); ec.dlgHidden = false;
+    p = down(1000);
+    ok("PC-Browser: Escape schließt den Dialog", !p && ec.closed.length === 2 && ec.dlgHidden);
+  }
+
   // =============================================================== Seite mit kleinem DOM: Fokus beim Neuaufbau, Doppelt-Hinweise, Warteschlange
   await domTests();
 

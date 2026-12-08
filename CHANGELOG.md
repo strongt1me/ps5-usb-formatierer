@@ -6,6 +6,10 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Changed
+
+- Web interface in the PS5 browser: ○ no longer closes the app straight away. The first press asks “Close the app?”, a second ○ closes it, “Cancel” keeps it open – the formatter keeps running in the background either way. While another dialog is open, ○ only closes that dialog. “Back to the formatter” in the guide now goes back in the PS5 browser's history instead of opening the interface again – otherwise ○ would have returned to the guide afterwards instead of closing the app.
+
 ### Fixed
 
 - PC program: 2.6.79 checked whether the PS5 can be reached by connecting to its ELF loader (port 9021) – for the loader every such connection is an empty load attempt, and while no formatter was running it happened on every query. It now asks the PS5 over its discovery protocol (DDP, UDP 9302), which answers in rest mode too; the ELF loader is only contacted to send the ELF.

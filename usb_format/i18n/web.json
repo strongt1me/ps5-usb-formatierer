@@ -3472,5 +3472,23 @@
   "it": "I salvataggi di ProsperoEden sono normali file; per loro non esiste l'estrazione come ZIP. Qui si possono salvare e ripristinare; per portarli su un'altra console si usa il file manager.",
   "es": "Las partidas guardadas de ProsperoEden son archivos normales; para ellas no existe la extracción como ZIP. Aquí se pueden copiar y restaurar; para llevarlas a otra consola se usa el gestor de archivos.",
   "fr": "Les sauvegardes de ProsperoEden sont des fichiers ordinaires ; l'extraction en ZIP n'existe pas pour elles. Ici, elles peuvent être sauvegardées et restaurées ; pour les transférer sur une autre console, utilisez le gestionnaire de fichiers."
+ },
+ "App schließen?": {
+  "en": "Close the app?",
+  "it": "Chiudere l'app?",
+  "es": "¿Cerrar la aplicación?",
+  "fr": "Fermer l'application ?"
+ },
+ "Zum Schließen ○ noch einmal drücken.": {
+  "en": "Press ○ again to close it.",
+  "it": "Premi di nuovo ○ per chiuderla.",
+  "es": "Pulsa ○ otra vez para cerrarla.",
+  "fr": "Appuyez de nouveau sur ○ pour la fermer."
+ },
+ "Der Formatierer läuft im Hintergrund weiter – die App „USB-Formatierer“ öffnet ihn wieder.": {
+  "en": "The formatter keeps running in the background – the “USB-Formatierer” app opens it again.",
+  "it": "Il formattatore continua a funzionare in background – l'app «USB-Formatierer» lo riapre.",
+  "es": "El formateador sigue funcionando en segundo plano – la aplicación «USB-Formatierer» lo vuelve a abrir.",
+  "fr": "Le formateur continue de tourner en arrière-plan – l'application « USB-Formatierer » le rouvre."
  }
 }
