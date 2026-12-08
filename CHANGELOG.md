@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.79] – 2026-12-08
+
 ### Fixed
 
 - PC program and `tools/ps5_deploy.py`: on a PS5 that silently drops connections to closed ports instead of refusing them, “Send ELF” reported “is not responding (port 8190)” and `update` stopped with “state unclear”, although no formatter was running – the ELF was not sent. A port that does not take the connection now counts as free; whether the PS5 itself can be reached is shown by its ELF loader (port 9021). The formatter on the PS5 was not affected.
@@ -1016,7 +1018,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.78...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.79...HEAD
+[2.6.79]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.79
 [2.6.78]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.78
 [2.6.77]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.77
 [2.6.76]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.76
