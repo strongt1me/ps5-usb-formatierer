@@ -53,8 +53,8 @@ curl -s "$U/api/images" >"$W/img"
 [ "$(q '"|".join(l["usb"] for l in d["locations"])' <"$W/img")" = "|usb0|usb1" ] \
     && ok "Orte: Anzeigename wie auf der PS5 (usb0, usb1)" || bad "Orte: Anzeigename" "$(cat "$W/img")"
 curl -s "$U/api/devices" >"$W/devs"
-[ "$(q '" ".join(x["name"] + "=" + x["usb"] for x in d["devices"])' <"$W/devs")" = "da0=usb0 da1=usb1 da2=da2" ] \
-    && ok "Laufwerke: usb0/usb1 für eingebundene, nicht eingebundenes behält daN" || bad "Laufwerke: Anzeigename" "$(cat "$W/devs")"
+[ "$(q '" ".join(x["name"] + "=" + x["usb"] for x in d["devices"])' <"$W/devs")" = "da0=usb0 da1=usb1 da2=usb2" ] \
+    && ok "Laufwerke: usb0/usb1 für eingebundene, nicht eingebundenes die nächste freie Nummer (usb2)" || bad "Laufwerke: Anzeigename" "$(cat "$W/devs")"
 
 # ---------------------------------------------------------------- Sichern nach intern
 code=$(post "{\"device\":\"da0\",\"size\":$SA,\"ident\":\"a.img\",\"replug\":true,\"dest\":\"$W/data/usbfmt-backup\"}" backup)

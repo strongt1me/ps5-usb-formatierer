@@ -9,6 +9,7 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 ### Changed
 
 - Web interface in the PS5 browser: ○ no longer closes the app straight away. The first press asks “Close the app?”, a second ○ closes it, “Cancel” keeps it open – the formatter keeps running in the background either way. While another dialog is open, ○ only closes that dialog. “Back to the formatter” in the guide now goes back in the PS5 browser's history instead of opening the interface again – otherwise ○ would have returned to the guide afterwards instead of closing the app.
+- Drives the PS5 has not mounted (for example an NTFS stick, or a stick that is still empty) are now also shown as `usb0`, `usb1` … instead of the device name (`da2`) – in the drive list, in messages and in the history, in the web interface and in the PC program. They get the lowest number that no other drive is using and keep it until a mounted drive needs it. The PS5 assigns its own number only when it mounts the drive, so after mounting the number can change.
 
 ### Fixed
 

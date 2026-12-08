@@ -5,8 +5,8 @@ set -u
 cd "$(dirname "$0")/.."
 W=$(mktemp -d)
 PID=
-trap 'kill $PID $PID2 2>/dev/null; rm -rf "$W"' EXIT
-PID2=
+trap 'kill $PID $PID2 $PID3 $PID4 2>/dev/null; rm -rf "$W"' EXIT
+PID2= PID3= PID4=
 bash test/host_build.sh "$W/srv" -DSERVER_PORT=18091 || exit 1
 truncate -s 1G "$W/a.img" "$W/b.img"
 USBFMT_IMAGES="$W/a.img:$W/b.img" USBFMT_MOUNTED="1,0" "$W/srv" >"$W/log" 2>&1 &
@@ -44,6 +44,46 @@ grep -q "abziehen" "$W/body" && echo "OK      Status fordert zum Abziehen auf: $
 expect "Abbrechen angenommen" "$(post '{}' cancel)" 200
 wait_done "Abbruch beendet den Auftrag" false
 grep -q "Abgebrochen" "$W/body" || { echo "FEHLER  keine Abbruch-Meldung"; fails=$((fails+1)); }
+
+# Anzeigenamen: nie daN. Nicht eingebundene bekommen die kleinste freie Nummer, behalten sie unter anderem daN und weichen,
+# wenn ein eingebundener Stick sie belegt
+kill $PID2; wait $PID2 2>/dev/null
+names() { curl -s "$U/api/devices" | python3 -c 'import json,sys; print(" ".join(x["name"] + "=" + x["usb"] for x in json.load(sys.stdin)["devices"]))'; }
+same() { if [ "$2" = "$3" ]; then echo "OK      $1: $2"; else echo "FEHLER  $1: $2 statt $3"; fails=$((fails+1)); fi; }
+truncate -s 64M "$W/n0.img" "$W/n1.img" "$W/n2.img"
+USBFMT_IMAGES="$W/n0.img:$W/n1.img:$W/n2.img" USBFMT_MOUNTED="0,0,0" "$W/srv" >"$W/log3" 2>&1 &
+PID3=$!
+sleep 0.5
+same "nicht eingebundene: usb0..usb2 statt daN" "$(names)" "da0=usb0 da1=usb1 da2=usb2"
+mv "$W/n0.img" "$W/n0.off"
+same "erster Stick abgezogen: die anderen behalten ihre Namen unter neuem daN" "$(names)" "da0=usb1 da1=usb2"
+mv "$W/n0.off" "$W/n0.img"
+same "wieder eingesteckt: wieder usb0" "$(names)" "da0=usb0 da1=usb1 da2=usb2"
+kill $PID3; wait $PID3 2>/dev/null
+USBFMT_IMAGES="$W/n0.img:$W/n1.img:$W/n2.img" USBFMT_MOUNTED="0,1,0" "$W/srv" >"$W/log3" 2>&1 &
+PID3=$!
+sleep 0.5
+same "eingebundener (usb1) zwischen zwei freien" "$(names)" "da0=usb0 da1=usb1 da2=usb2"
+mv "$W/n0.img" "$W/n0.off"   # n1 rückt auf da0 (frei), n2 auf da1 - im Test jetzt als usb1 eingebunden
+same "freier Stick weicht dem eingebundenen usb1" "$(names)" "da0=usb0 da1=usb1"
+mv "$W/n0.off" "$W/n0.img"
+same "danach ohne doppelte Namen" "$(names)" "da0=usb0 da1=usb1 da2=usb2"
+kill $PID3; wait $PID3 2>/dev/null
+
+# Während eines Auftrags bleibt der Name eines kurz fehlenden Sticks belegt (Umstecken): ein neuer nimmt die nächste Nummer
+rm -f "$W/n2.img"
+USBFMT_IMAGES="$W/n0.img:$W/n1.img:$W/n2.img" USBFMT_MOUNTED="1,0,0" USBFMT_REPLUG=wait "$W/srv" >"$W/log4" 2>&1 &
+PID4=$!
+sleep 0.5
+same "vor dem Auftrag" "$(names)" "da0=usb0 da1=usb1"
+expect "replug-Auftrag für die Namensprüfung angenommen" \
+    "$(post "{\"device\":\"da0\",\"fs\":\"exfat\",\"size\":$((64 << 20)),\"replug\":true}" format)" 202
+sleep 0.3
+mv "$W/n1.img" "$W/n1.off"; truncate -s 32M "$W/n2.img"
+same "neuer Stick während des Auftrags: nicht der Name des fehlenden" "$(names)" "da0=usb0 da1=usb2"
+expect "Abbrechen angenommen" "$(post '{}' cancel)" 200
+wait_done "Auftrag abgebrochen" false
+same "nach dem Auftrag behält er seinen Namen" "$(names)" "da0=usb0 da1=usb2"
 
 echo
 [ $fails -eq 0 ] && echo "Alle Tests bestanden." || echo "$fails Test(s) fehlgeschlagen."

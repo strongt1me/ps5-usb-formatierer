@@ -28,7 +28,7 @@ def fix_devices(obj):
             d.update(format="exFAT", label="PS5 USB", fake_real=16883122176, part_end=16882073600)
             for m in d["mounts"]:
                 m["total"], m["free"] = 16_877_000_000, 16_861_000_000
-    obj["devices"].append({"name": "da2", "model": "SanDisk Ultra", "format": "NTFS", "label": "BACKUP",
+    obj["devices"].append({"name": "da2", "usb": "usb2", "model": "SanDisk Ultra", "format": "NTFS", "label": "BACKUP",
                            "scheme": "MBR", "size": 61530439680, "sector": 512, "locked": False,
                            "part_end": 61530439680, "fake_real": 0, "mounts": []})
     return obj

@@ -109,6 +109,10 @@ K2=$(key "$A/Zwei")
 code=$(post "{\"keys\":\"$K2\",\"device\":\"$DEV2\",\"verify\":false}" move)
 [ "$code" = 202 ] && wait_job && [ "$(q 'd["ok"]' <"$W/st")" = True ] && diff -r "$A/Zwei" "$B/homebrew/Zwei" >/dev/null \
     && ok "Verschieben ohne Prüfen" || bad "ohne Prüfen" "$code $(cat "$W/st")"
+curl -s "$U/api/history" >"$W/hist"
+[ "$(q '" ".join(e["kind"] + ":" + e.get("usb", "-") for e in d["entries"] if e["kind"] in ("move", "pkg_delete"))' <"$W/hist")" \
+    = "move:usb1 move:usb1 move:usb1 pkg_delete:usb0 move:usb1" ] \
+    && ok "Verlauf: Ziel bzw. Laufwerk als usbN" || bad "Verlauf: Anzeigename" "$(cat "$W/hist")"
 
 # ---------------------------------------------------------------- Schutz
 code=$(post "{\"keys\":\"$K\",\"device\":\"$DEV1\",\"verify\":true}" move)

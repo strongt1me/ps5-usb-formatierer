@@ -388,6 +388,8 @@ static void job_free(job_t *j) {
 
 static const char *const TEMPLATE_DIRS[] = {"homebrew", "etaHEN/games", "pkg", NULL};
 
+static void shown_hold_set(int on);
+
 static void finish(int ok, const char *msg, const char *result) {
     pthread_mutex_lock(&lock);
     st.busy = 0;
@@ -408,6 +410,7 @@ static void finish(int ok, const char *msg, const char *result) {
     if (result && strlen(result) < sizeof(st.result)) memcpy(st.result, result, strlen(result) + 1);
     else st.result[0] = 0;
     pthread_mutex_unlock(&lock);
+    shown_hold_set(0);
     plat_notify(msg ? msg : "");
 }
 
@@ -432,11 +435,14 @@ static const char *path_shown(const char *dir, const char *dev, char *buf, size_
     return buf;
 }
 
-/* Zuletzt gesehener Anzeigename je Stick (Größe + Seriennummer, ohne Seriennummer Größe + Gerätename): Während eines Auftrags
- * ist der Stick oft ausgehängt (Neu-Anmelden, Prüfen) - die Meldung soll trotzdem "usb0" nennen. Ein anderer Stick, der danach
- * unter demselben daN auftaucht, erbt den Namen nicht. */
-static struct { char name[16], ident[64], shown[16]; uint64_t size; } shown_memo[16];
-static unsigned shown_next;
+/* Anzeigename je Stick (Größe + Seriennummer, ohne Seriennummer Größe + Gerätename), nie daN: eingebunden der Einhängepunkt
+ * (usb0), sonst der zuletzt gesehene - während eines Auftrags ist der Stick oft ausgehängt (Neu-Anmelden, Prüfen), die Meldung
+ * soll trotzdem "usb0" nennen. Nicht eingebundene ohne solchen Namen bekommen die kleinste freie Nummer (die PS5 vergibt usbN
+ * erst beim Einbinden). Ein anderer Stick, der danach unter demselben daN auftaucht, erbt den Namen nicht. */
+#define SHOWN_MAX 16
+static struct { char name[16], ident[64], shown[16]; uint64_t size; unsigned seen; } shown_memo[SHOWN_MAX];
+static unsigned shown_pass;   /* Nummer der letzten Geräteliste; seen = Liste, in der der Stick zuletzt vorkam */
+static unsigned shown_hold;   /* während eines Auftrags: Liste beim Start - Namen der seitdem gesehenen Sticks bleiben belegt */
 static pthread_mutex_t shown_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static int memo_same(int i, const usbdev_t *d) {
@@ -445,24 +451,120 @@ static int memo_same(int i, const usbdev_t *d) {
     return strcmp(shown_memo[i].name, d->name) == 0;
 }
 
-static const char *dev_shown(const usbdev_t *d, char *buf, size_t n) {
-    int found = 0;
-    for (int m = 0; m < d->nmounts && !found; m++) found = usb_of_path(d->mounts[m].path, buf, n);
-    if (!found) snprintf(buf, n, "%s", d->name);
-    if (!d->size) return buf;   /* ohne Größe lässt sich der Stick nicht wiedererkennen */
+static int memo_find(const usbdev_t *d) {
+    for (int i = 0; i < SHOWN_MAX; i++)
+        if (memo_same(i, d)) return i;
+    return -1;
+}
+
+/* Namen für d merken: im eigenen Eintrag, sonst in einem freien oder dem am längsten nicht gesehenen */
+static void memo_put(const usbdev_t *d, const char *shown) {
+    int slot = memo_find(d);
+    for (int i = 0; i < SHOWN_MAX && slot < 0; i++)
+        if (!shown_memo[i].shown[0]) slot = i;
+    if (slot < 0) {
+        slot = 0;
+        for (int i = 1; i < SHOWN_MAX; i++)
+            if (shown_memo[i].seen < shown_memo[slot].seen) slot = i;
+    }
+    snprintf(shown_memo[slot].name, sizeof(shown_memo[slot].name), "%s", d->name);
+    snprintf(shown_memo[slot].ident, sizeof(shown_memo[slot].ident), "%s", d->ident);
+    snprintf(shown_memo[slot].shown, sizeof(shown_memo[slot].shown), "%s", shown);
+    shown_memo[slot].size = d->size;
+    shown_memo[slot].seen = shown_pass;
+}
+
+/* Name belegt: von einem Stick der letzten Liste oder (während eines Auftrags) von einem seit dem Start gesehenen - dessen
+ * Stick fehlt beim Umstecken kurz. except = eigener Eintrag (-1 = keiner). */
+static int shown_taken(const char *s, int except) {
+    for (int i = 0; i < SHOWN_MAX; i++)
+        if (i != except && shown_memo[i].shown[0] && !strcmp(shown_memo[i].shown, s) &&
+            (shown_memo[i].seen == shown_pass || (shown_hold && shown_memo[i].seen >= shown_hold))) return 1;
+    return 0;
+}
+
+static void shown_hold_set(int on) {
     pthread_mutex_lock(&shown_lock);
-    int slot = -1;
-    for (int i = 0; i < 16 && slot < 0; i++)
-        if (memo_same(i, d)) slot = i;
-    if (found) {
-        for (int i = 0; i < 16 && slot < 0; i++)
-            if (!shown_memo[i].shown[0]) slot = i;
-        if (slot < 0) slot = (int)(shown_next++ % 16);
-        snprintf(shown_memo[slot].name, sizeof(shown_memo[slot].name), "%s", d->name);
-        snprintf(shown_memo[slot].ident, sizeof(shown_memo[slot].ident), "%s", d->ident);
-        snprintf(shown_memo[slot].shown, sizeof(shown_memo[slot].shown), "%s", buf);
-        shown_memo[slot].size = d->size;
-    } else if (slot >= 0) snprintf(buf, n, "%s", shown_memo[slot].shown);
+    shown_hold = on ? (shown_pass ? shown_pass : 1) : 0;
+    pthread_mutex_unlock(&shown_lock);
+}
+
+/* kleinste freie Nummer für d (shown_lock gehalten) */
+static void memo_put_free(const usbdev_t *d) {
+    char s[16];
+    int k = 0;
+    do snprintf(s, sizeof(s), "usb%d", k++);
+    while (shown_taken(s, -1) && k < 1000);
+    memo_put(d, s);
+}
+
+static int dev_mount_usb(const usbdev_t *d, char *buf, size_t n) {
+    for (int m = 0; m < d->nmounts; m++)
+        if (usb_of_path(d->mounts[m].path, buf, n)) return 1;
+    return 0;
+}
+
+/* Namen für eine frische Geräteliste vergeben: erst die eingebundenen (Name der PS5), dann die ausgehängten mit einem Namen,
+ * den kein anderer belegt, zuletzt die übrigen mit der kleinsten freien Nummer */
+static void shown_assign(const usbdev_t *devs, int n) {
+    char real[16];
+    int todo[MAX_DEVS];
+    if (n > MAX_DEVS) n = MAX_DEVS;
+    pthread_mutex_lock(&shown_lock);
+    shown_pass++;
+    for (int i = 0; i < n; i++) {
+        todo[i] = !dev_mount_usb(&devs[i], real, sizeof(real));
+        if (!todo[i]) memo_put(&devs[i], real);
+    }
+    for (int i = 0, slot; i < n; i++) {
+        if (!todo[i] || (slot = memo_find(&devs[i])) < 0 || shown_taken(shown_memo[slot].shown, slot)) continue;
+        snprintf(shown_memo[slot].name, sizeof(shown_memo[slot].name), "%s", devs[i].name);
+        shown_memo[slot].seen = shown_pass;
+        todo[i] = 0;
+    }
+    for (int i = 0; i < n; i++)
+        if (todo[i]) memo_put_free(&devs[i]);
+    pthread_mutex_unlock(&shown_lock);
+}
+
+/* Geräteliste mit Anzeigenamen - Oberflächen und Aufträge zeigen so nie daN */
+static int scan_devs(usbdev_t *out, int max) {
+    int n = plat_scan(out, max);
+    if (n > 0) shown_assign(out, n);
+    return n;
+}
+
+/* Stick nach dem Neu-Anmelden (anderes daN möglich): Namen mitnehmen - ohne Seriennummer hängt er am Gerätenamen */
+static void shown_follow(const usbdev_t *old, const usbdev_t *fresh) {
+    pthread_mutex_lock(&shown_lock);
+    int slot = memo_find(old);
+    if (slot >= 0 && memo_find(fresh) < 0) {
+        snprintf(shown_memo[slot].name, sizeof(shown_memo[slot].name), "%s", fresh->name);
+        snprintf(shown_memo[slot].ident, sizeof(shown_memo[slot].ident), "%s", fresh->ident);
+        shown_memo[slot].size = fresh->size;
+    }
+    pthread_mutex_unlock(&shown_lock);
+}
+
+static const char *dev_shown(const usbdev_t *d, char *buf, size_t n) {
+    pthread_mutex_lock(&shown_lock);
+    if (dev_mount_usb(d, buf, n)) {
+        if (d->size) memo_put(d, buf);
+    } else if (!d->size) {   /* kein Stick aus einer Liste (Ziel "intern"/"ext0", Spiele auf daN): Name dieses daN in der letzten Liste */
+        snprintf(buf, n, "%s", d->name);
+        for (int i = 0; i < SHOWN_MAX; i++)
+            if (shown_memo[i].shown[0] && shown_memo[i].seen == shown_pass && !strcmp(shown_memo[i].name, d->name)) {
+                snprintf(buf, n, "%s", shown_memo[i].shown);
+                break;
+            }
+    } else {
+        int slot = memo_find(d);
+        if (slot < 0) {   /* in keiner Liste gewesen: wie dort die kleinste freie Nummer */
+            memo_put_free(d);
+            slot = memo_find(d);
+        }
+        snprintf(buf, n, "%s", slot >= 0 ? shown_memo[slot].shown : d->name);
+    }
     pthread_mutex_unlock(&shown_lock);
     return buf;
 }
@@ -540,6 +642,7 @@ static int job_acquire(job_t *j, char *err, size_t n) {
         if (!fresh.model[0]) snprintf(fresh.model, sizeof(fresh.model), "%s", j->dev.model);
         snprintf(fresh.label, sizeof(fresh.label), "%s", j->dev.label);
         snprintf(fresh.format, sizeof(fresh.format), "%s", j->dev.format);
+        shown_follow(&j->dev, &fresh);
         j->dev = fresh;   /* kann nach dem Neu-Anmelden einen anderen Namen haben (daN) */
         pthread_mutex_lock(&lock);
         snprintf(st.device, sizeof(st.device), "%s", fresh.name);
@@ -1135,7 +1238,7 @@ static void *lib_worker(void *arg) {
         lib_set_hints(hints, nh);
         free(hints);
         usbdev_t *devs = calloc(MAX_DEVS, sizeof(*devs));
-        int nd = devs ? plat_scan(devs, MAX_DEVS) : 0;
+        int nd = devs ? scan_devs(devs, MAX_DEVS) : 0;
         const char *const *extra = plat_library_roots();
         int cap = (nd > 0 ? nd : 0) * MAX_MOUNTS + 16, n = 0, total = 0;
         libroot_t *roots = calloc((size_t)cap, sizeof(*roots));
@@ -1530,7 +1633,7 @@ static int origin_ok(const char *hdrs, const char *host) {
 
 static void api_devices(int c) {
     usbdev_t devs[MAX_DEVS];
-    int n = plat_scan(devs, MAX_DEVS);
+    int n = scan_devs(devs, MAX_DEVS);
     sbuf_t b = {0};
 
     pthread_mutex_lock(&lock);
@@ -2327,7 +2430,7 @@ static int request_device(int c, kv_t *kv, int n, usbdev_t *out) {
     const char *dev = kv_get(kv, n, "device"), *size = kv_get(kv, n, "size"), *ident = kv_get(kv, n, "ident");
     if (!dev || !size) { respond_error(c, 400, "device und size sind erforderlich"); return -1; }
     usbdev_t devs[MAX_DEVS];
-    int nd = plat_scan(devs, MAX_DEVS);
+    int nd = scan_devs(devs, MAX_DEVS);
     for (int i = 0; i < nd; i++) {
         if (strcmp(devs[i].name, dev) != 0) continue;
         if (strtoull(size, NULL, 10) != devs[i].size) {
@@ -2339,7 +2442,7 @@ static int request_device(int c, kv_t *kv, int n, usbdev_t *out) {
         usbdev_t *again = ident && ident[0] && !devs[i].ident[0] ? calloc(MAX_DEVS, sizeof(*again)) : NULL;
         for (int t = 0; again && t < 10 && !devs[i].ident[0]; t++) {
             usleep(100 * 1000);
-            int na = plat_scan(again, MAX_DEVS);
+            int na = scan_devs(again, MAX_DEVS);
             for (int k = 0; k < na; k++)
                 if (!strcmp(again[k].name, dev) && again[k].size == devs[i].size)
                     memcpy(devs[i].ident, again[k].ident, sizeof(devs[i].ident));
@@ -2409,6 +2512,7 @@ static int claim_job(int c, job_t *j) {
     __atomic_store_n(&cancel_requested, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&cancel_keep, 0, __ATOMIC_RELAXED);
     pthread_mutex_unlock(&lock);
+    shown_hold_set(1);
     return 0;
 }
 
@@ -2426,6 +2530,7 @@ static void start_job(int c, job_t *j, void *(*fn)(void *)) {
         pthread_mutex_lock(&lock);
         st.busy = 0;
         pthread_mutex_unlock(&lock);
+        shown_hold_set(0);
         respond_error(c, 500, "Thread konnte nicht gestartet werden");
         return;
     }
@@ -2576,7 +2681,7 @@ static int img_locations(imgloc_t *loc, int max) {
     loc[0].device[0] = loc[0].fs[0] = loc[0].label[0] = 0;
     n = 1;
     usbdev_t *devs = calloc(MAX_DEVS, sizeof(*devs));
-    int nd = devs ? plat_scan(devs, MAX_DEVS) : 0;
+    int nd = devs ? scan_devs(devs, MAX_DEVS) : 0;
     for (int i = 0; i < nd; i++) {
         if (devs[i].locked) continue;
         for (int m = 0; m < devs[i].nmounts && n < max; m++, n++) {
