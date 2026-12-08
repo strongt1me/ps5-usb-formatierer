@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.78] – 2026-12-08
+
 ### Added
 
 - The guide (manual with troubleshooting FAQ) is now attached to every release as a PDF in all five languages of the app: `USB-Formatierer-Guide-en.pdf`, `-de`, `-it`, `-es` and `-fr`.
@@ -1010,7 +1012,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.77...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.78...HEAD
+[2.6.78]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.78
 [2.6.77]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.77
 [2.6.76]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.76
 [2.6.75]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.75
