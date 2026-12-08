@@ -298,57 +298,129 @@ const flush = () => new Promise(r => setImmediate(r));
   dt = await diagText({ quits: [], ends: [], klog: [] });
   ok("Diagnose: keine unerwarteten Enden", dt.includes("\nUnexpected ends:\n  none logged"), dt);
 
-  // --------------------------------------------------------------- ○ (Escape) im PS5-Browser: erst nachfragen, zweiter Druck schließt
+  // --------------------------------------------------------------- ○ (Escape) im PS5-Browser: kurz nachfragen, lang schließen
   {
-    const ec = { console, now: 1000, isTv: true, dlgHidden: true, asked: [], closed: [], answer: null, tr: s => s };
+    const ec = { console, now: 1000, isTv: true, dlgHidden: true, asked: [], closed: [], calls: [], msgs: [], timers: [],
+                 store: {}, apiFail: null, tr: s => s };
     ec.Date = { now: () => ec.now };
     ec.$ = id => id === "dlg" ? { get hidden() { return ec.dlgHidden; } } : null;
     ec.closeDialog = r => { ec.closed.push(r); ec.dlgHidden = true; };
-    ec.dialog = o => { ec.asked.push(o); ec.dlgHidden = false; return new Promise(r => { ec.answer = v => { ec.dlgHidden = true; r(v); }; }); };
+    ec.dialog = o => { ec.asked.push(o); ec.dlgHidden = false; return new Promise(() => {}); };
+    ec.showMsg = (t, good) => ec.msgs.push([t, good]);
+    ec.api = async (path, body) => { ec.calls.push([path, body]); if (ec.apiFail) throw new Error(ec.apiFail); return {}; };
+    ec.localStorage = { getItem: k => (k in ec.store ? ec.store[k] : null), setItem: (k, v) => { ec.store[k] = String(v); } };
+    let tid = 0;
+    ec.setTimeout = (f, ms) => { ec.timers.push({ id: ++tid, at: ec.now + ms, f }); return tid; };
+    ec.clearTimeout = id => { ec.timers = ec.timers.filter(t => t.id !== id); };
     vm.createContext(ec);
     const erun = c => vm.runInContext(c, ec);
-    erun("var quit = false, closeAsk = false, escAt = 0;");
-    for (const h of ["async function askClose(", "function escKey(", "function escKeyUp("]) erun(grab(h));
-    const down = (ms, key = "Escape") => { ec.now += ms; let p = false; ec.escKey({ key, keyCode: key === "Escape" ? 27 : 0, preventDefault: () => { p = true; } }); return p; };
-    const up = () => ec.escKeyUp({ key: "Escape", keyCode: 27 });
+    const tick = async ms => {   /* Zeit vorstellen, fällige Zeitgeber der Reihe nach ausführen */
+      const end = ec.now + ms;
+      for (;;) {
+        const due = ec.timers.filter(t => t.at <= end).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        ec.timers = ec.timers.filter(t => t !== due);
+        ec.now = due.at;
+        due.f();
+        await flush();
+      }
+      ec.now = end;
+    };
+    erun("var quit = false;");
+    erun(grab("const O_LONG_MS"));
+    erun("let oHold = null, oClosing = false, oUpSeen = false;");
+    for (const h of ["function askClose(", "async function closeApp(", "function escKey(", "function escKeyUp("]) erun(grab(h));
+    const down = async (ms, key = "Escape") => {
+      await tick(ms);
+      let p = false;
+      ec.escKey({ key, keyCode: key === "Escape" ? 27 : 0, preventDefault: () => { p = true; } });
+      return p;
+    };
+    const up = async ms => { await tick(ms); ec.escKeyUp({ key: "Escape", keyCode: 27 }); };
+    const hold = async ms => { let p = true; for (let t = 0; t < ms; t += 80) p = (await down(80)) && p; return p; };
     ok("○: Handler im Erfassungsschritt angemeldet (vor anderen Tasten-Handlern)",
        page.includes('document.addEventListener("keydown", escKey, true);') && page.includes('document.addEventListener("keyup", escKeyUp, true);'));
-    let p = down(0);
+    ok("○: langer Druck ab einer Sekunde", erun("O_LONG_MS") === 1000);
+    ok("○: Merker für das Loslassen gelesen", page.includes('oUpSeen = localStorage.getItem("usbfmtOUp") === "1"'));
+
+    // noch nie ein keyup gesehen: ein Druck ohne Wiederholungen ist kein langer
+    let p = await down(0);
     ok("○ erster Druck: abgefangen, Nachfrage offen", p && ec.asked.length === 1 && ec.asked[0].title === "App schließen?"
-       && erun("closeAsk") && !ec.dlgHidden, ec.asked);
-    ok("○ Nachfrage: nennt ○ zum Schließen und hat nur Abbrechen", ec.asked[0].text.includes("○") && ec.asked[0].no === false
-       && ec.asked[0].yes === "Abbrechen");
-    p = down(80) && down(80) && down(80);
-    ok("○ gehalten (Wiederholungen alle 80 ms): abgefangen, keine zweite Nachfrage, nichts geschlossen",
-       p && ec.asked.length === 1 && ec.closed.length === 0 && !ec.dlgHidden);
-    up();
-    p = down(150);
-    ok("○ zweiter Druck bei offener Nachfrage: nicht abgefangen (die PS5 schließt den Browser)", !p && ec.closed.length === 0);
-    up();
-    ec.answer("yes"); await flush();
-    ok("Abbrechen: Nachfrage zu, nicht mehr scharf", !erun("closeAsk") && ec.dlgHidden);
-    p = down(1000);
-    ok("○ danach: wieder zuerst die Nachfrage", p && ec.asked.length === 2);
-    p = down(500);   /* keyup verloren: ein Druck nach > 300 ms ist ein neuer */
-    ok("○ ohne keyup, neuer Druck nach 500 ms: nicht abgefangen", !p);
-    up(); ec.answer("yes"); await flush();
-    ec.dlgHidden = false;   /* anderer Dialog offen (Rückfrage eines Auftrags) */
-    p = down(1000);
-    ok("○ bei anderem Dialog: abgefangen, schließt nur den Dialog", p && ec.closed.length === 1 && ec.closed[0] === false
-       && ec.asked.length === 2);
-    up();
+       && !ec.dlgHidden, ec.asked);
+    ok("○ Nachfrage: nennt das Halten von ○, nur „OK“", ec.asked[0].text.includes("○") && ec.asked[0].text.includes("gedrückt halten")
+       && ec.asked[0].no === false && ec.asked[0].yes === "OK" && ec.asked[0].text2.includes("kurzer Druck"), ec.asked[0]);
+    await tick(1500);
+    ok("○ ohne keyup und ohne Wiederholungen: nach einer Sekunde nichts geschlossen", ec.calls.length === 0);
+    await up(0);
+    ok("○ keyup: gemerkt (localStorage)", ec.store.usbfmtOUp === "1" && erun("oUpSeen") === true);
+
+    // kurzer Druck bei offener Nachfrage: schließt nur sie
+    p = await down(1000);
+    ok("○ kurz bei offener Nachfrage: abgefangen, schließt sie, keine neue", p && ec.closed.length === 1 && ec.closed[0] === false
+       && ec.dlgHidden && ec.asked.length === 1);
+    await up(120); await tick(2000);
+    ok("○ kurz: der Browser bleibt offen", ec.calls.length === 0);
+
+    // langer Druck: Nachfrage, dann nach einer Sekunde schließen
+    p = await down(1000);
+    p = (await hold(1100)) && p;
+    ok("○ lang: alle Tastendrücke abgefangen, erst die Nachfrage, dann geschlossen",
+       p && ec.asked.length === 2 && ec.calls.length === 1 && ec.calls[0][0] === "/api/browser/close", ec.calls);
+    ok("○ lang: Nachfrage zu, Meldung „wird geschlossen“", ec.dlgHidden && ec.closed.length === 2
+       && ec.msgs.some(m => m[0] === "Die App wird geschlossen …" && m[1] === true), ec.msgs);
+    await hold(1500);
+    ok("○ weiter gehalten: kein zweiter Aufruf", ec.calls.length === 1);
+    await up(0);
+
+    // gehalten, aber vor einer Sekunde losgelassen
+    await tick(4000);   /* der Browser blieb offen (Test): nach 3 s geht es wieder */
+    ec.closed.length = 0;
+    p = await down(1000);
+    await hold(560); await up(0); await tick(1500);
+    ok("○ 0,6 s gehalten: nicht geschlossen", ec.calls.length === 1 && ec.asked.length === 3);
+    p = await down(1000);   /* schließt die offene Nachfrage */
+    await up(100);
+
+    // keyup bekannt: auch ohne Wiederholungen zählt das Halten
+    p = await down(1000);
+    await tick(1100);
+    ok("○ lang ohne Wiederholungen, keyup bekannt: geschlossen", ec.calls.length === 2);
+    await up(0);
+
+    // Schließen klappt nicht: Fehler anzeigen, später erneut möglich
+    await tick(4000);
+    ec.apiFail = "Der Browser lässt sich gerade nicht schließen – bitte über die PS-Taste.";
+    if (!ec.dlgHidden) { await down(1000); await up(100); }
+    p = await down(1000); await hold(1100); await up(0);
+    ok("○ lang, Schließen abgelehnt: Fehler angezeigt", ec.calls.length === 3 && ec.msgs.some(m => m[0] === ec.apiFail && m[1] === false), ec.msgs);
+    ec.apiFail = null;
+
+    // anderer Dialog offen: kurz schließt nur ihn
+    await tick(4000);
+    ec.dlgHidden = false;
+    const nAsk = ec.asked.length, nClosed = ec.closed.length;
+    p = await down(1000);
+    ok("○ bei anderem Dialog: abgefangen, schließt nur den Dialog", p && ec.closed.length === nClosed + 1 && ec.asked.length === nAsk);
+    await up(100);
+
     erun("quit = true");
-    p = down(1000);
-    ok("○ nach dem Ausschalten: nicht abgefangen, keine Nachfrage", !p && ec.asked.length === 2);
-    up(); erun("quit = false");
-    p = down(1000, "Enter");
-    ok("andere Tasten: unberührt", !p && ec.asked.length === 2);
+    p = await down(1000);
+    ok("○ nach dem Ausschalten: nicht abgefangen, keine Nachfrage", !p && ec.asked.length === nAsk);
+    await hold(1200); await up(0);
+    ok("○ nach dem Ausschalten: kein Schließen über den Formatierer", ec.calls.length === 3);
+    erun("quit = false");
+    p = await down(1000, "Enter");
+    ok("andere Tasten: unberührt", !p && ec.asked.length === nAsk);
     ec.isTv = false;
-    p = down(1000);
-    ok("PC-Browser: Escape ohne Dialog tut nichts", !p && ec.asked.length === 2 && ec.closed.length === 1);
-    up(); ec.dlgHidden = false;
-    p = down(1000);
-    ok("PC-Browser: Escape schließt den Dialog", !p && ec.closed.length === 2 && ec.dlgHidden);
+    ec.dlgHidden = true;
+    p = await down(1000);
+    ok("PC-Browser: Escape ohne Dialog tut nichts", !p && ec.asked.length === nAsk);
+    await tick(1500);
+    ok("PC-Browser: kein Schließen", ec.calls.length === 3);
+    ec.dlgHidden = false;
+    const nc = ec.closed.length;
+    p = await down(1000);
+    ok("PC-Browser: Escape schließt den Dialog", !p && ec.closed.length === nc + 1 && ec.dlgHidden);
   }
 
   // =============================================================== Seite mit kleinem DOM: Fokus beim Neuaufbau, Doppelt-Hinweise, Warteschlange

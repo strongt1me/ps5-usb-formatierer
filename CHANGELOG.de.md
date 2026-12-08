@@ -8,7 +8,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ### Geändert
 
-- Weboberfläche im PS5-Browser: ○ schließt die App nicht mehr sofort. Der erste Druck fragt „App schließen?“, ein zweites ○ schließt sie, „Abbrechen“ lässt sie offen – der Formatierer läuft so oder so im Hintergrund weiter. Ist ein anderer Dialog offen, schließt ○ nur diesen. „Zurück zum Formatierer“ in der Anleitung geht im PS5-Browser jetzt im Verlauf zurück, statt die Oberfläche neu aufzurufen – sonst wäre ○ danach zur Anleitung zurückgesprungen, statt die App zu schließen.
+- Weboberfläche im PS5-Browser: ○ schließt die App nicht mehr sofort. Ein kurzer Druck schließt einen offenen Dialog, sonst fragt er „App schließen?“; ○ lange gedrückt halten schließt die App – der Formatierer holt dazu den Startbildschirm nach vorn wie die PS-Taste (wie im PS5 Cooling & System Center). Der Formatierer läuft im Hintergrund weiter. Nach „Formatierer ausschalten“ schließt ○ den Browser wie bisher sofort. „Zurück zum Formatierer“ in der Anleitung geht im PS5-Browser jetzt im Verlauf zurück, statt die Oberfläche neu aufzurufen.
 - Laufwerke, die die PS5 nicht eingebunden hat (etwa ein NTFS-Stick oder ein noch leerer Stick), heißen jetzt ebenfalls `usb0`, `usb1` … statt Gerätename (`da2`) – in der Laufwerksliste, in Meldungen und im Verlauf, in der Weboberfläche und im PC-Programm. Sie bekommen die kleinste Nummer, die kein anderes Laufwerk nutzt, und behalten sie, bis ein eingebundenes Laufwerk sie braucht. Ihre eigene Nummer vergibt die PS5 erst beim Einbinden – danach kann sich die Nummer ändern.
 
 ### Behoben

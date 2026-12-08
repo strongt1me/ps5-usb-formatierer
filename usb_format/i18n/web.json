@@ -3479,16 +3479,22 @@
   "es": "¿Cerrar la aplicación?",
   "fr": "Fermer l'application ?"
  },
- "Zum Schließen ○ noch einmal drücken.": {
-  "en": "Press ○ again to close it.",
-  "it": "Premi di nuovo ○ per chiuderla.",
-  "es": "Pulsa ○ otra vez para cerrarla.",
-  "fr": "Appuyez de nouveau sur ○ pour la fermer."
+ "Zum Schließen ○ lange gedrückt halten.": {
+  "en": "To close it, press and hold ○.",
+  "it": "Per chiuderla, tieni premuto ○ a lungo.",
+  "es": "Para cerrarla, mantén pulsado ○.",
+  "fr": "Pour la fermer, maintenez ○ enfoncé."
  },
- "Der Formatierer läuft im Hintergrund weiter – die App „USB-Formatierer“ öffnet ihn wieder.": {
-  "en": "The formatter keeps running in the background – the “USB-Formatierer” app opens it again.",
-  "it": "Il formattatore continua a funzionare in background – l'app «USB-Formatierer» lo riapre.",
-  "es": "El formateador sigue funcionando en segundo plano – la aplicación «USB-Formatierer» lo vuelve a abrir.",
-  "fr": "Le formateur continue de tourner en arrière-plan – l'application « USB-Formatierer » le rouvre."
+ "Ein kurzer Druck schließt nur diese Meldung. Der Formatierer läuft im Hintergrund weiter – die App „USB-Formatierer“ öffnet ihn wieder.": {
+  "en": "A short press only closes this message. The formatter keeps running in the background – the “USB-Formatierer” app opens it again.",
+  "it": "Una pressione breve chiude solo questo messaggio. Il formattatore continua a funzionare in background – l'app «USB-Formatierer» lo riapre.",
+  "es": "Una pulsación corta solo cierra este mensaje. El formateador sigue funcionando en segundo plano – la aplicación «USB-Formatierer» lo vuelve a abrir.",
+  "fr": "Un appui court ferme seulement ce message. Le formateur continue de tourner en arrière-plan – l'application « USB-Formatierer » le rouvre."
+ },
+ "Die App wird geschlossen …": {
+  "en": "Closing the app …",
+  "it": "Chiusura dell'app …",
+  "es": "Cerrando la aplicación …",
+  "fr": "Fermeture de l'application …"
  }
 }

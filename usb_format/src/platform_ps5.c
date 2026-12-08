@@ -293,6 +293,68 @@ int plat_open_browser(const char *url, char *err, size_t errlen) {
     return 0;
 }
 
+/* Browser schließen wie das PS5 Cooling Center (○ lang gedrückt): Die Shell holt den Startbildschirm nach vorn wie die
+ * PS-Taste und schließt dabei den Browser. window.close(), history.back() und sceSystemServiceNavigateToGoHome wirken
+ * dort nicht (PS5-Tests 12/2026). libSceShellUIUtil ist über eine Attrappe gelinkt (Makefile, src/stubs), gesucht wird
+ * wie üblich per dynsym. Der Aufruf läuft im Hintergrund: Die Shell kann sich Zeit lassen, die Antwort an den Browser
+ * soll vorher hinaus. */
+typedef struct {
+    unsigned int size;
+    uint32_t user_id;
+} shellui_uri_param_t;
+typedef int (*fn_shellui_init_t)(void);
+typedef int (*fn_shellui_uri_t)(const char *, shellui_uri_param_t *);
+static int g_close_busy;
+
+static void *close_browser_thread(void *arg) {
+    static int ready;
+    uint32_t uid = (uint32_t)(uintptr_t)arg;
+    usleep(200 * 1000);
+    fn_shellui_init_t init = (fn_shellui_init_t)dynsym("libSceShellUIUtil.sprx", "sceShellUIUtilInitialize");
+    fn_shellui_uri_t launch = (fn_shellui_uri_t)dynsym("libSceShellUIUtil.sprx", "sceShellUIUtilLaunchByUri");
+    if (!ready && init) {
+        int rc = init();
+        if (rc != 0) printf("[usbfmt] sceShellUIUtilInitialize: 0x%08x\n", (unsigned)rc);
+        ready = 1;
+    }
+    shellui_uri_param_t prm = { sizeof(prm), uid };
+    int rc = launch ? launch("pshomeui:navigateToHome?bootCondition=psButton", &prm) : -1;
+    printf("[usbfmt] Browser schliessen (Startbildschirm, Benutzer 0x%08x): 0x%08x\n", (unsigned)uid, (unsigned)rc);
+    fflush(stdout);
+    __atomic_store_n(&g_close_busy, 0, __ATOMIC_RELEASE);
+    return NULL;
+}
+
+int plat_close_browser(char *err, size_t errlen) {
+    typedef int (*fn_usinit_t)(void *);
+    typedef int (*fn_user_t)(int *);
+    if (!dynsym("libSceShellUIUtil.sprx", "sceShellUIUtilLaunchByUri")) {
+        snprintf(err, errlen, "%s", T("Der Browser lässt sich auf dieser PS5 nicht schließen – bitte über die PS-Taste."));
+        return -1;
+    }
+    fn_usinit_t usinit = (fn_usinit_t)dynsym("libSceUserService.sprx", "sceUserServiceInitialize");
+    if (usinit) usinit(NULL);   /* ein zweiter Aufruf schadet nicht (plat_system_lang) */
+    int uid = -1;
+    fn_user_t fg = (fn_user_t)dynsym("libSceUserService.sprx", "sceUserServiceGetForegroundUser");
+    if (!fg || fg(&uid) != 0 || uid <= 0) {
+        fn_user_t first = (fn_user_t)dynsym("libSceUserService.sprx", "sceUserServiceGetInitialUser");
+        if (!first || first(&uid) != 0) uid = -1;
+    }
+    if (uid <= 0) {
+        snprintf(err, errlen, "%s", T("Der Browser lässt sich gerade nicht schließen – bitte über die PS-Taste."));
+        return -1;
+    }
+    if (__atomic_exchange_n(&g_close_busy, 1, __ATOMIC_ACQ_REL)) return 0;   /* läuft schon */
+    pthread_t t;
+    if (pthread_create(&t, NULL, close_browser_thread, (void *)(uintptr_t)uid) != 0) {
+        __atomic_store_n(&g_close_busy, 0, __ATOMIC_RELEASE);
+        snprintf(err, errlen, "%s", T("Der Browser lässt sich gerade nicht schließen – bitte über die PS-Taste."));
+        return -1;
+    }
+    pthread_detach(t);
+    return 0;
+}
+
 static int is_whole_disk(const char *n) {
     if (strncmp(n, "da", 2) != 0 || !n[2]) return 0;
     for (n += 2; *n; n++)

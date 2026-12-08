@@ -42,6 +42,7 @@
  *                         msg}]}
  *                         die letzten 100 Aufträge, neueste zuerst; POST /api/history/clear {} leert den Verlauf
  *   POST /api/open       {} Web-UI im PS5-Browser öffnen (für die App, app/title/starter.c)
+ *   POST /api/browser/close {} PS5-Browser schließen (langes ○, nur vom Browser der PS5 selbst; 403 sonst)
  *   GET  /api/settings   {"theme":"auto|light|dark","scale_tv":160,"scale_pc":100,"lang":"de|en|it|es|fr|",
  *                         "system":"…"} - lang: in der App gewählt ("" = keine), system: Systemsprache der PS5 ("" = keine
  *                         der fünf); POST ändert (einzeln oder zusammen) und speichert es
@@ -2371,6 +2372,29 @@ static void api_diag(int c, int is_post, const char *body) {
     free(lg.p);
     respond_json(c, 200, &b);
     free(b.p);
+}
+
+/* Anfrage von der PS5 selbst (Browser der Konsole): über 127.0.0.1 oder an die eigene Adresse im Heimnetz */
+static int peer_is_self(int c) {
+    struct sockaddr_in p, l;
+    socklen_t pl = sizeof(p), ll = sizeof(l);
+    if (getpeername(c, (struct sockaddr *)&p, &pl) != 0 || getsockname(c, (struct sockaddr *)&l, &ll) != 0) return 0;
+    if (p.sin_family != AF_INET || l.sin_family != AF_INET) return 0;
+    return p.sin_addr.s_addr == htonl(INADDR_LOOPBACK) || p.sin_addr.s_addr == l.sin_addr.s_addr;
+}
+
+/* Langes ○ in der Weboberfläche: Browser der PS5 schließen - nur von diesem Browser selbst, nicht aus dem Heimnetz */
+static void api_browser_close(int c) {
+    char err[200];
+    if (!peer_is_self(c)) {
+        respond_error(c, 403, "Nur vom Browser der PS5 selbst");
+        return;
+    }
+    if (plat_close_browser(err, sizeof(err)) != 0) {
+        respond_error(c, 503, err);
+        return;
+    }
+    respond_ok(c, 200);
 }
 
 /* Vom App-Starter (app/title/starter.c) aufgerufen: Web-UI im PS5-Browser öffnen */
@@ -7737,6 +7761,8 @@ static void handle(int c) {
         api_info(c);
     else if (strcmp(path, "/api/open") == 0 && is_post)
         api_open(c);
+    else if (strcmp(path, "/api/browser/close") == 0 && is_post)
+        api_browser_close(c);
     else if (strcmp(path, "/api/settings") == 0 && (is_get || is_post))
         api_settings(c, is_post, body);
     else if (strcmp(path, "/api/diag") == 0 && (is_get || is_post))

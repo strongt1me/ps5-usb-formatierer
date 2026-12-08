@@ -1253,6 +1253,24 @@
   "es": "No se pudo abrir el navegador (0x%08x)",
   "fr": "Impossible d'ouvrir le navigateur (0x%08x)"
  },
+ "Der Browser lässt sich auf dieser PS5 nicht schließen – bitte über die PS-Taste.": {
+  "en": "The browser cannot be closed on this PS5 – please use the PS button.",
+  "it": "Su questa PS5 il browser non si può chiudere – usa il tasto PS.",
+  "es": "En esta PS5 no se puede cerrar el navegador – usa el botón PS.",
+  "fr": "Impossible de fermer le navigateur sur cette PS5 – utilisez la touche PS."
+ },
+ "Der Browser lässt sich gerade nicht schließen – bitte über die PS-Taste.": {
+  "en": "The browser cannot be closed right now – please use the PS button.",
+  "it": "Al momento il browser non si può chiudere – usa il tasto PS.",
+  "es": "Ahora mismo no se puede cerrar el navegador – usa el botón PS.",
+  "fr": "Impossible de fermer le navigateur pour le moment – utilisez la touche PS."
+ },
+ "Nur vom Browser der PS5 selbst": {
+  "en": "Only from the PS5's own browser",
+  "it": "Solo dal browser della PS5 stessa",
+  "es": "Solo desde el navegador de la propia PS5",
+  "fr": "Uniquement depuis le navigateur de la PS5 elle-même"
+ },
  "%s kann nicht geöffnet werden (%s). Ist der Stick noch in Benutzung?": {
   "en": "Cannot open %s (%s). Is the stick still in use?",
   "it": "Impossibile aprire %s (%s). La chiavetta è ancora in uso?",

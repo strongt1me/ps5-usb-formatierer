@@ -563,26 +563,44 @@ try:
         check(pg.locator("#dlg:not([hidden])").count() == 0, "Tastatur: Esc schließt den Dialog")
         c3.close()
 
-        # PS5-Browser (Kennung PlayStation): ○ kommt dort als Escape und schließt sonst sofort den Browser - der erste Druck
-        # fragt nach (abgefangen), erst der zweite bei offener Nachfrage bleibt unberührt (dann schließt die PS5 den Browser)
+        # PS5-Browser (Kennung PlayStation): ○ kommt dort als Escape und schlösse sonst sofort den Browser - ein kurzer Druck
+        # fragt nach bzw. schließt die Nachfrage, ein langer (1 s) schließt die App über den Formatierer (/api/browser/close)
         c4 = browser.new_context(locale="de-DE", viewport={"width": 1540, "height": 700}, user_agent=PS5_UA)
         pg = c4.new_page()
         pg.on("pageerror", lambda e: errors.append("pageerror (PS5): %s" % e))
+        closes = []
+        pg.on("request", lambda r: closes.append(r.method) if r.url.endswith("/api/browser/close") or "/api/browser/close?" in r.url else None)
         pg.goto(URL)
         pg.wait_for_selector("#devs .dev", timeout=15000)
         pg.evaluate("""() => { window.escSeen = [];   /* nach den Handlern der Seite: wurde der Druck abgefangen? */
             window.addEventListener('keydown', e => { if (e.key === 'Escape') window.escSeen.push(e.defaultPrevented); }); }""")
         pg.keyboard.press("Escape")
         pg.wait_for_selector("#dlg:not([hidden])", timeout=5000)
-        check(pg.inner_text("#dtitle") == "App schließen?" and pg.evaluate("window.escSeen") == [True],
-              "PS5-Browser: erstes ○ abgefangen, Nachfrage „App schließen?“", [pg.inner_text("#dtitle"), pg.evaluate("window.escSeen")])
+        check(pg.inner_text("#dtitle") == "App schließen?" and pg.evaluate("window.escSeen") == [True]
+              and "gedrückt halten" in pg.inner_text("#dlg"),
+              "PS5-Browser: erstes ○ abgefangen, Nachfrage „App schließen?“ nennt das Halten",
+              [pg.inner_text("#dtitle"), pg.evaluate("window.escSeen")])
         pg.wait_for_timeout(400)   # ein neuer Druck, keine Wiederholung beim Halten (die prüft test/web_logic_test.js)
         pg.keyboard.press("Escape")
-        seen = pg.evaluate("window.escSeen")
-        check(seen == [True, False], "PS5-Browser: zweites ○ bei offener Nachfrage nicht abgefangen (die PS5 schließt den Browser)", seen)
-        pg.locator("#dlg button:visible", has_text="Abbrechen").first.click()
         pg.wait_for_timeout(300)
-        check(pg.locator("#dlg:not([hidden])").count() == 0, "PS5-Browser: „Abbrechen“ schließt die Nachfrage")
+        seen = pg.evaluate("window.escSeen")
+        check(seen == [True, True] and pg.locator("#dlg:not([hidden])").count() == 0,
+              "PS5-Browser: kurzes ○ bei offener Nachfrage abgefangen, schließt nur sie", seen)
+        pg.wait_for_timeout(1200)
+        check(not closes, "PS5-Browser: kurze Drücke schließen die App nicht", closes)
+        pg.keyboard.press("Escape")
+        pg.wait_for_selector("#dlg:not([hidden])", timeout=5000)
+        pg.locator("#dlg button:visible", has_text="OK").first.click()
+        pg.wait_for_timeout(300)
+        check(pg.locator("#dlg:not([hidden])").count() == 0, "PS5-Browser: „OK“ schließt die Nachfrage")
+        pg.wait_for_timeout(400)
+        with pg.expect_request(lambda r: "/api/browser/close" in r.url, timeout=5000):
+            pg.keyboard.down("Escape")   # gehalten: das Loslassen kam vorher schon an, also zählt das Halten
+            pg.wait_for_timeout(1300)
+        pg.keyboard.up("Escape")
+        pg.wait_for_timeout(300)
+        check(closes == ["POST"] and "geschlossen" in pg.inner_text("#msg") and pg.locator("#dlg:not([hidden])").count() == 0,
+              "PS5-Browser: langes ○ schließt die App über den Formatierer, Nachfrage zu", [closes, pg.inner_text("#msg")])
         n0 = pg.evaluate("history.length")   # zählt eine leere Startseite des Browsers mit
         pg.click("#help")
         pg.wait_for_selector("article.on .toc a", timeout=10000)

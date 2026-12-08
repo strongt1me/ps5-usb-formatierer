@@ -81,6 +81,10 @@ const char *plat_sandbox_dir(void);
 /* Öffnet den PS5-Browser mit url. 0 = ok, sonst Fehlertext in err. */
 int  plat_open_browser(const char *url, char *err, size_t errlen);
 
+/* Schließt den PS5-Browser (langes ○ in der Weboberfläche): Die Shell holt den Startbildschirm nach vorn wie die PS-Taste.
+ * Läuft kurz verzögert im Hintergrund, damit die Antwort den Browser noch erreicht. 0 = auf dem Weg, sonst Fehlertext in err. */
+int  plat_close_browser(char *err, size_t errlen);
+
 /* Ordner mit den Benutzern und ihren Spielständen (PS5: /user/home); NULL = keiner (Host ohne USBFMT_SAVES) */
 const char *plat_saves_dir(void);
 

@@ -384,3 +384,15 @@ int plat_open_browser(const char *url, char *err, size_t errlen) {
     fflush(stdout);
     return 0;
 }
+
+/* Test: nur angezeigt; USBFMT_BROWSER_CLOSE=fail lehnt ab */
+int plat_close_browser(char *err, size_t errlen) {
+    const char *mode = getenv("USBFMT_BROWSER_CLOSE");
+    if (mode && !strcmp(mode, "fail")) {
+        snprintf(err, errlen, "%s", T("Der Browser lässt sich gerade nicht schließen – bitte über die PS-Taste."));
+        return -1;
+    }
+    printf("[Browser schließen]\n");
+    fflush(stdout);
+    return 0;
+}

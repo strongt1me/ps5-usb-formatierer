@@ -33,6 +33,25 @@ chk "GET mit fremder Origin abgelehnt" "$(code -H 'Origin: http://boese.example'
 chk "die Seite selbst lässt sich von überall öffnen (Verknüpfung)" "$(code -H 'Sec-Fetch-Site: cross-site' $B/)" 200
 chk "Antworten lassen sich nicht in fremde Seiten einbetten (CORP)" \
     "$(curl -s -D - -o /dev/null $B/avatar.png | tr -d '\r' | grep -ci '^Cross-Origin-Resource-Policy: same-origin$')" 1
+
+# /api/browser/close (langes ○): nur vom Browser der PS5 selbst - über 127.0.0.1 oder die eigene Adresse
+J='Content-Type: application/json'
+chk "Browser schließen: von der PS5 selbst" "$(code -H "$J" -d '{}' $B/api/browser/close)" 200
+chk "Browser schließen: weitergegeben" "$(grep -c '\[Browser schließen\]' "$W/log")" 1
+chk "Browser schließen: fremde Webseite (Origin) abgelehnt" "$(code -H "$J" -H 'Origin: http://boese.example' -d '{}' $B/api/browser/close)" 403
+chk "Browser schließen: GET abgelehnt" "$(code $B/api/browser/close)" 405
+OWN=$(hostname -I 2>/dev/null | awk '{print $1}') n=1
+if [ -n "$OWN" ]; then
+    chk "Browser schließen: über die eigene Adresse ($OWN)" "$(code -H "$J" -d '{}' "http://$OWN:18092/api/browser/close")" 200
+    n=2
+fi
+chk "Browser schließen: sonst nichts weitergegeben" "$(grep -c '\[Browser schließen\]' "$W/log")" $n
+kill $PID; wait $PID 2>/dev/null
+USBFMT_BROWSER_CLOSE=fail "$W/srv" >"$W/log2" 2>&1 &
+PID=$!
+sleep 0.5
+chk "Browser schließen abgelehnt: 503" "$(curl -s -o "$W/body" -w '%{http_code}' -H "$J" -d '{}' $B/api/browser/close)" 503
+grep -q "PS-Taste" "$W/body" && echo "OK      Fehlertext nennt die PS-Taste" || { echo "FEHLER  Fehlertext: $(cat "$W/body")"; fails=$((fails+1)); }
 echo
 [ $fails -eq 0 ] && echo "Alle Tests bestanden." || echo "$fails Test(s) fehlgeschlagen."
 exit $((fails > 0))

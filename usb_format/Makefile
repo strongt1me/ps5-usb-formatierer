@@ -41,7 +41,10 @@ DEFLATE_OBJS := $(patsubst third_party/libdeflate/lib/%.c,build/libdeflate/%.o,$
 SAVE3P_OBJS := $(SQLITE_OBJ) $(CJSON_OBJ) $(DEFLATE_OBJS)
 
 # libSceRegMgr: Konto-ID des Benutzers (Spielstände), gesucht wie die übrigen per dynsym
-LIBS := -lpthread -lkernel_sys -lSceSystemService -lSceUserService -lSceRegMgr
+# libSceShellUIUtil: schließt den PS5-Browser bei langem ○ (plat_close_browser). Das SDK hat keine Attrappe dafür - sie entsteht
+# aus src/stubs; die Bibliothek selbst liegt in /system_ex/common_ex/lib, wo der Lader des SDK sucht (wie im PS5 Cooling Center)
+SHELLUI_STUB := build/stubs/libSceShellUIUtil.so
+LIBS := -lpthread -lkernel_sys -lSceSystemService -lSceUserService -lSceRegMgr -Lbuild/stubs -lSceShellUIUtil
 HDRS := $(wildcard src/*.h)
 
 # Version der Programme: Datei VERSION im Projekt (auch PC-Programme und App-Kachel), z. B. 2.5.3
@@ -54,13 +57,19 @@ all: $(ELF)
 # Projektordner bauen. Vorher: Übersetzungen vollständig (Meldungen und Weboberfläche)?
 $(ELF): $(SRCS) $(HDRS) web/index.html web/help.html build/web/index.html.gz build/web/help.html.gz \
         web/bg.jpg web/page-dark.jpg web/page-light.jpg web/avatar.png $(TOOLS) \
-        $(EXFAT_OBJS) $(ZSTD_OBJ) $(SAVE3P_OBJS) i18n/core.json i18n/web.json ../VERSION
+        $(EXFAT_OBJS) $(ZSTD_OBJ) $(SAVE3P_OBJS) $(SHELLUI_STUB) i18n/core.json i18n/web.json ../VERSION
 	@command -v python3 >/dev/null || { echo "python3 fehlt - ohne es wären die Übersetzungen ungeprüft"; exit 1; }
 	@echo "$(APP_VERSION)" | grep -Eqx "[0-9]+\.[0-9]+\.[0-9]+" || { echo "VERSION ungültig: $(APP_VERSION)"; exit 1; }
 	python3 tools/i18n_gen.py && python3 tools/web_i18n.py --check
 	$(CC) $(CFLAGS) $(EXFAT_INC) $(ZSTD_INC) $(SAVE3P_INC) -o $@ $(SRCS) $(EXFAT_OBJS) $(ZSTD_OBJ) $(SAVE3P_OBJS) $(LIBS)
 	@# größer als 8 MB macht die ELF auf der PS5 Probleme
 	@test $$(wc -c <$@) -le 8388608 || { echo "$@ ist größer als 8 MB"; rm -f $@; exit 1; }
+
+# --no-pie: der Compiler-Treiber verlangt sonst eine positionsunabhängige Programmdatei, die eine Bibliothek nicht sein kann;
+# -nodefaultlibs hält libc und Co. aus der NEEDED-Liste der Attrappe
+$(SHELLUI_STUB): src/stubs/libSceShellUIUtil.c
+	@mkdir -p $(dir $@)
+	$(CC) -shared -fPIC -nodefaultlibs -Wl,--no-pie -Wl,-soname,libSceShellUIUtil.sprx -o $@ $<
 
 # gepackte Weboberfläche und Anleitung (server.c bettet beide ein; -n: ohne Name und Zeit, also reproduzierbar)
 build/web/%.gz: web/%
