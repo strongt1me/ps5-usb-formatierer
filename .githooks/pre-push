@@ -1,0 +1,3 @@
+#!/bin/sh
+# Versionssprung erst mit dem Release-Commit pushen (tools/prepush_check.py). Einrichten: git config core.hooksPath .githooks
+exec python "$(git rev-parse --show-toplevel)/tools/prepush_check.py" "$@"

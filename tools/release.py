@@ -37,6 +37,7 @@ import zipfile
 
 import changelog   # tools/changelog.py
 import guide_pdf   # tools/guide_pdf.py
+import hidden_desktop   # tools/hidden_desktop.py
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USB = os.path.join(ROOT, "usb_format")
@@ -264,14 +265,17 @@ def build(version):
 
 
 def linux_ui():
-    """Oberflächentest der Linux-Fassung über die Anzeige von WSL (WSLg) - vor dem Tag: ein Fehler hier ließe sonst
-    erst die CI scheitern und das Release ohne Linux-Dateien zurück (so geschehen bei 2.6.57)"""
-    step("Linux-Oberfläche (WSLg)")
-    if not wsl('[ -n "$DISPLAY" ] && python3 -c "import tkinter" 2>/dev/null && echo ja', capture=True, check=False).strip().endswith("ja"):
-        fail("keine Anzeige bzw. kein tkinter in WSL (WSLg) - mit --skip-ui-test überspringen, wenn das gewollt ist")
+    """Oberflächentest der Linux-Fassung in WSL unter Xvfb (unsichtbar, wie in der CI) - vor dem Tag: ein Fehler hier
+    ließe sonst erst die CI scheitern und das Release ohne Linux-Dateien zurück (so geschehen bei 2.6.57)"""
+    step("Linux-Oberfläche (Xvfb)")
+    if not wsl('command -v xvfb-run >/dev/null && python3 -c "import tkinter" 2>/dev/null && echo ja', capture=True,
+               check=False).strip().endswith("ja"):
+        fail("kein Xvfb bzw. tkinter in WSL (wsl sudo apt-get install -y xvfb python3-tk) - mit --skip-ui-test "
+             "überspringen, wenn das gewollt ist")
     out = wsl(f'cd "{wsl_path(USB)}" && bash src/linux/build.sh /tmp/usbfmt_linux_test -DUSBFMT_TEST >/dev/null && '
-              f'mkdir -p /tmp/usbfmt_ui_shots && cd .. && timeout 900 python3 windows/tests/linux_ui_test.py '
-              f'/tmp/usbfmt_linux_test /tmp/usbfmt_ui_shots 2>&1 | tail -15', capture=True, check=False)
+              f'mkdir -p /tmp/usbfmt_ui_shots && cd .. && timeout 900 xvfb-run -a -s "-screen 0 1600x1200x24" '
+              f'python3 windows/tests/linux_ui_test.py /tmp/usbfmt_linux_test /tmp/usbfmt_ui_shots 2>&1 | tail -15',
+              capture=True, check=False)
     # genau prüfen: "10 fehlgeschlagen" enthält auch "0 fehlgeschlagen"
     m = re.search(r"^(\d+) bestanden, (\d+) fehlgeschlagen\s*$", out, re.M)
     if not m or int(m.group(2)) or not int(m.group(1)):
@@ -298,8 +302,12 @@ def images():
         else:
             fail("Vorschau-Proxy antwortet nicht")
         run(["pwsh", "-NoProfile", "-File", os.path.join(tools, "readme_web_shots.ps1"), "-Out", raw])
-        for lang in LANGS:
-            run([sys.executable, os.path.join(tools, "readme_win_shots.py"), lang, raw])
+        for lang in LANGS:   # Fenster auf einem unsichtbaren Desktop: nichts geht über den Bildschirm
+            log = os.path.join(raw, f"win_shots_{lang}.log")
+            code = hidden_desktop.run([sys.executable, os.path.join(tools, "readme_win_shots.py"), lang, raw], log)
+            print(read(log).rstrip())
+            if code:
+                fail(f"Fensterbilder {lang} (Exit {code})")
         run([sys.executable, os.path.join(tools, "readme_images.py"), raw])
     finally:
         proxy.terminate()
@@ -555,7 +563,7 @@ def main():
                     "Änderungen kommen aus dem Changelog)")
     ap.add_argument("--skip-build", action="store_true", help="nicht bauen (schon gebaut)")
     ap.add_argument("--skip-images", action="store_true", help="README-Bilder nicht erneuern")
-    ap.add_argument("--skip-ui-test", action="store_true", help="Linux-Oberflächentest (WSLg) auslassen")
+    ap.add_argument("--skip-ui-test", action="store_true", help="Linux-Oberflächentest (Xvfb in WSL) auslassen")
     ap.add_argument("--publish", action="store_true", help="einchecken, taggen, pushen und das Release anlegen")
     ap.add_argument("--no-wait", action="store_true", help="nach --publish nicht auf die CI warten")
     ap.add_argument("--no-ci-check", action="store_true", help="bewusst veröffentlichen, ohne dass die Push-Läufe "

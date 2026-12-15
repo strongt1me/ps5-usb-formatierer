@@ -16,6 +16,7 @@ user32.GetWindowDC.argtypes = [wintypes.HWND]
 user32.GetWindowDC.restype = wintypes.HDC
 user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
 user32.PrintWindow.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]
+user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
 gdi32.CreateCompatibleDC.restype = wintypes.HDC
 gdi32.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
@@ -62,6 +63,9 @@ def _grab(hwnd):
     mdc = gdi32.CreateCompatibleDC(wdc)
     bmp = gdi32.CreateCompatibleBitmap(wdc, w, h)
     old = gdi32.SelectObject(mdc, bmp)
+    # Titelleiste als aktiv zeichnen: auf einem unsichtbaren Desktop (tools/hidden_desktop.py) ist das Fenster nie im
+    # Vordergrund, der Titel wäre sonst grau
+    user32.SendMessageW(hwnd, 0x0086, 1, 0)   # WM_NCACTIVATE
     user32.PrintWindow(hwnd, mdc, 2)   # PW_RENDERFULLCONTENT
     bi = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
     buf = ctypes.create_string_buffer(w * h * 4)
