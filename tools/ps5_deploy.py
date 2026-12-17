@@ -327,7 +327,8 @@ class Klog:
         self.sock.close()
         with open(self.path, "rb") as fh:
             text = fh.read().decode("utf-8", "replace")
-        return [line for line in text.splitlines() if re.search(r"panic|fatal|SIGSEGV|abort", line, re.I)]
+        # "SIGSEGV:  normal" ist kein Absturz, sondern die Startausgabe von Mono (Systemdialoge der PS5)
+        return [line for line in text.splitlines() if re.search(r"panic|fatal|SIGSEGV(?!:\s+normal)|abort", line, re.I)]
 
 
 # ------------------------------------------------------------------ Befehle

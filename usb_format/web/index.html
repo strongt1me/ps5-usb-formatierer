@@ -350,10 +350,14 @@ button.format { background: linear-gradient(#d4e6fc, #a9cbf3); border: 2px solid
 /* Dialoge */
 .overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,.5); display: flex;
            align-items: center; justify-content: center; padding: 16px; z-index: 10; overflow-y: auto; }
-/* zoom vergrößert auch max-height - daher durch die Größe teilen, sonst ragt der Dialog auf der PS5 aus dem Bild */
+/* Höhe in Prozent des Überzugs: vh vergrößert Chromium mit zoom, der PS5-Browser (WebKit) nicht - durch die Größe geteilt war
+   der Dialog dort viel zu niedrig, und die Knöpfe waren abgeschnitten */
 .dialog { background: var(--card); border-radius: 14px; padding: 20px 22px; max-width: 460px; width: 100%;
-          border: 1px solid var(--border); box-shadow: var(--shadow); max-height: calc(92vh / var(--ui-zoom, 1));
+          border: 1px solid var(--border); box-shadow: var(--shadow); max-height: 100%;
           overflow-y: auto; }
+/* Knöpfe bleiben unten stehen, wenn der Inhalt länger ist als der Dialog */
+.dialog > .actions { position: sticky; bottom: -20px; z-index: 1; margin: 0 -22px -20px; padding: 2px 22px 20px; background: var(--card); }
+#dextra *, #dack * { scroll-margin-bottom: 70px; }   /* Angewähltes im Dialog nicht hinter der Knopfleiste */
 .dialog h2 { font-size: 18px; margin: 0 0 8px; color: var(--danger); }
 .dialog h2.good { color: var(--ok); } .dialog h2.amber { color: var(--warn); } .dialog h2.plain { color: var(--text); }
 .dialog p { margin: 0 0 8px; font-size: 14px; }
@@ -2385,6 +2389,7 @@ function dialog(o) {
   $("dalt").className = o.altCls || "";
   $("dlg").hidden = false;
   (o.no === false ? $("dyes") : $("dno")).focus();
+  $("dlg").querySelector(".dialog").scrollTop = 0;   /* ein langer Dialog beginnt oben - der Fokus auf den Knopf scrollt sonst mit */
   return new Promise(resolve => { dlgResolve = resolve; });
 }
 

@@ -510,10 +510,11 @@ function makeDom() {
   const main = add(doc.body, "main", "main");
   for (const id of ["content", "more", "queue", "status"]) add(main, "div", id, id === "more" || id === "queue");
   add(main, "button", "cancel", true);
-  const dlg = add(doc.body, "div", "dlg", true);
+  const box = add(add(doc.body, "div", "dlg", true), "div", "dbox");   /* wie auf der Seite: #dlg (Überzug) > .dialog */
+  box.className = "dialog";
   for (const [tag, id] of [["h2", "dtitle"], ["p", "dtext"], ["div", "dextra"], ["p", "dtext2"], ["label", "dack"],
                            ["input", "dackbox"], ["div", "dacktext"], ["button", "dno"], ["button", "dalt"], ["button", "dyes"]])
-    add(dlg, tag, id);
+    add(box, tag, id);
   return { doc, byId };
 }
 
@@ -580,8 +581,10 @@ async function domTests() {
   // Einzelheiten-Dialog: während er offen ist, wird die Liste neu aufgebaut - danach zurück auf die neue Zeile desselben Spiels
   byKey("k1").focus();
   const oldRow = doc.activeElement;
+  byId.dbox.scrollTop = 300;   /* noch vom vorigen Dialog */
   drun('dialog({ title: "Alpha", text: "", yes: "Schließen", no: false })');
   ok("Dialog: Fokus im Dialog", byId.dlg.contains(doc.activeElement));
+  ok("Dialog: beginnt oben", byId.dbox.scrollTop === 0, byId.dbox.scrollTop);
   drun("renderContent()");   /* z. B. pollGameSizes alle 1,5 s */
   ok("Dialog: alte Zeile ist ersetzt", !doc.body.contains(oldRow));
   drun('closeDialog("yes")');

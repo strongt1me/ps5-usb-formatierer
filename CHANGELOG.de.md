@@ -8,10 +8,11 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ### Behoben
 
-- Spiele kopieren, Spielstände als ZIP sichern und Prüfsummenlisten für Spielordner anlegen: Fiel ein Laufwerk aus, während der Formatierer den Inhalt eines Ordners las, galt der Ordner als vollständig. Die Dateien danach fehlten, die Meldung lautete trotzdem „kopiert und geprüft“ – und die Originale ließen sich anschließend löschen. Jetzt bricht der Auftrag mit einer Fehlermeldung ab, und nichts Unvollständiges bleibt als fertig stehen.
+- **Wichtig:** Spiele kopieren, Spielstände als ZIP sichern und Prüfsummenlisten für Spielordner anlegen: Fiel ein Laufwerk aus, während der Formatierer den Inhalt eines Ordners las, galt der Ordner als vollständig. Die Dateien danach fehlten, die Meldung lautete trotzdem „kopiert und geprüft“ – und die Originale ließen sich anschließend löschen. Jetzt bricht der Auftrag mit einer Fehlermeldung ab, und nichts Unvollständiges bleibt als fertig stehen.
 - Spiele kopieren, PKG-Dateien löschen, Spielstände ändern, die Kachel anmelden und ein eingebundenes Laufwerk formatieren wurden mit „Es läuft gerade ein Spiel oder eine App“ abgelehnt, obwohl das Spiel beendet war: Die PS5 lässt davon manchmal einen fast leeren Ordner stehen, und das blieb so bis zum nächsten Neustart. Solche Reste gelten nicht mehr als laufendes Spiel.
 - Nach dem Sichern oder Einspielen eines Spielstands als ZIP hinterließ der Formatierer beim Beenden einen um eins zu niedrigen internen Zählerstand der PS5 für das Wurzelverzeichnis. Jetzt geht die Zählung auf. Möglich, aber nicht belegt ist, dass eine Konsole deshalb nach „Neustart“ ausblieb.
 - Spieleliste: Die zweite Kopie eines `.ffpfs`- oder `.ffpfsc`-Abbilds stand ohne Titel-ID in der Liste und ließ sich im Formatierer nicht löschen, weil ShadowMountPlus doppelte Spiele übergeht und nur die PS5 selbst diese Abbilder öffnen kann. Jetzt übernimmt die Kopie ID und Namen vom Original, wenn Dateiname, Größe und Stichproben des Inhalts übereinstimmen.
+- Dialoge waren im Browser der PS5 bei vergrößerter Oberfläche viel zu niedrig, dadurch waren die Knöpfe unten abgeschnitten. Jetzt nutzen sie die ganze Höhe des Fensters, und die Knöpfe bleiben auch bei langem Inhalt immer sichtbar. Lange Dialoge öffnen sich am Anfang statt irgendwo weiter unten.
 
 ## [2.6.81] – 2026-12-08
 

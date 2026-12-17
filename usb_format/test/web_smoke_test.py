@@ -601,6 +601,36 @@ try:
         pg.wait_for_timeout(300)
         check(closes == ["POST"] and "geschlossen" in pg.inner_text("#msg") and pg.locator("#dlg:not([hidden])").count() == 0,
               "PS5-Browser: langes ○ schließt die App über den Formatierer, Nachfrage zu", [closes, pg.inner_text("#msg")])
+        # Dialoge im niedrigen Fenster der PS5 (1540 x 700): Knöpfe immer ganz zu sehen, auch bei 160 % und langem Text
+        for zoom in (100, 160, 200):
+            for lines in (2, 60):
+                m = pg.evaluate("""([zoom, lines]) => {
+                    document.documentElement.style.setProperty('--ui-zoom', String(zoom / 100));
+                    const x = document.createElement('div');
+                    for (let i = 0; i < lines; i++) { const p = document.createElement('p'); p.textContent = 'Zeile ' + i; x.appendChild(p); }
+                    dialog({ title: 'Test', cls: 'plain', text: 'Text', extra: x, yes: 'Deaktivieren' });
+                    const d = document.querySelector('#dlg .dialog'), box = d.getBoundingClientRect();
+                    const seen = ['dno', 'dyes'].map(id => {
+                        const b = document.getElementById(id), r = b.getBoundingClientRect();
+                        const hit = [[r.left + 6, r.top + 6], [r.right - 6, r.bottom - 6]].every(([px, py]) => b.contains(document.elementFromPoint(px, py)));
+                        return hit && r.top >= box.top && r.bottom <= box.bottom && r.bottom <= innerHeight;
+                    });
+                    const top = d.scrollTop === 0 && document.getElementById('dtitle').getBoundingClientRect().top >= box.top;
+                    const limit = d.parentElement.clientHeight - 32, scrolls = d.scrollHeight > d.clientHeight + 1;
+                    d.scrollTop = 1e6;
+                    const last = x.lastChild.getBoundingClientRect(), bar = document.getElementById('dyes').getBoundingClientRect();
+                    const r = { seen, top, h: Math.round(box.height), limit, scrolls, end: last.bottom <= bar.top + 1 };
+                    closeDialog(false);
+                    return r;
+                }""", [zoom, lines])
+                check(m["seen"] == [True, True] and m["top"] and m["h"] <= m["limit"] + 1 and m["end"]
+                      and (not m["scrolls"] or m["h"] >= m["limit"] - 1),   # gescrollt wird erst, wenn die Fensterhöhe ausgeschöpft ist
+                      "PS5-Browser: Dialog bei %d %% mit %d Zeilen - beginnt oben, Knöpfe ganz zu sehen, Höhe ausgenutzt" % (zoom, lines), m)
+        css = pg.evaluate("""() => Array.from(document.styleSheets).flatMap(s => Array.from(s.cssRules))
+            .filter(r => r.selectorText === '.dialog' && r.style.maxHeight).map(r => r.style.maxHeight)""")
+        check(css == ["100%"], "Dialoghöhe in Prozent: vh rechnet WebKit (PS5) bei zoom anders als Chromium", css)
+        pg.evaluate("document.documentElement.style.setProperty('--ui-zoom', '1')")
+        pg.wait_for_timeout(200)
         n0 = pg.evaluate("history.length")   # zählt eine leere Startseite des Browsers mit
         pg.click("#help")
         pg.wait_for_selector("article.on .toc a", timeout=10000)
