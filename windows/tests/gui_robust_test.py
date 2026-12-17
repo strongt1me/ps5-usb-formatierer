@@ -495,6 +495,56 @@ finally:
     app.api = old_api
     app.mode_var.set(old_mode)
     app.busy = app.formatting = False
+# 9. Dialog schließen, während sein Zeitgeber noch läuft: Tk zeigte dann ein Fehlerfenster ("invalid command name ...poll")
+app.tk.eval("set ::bgerrs {}; rename bgerror _bgerror_alt; proc bgerror {msg} {lappend ::bgerrs $msg}" if app.tk.eval("info commands bgerror")
+            else "set ::bgerrs {}; proc bgerror {msg} {lappend ::bgerrs $msg}")
+try:
+    def close_soon(step=0):
+        tops = [w for w in app.winfo_children() if isinstance(w, tk.Toplevel)]
+        if tops and tops[-1].winfo_viewable():
+            tops[-1].event_generate("<Escape>")
+            if tops[-1].winfo_exists():
+                tops[-1].destroy()
+        elif step < 60:
+            app.after(20, close_soon, step + 1)
+
+    dev9 = {"name": "da0", "model": "A", "size": 64 * 10 ** 9, "mounts": [{"path": "/mnt/usb0", "free": 10 ** 10, "total": 6 * 10 ** 10}]}
+    app.after(20, close_soon)
+    res9 = uf.ask_move(app, dev9, [dict(dev9, name="da1")], ["Spiel"], copy_only=True,
+                       check=lambda target, ex: time.sleep(0.6) or ("", ""))
+    pump(1.2)
+    errs = app.tk.eval("set ::bgerrs")
+    ok("Kopierdialog während der Vorabprüfung geschlossen: kein Tk-Fehler") if res9 is None and not errs else bad("Kopierdialog schließen", (res9, errs))
+
+    import pc_common  # noqa: E402
+    import zsync_update  # noqa: E402
+    saved9 = zsync_update.update
+    zsync_update.update = lambda *a, **k: time.sleep(0.6) or (1, 2)
+    zsync_update_replace, zsync_update.replace_appimage = zsync_update.replace_appimage, lambda *a: None
+    try:
+        w9 = tk.Toplevel(app)
+        b9, l9 = ttk.Button(w9), ttk.Label(w9)
+        pc_common._zsync_run(w9, b9, l9, ("z", "f", os.path.join(W, "x.AppImage")), {"version": "9.9.9"}, ("x",))
+        pump(0.2)
+        w9.destroy()
+        pump(1.0)
+    finally:
+        zsync_update.update, zsync_update.replace_appimage = saved9, zsync_update_replace
+    errs = app.tk.eval("set ::bgerrs")
+    ok("Update-Fenster während des Ladens geschlossen: kein Tk-Fehler") if not errs else bad("Update-Fenster schließen", errs)
+except Exception as e:
+    import traceback
+    traceback.print_exc()
+    bad("Dialog schließen wirft", repr(e))
+
+# 10. Abstände wachsen mit der Bildschirmskalierung, 0 bleibt 0
+sc = ui_theme._state["scale"]
+try:
+    ui_theme._state["scale"] = 2.0
+    ok("Abstände: skaliert, 0 bleibt 0") if ui_theme.pad((16, 0)) == (32, 0) and ui_theme.pad(4) == 8 else bad("Abstände", ui_theme.pad((16, 0)))
+finally:
+    ui_theme._state["scale"] = sc
+
 try:
     app.destroy()
 except tk.TclError:   # schon zu (ohne Nachfrage geschlossen - oben als Fehler gemeldet)

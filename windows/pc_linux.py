@@ -113,6 +113,9 @@ class LinuxJob:
         if code == 99:
             return _("Der Helfer wurde verändert – aus Sicherheitsgründen nicht gestartet. Bitte das Programm neu "
                      "herunterladen.")
+        if code == 98:   # _START: kein Ordner, in dem root Programme ausführen darf, oder die Kopie des Helfers scheiterte
+            return _("Der Helfer konnte nicht in einen geschützten Ordner kopiert werden – nicht gestartet. In /var/lib, /var/tmp, "
+                     "/root, /tmp oder /run muss Platz frei und das Ausführen von Programmen erlaubt sein (nicht „noexec“).")
         if code == 10:
             return _("Der Helfer konnte seine Ergebnisdatei nicht anlegen (Code {code}).", code=code)
         return _("Der Helfer wurde unerwartet beendet (Code {code}).", code=code)

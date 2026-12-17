@@ -622,6 +622,13 @@ class _ShellExecuteInfo(ctypes.Structure):
                 ("dwHotKey", ctypes.c_ulong), ("hIconOrMonitor", ctypes.c_void_p), ("hProcess", ctypes.c_void_p)]
 
 
+def _helper_exit_text(code):
+    """Text zum Ende des Windows-Helfers ohne Ergebnis: ab 10000 steckt der Windows-Fehler beim Anlegen der Ergebnisdatei darin"""
+    if 10000 <= code < 30000:
+        return _("Der Helfer konnte seine Ergebnisdatei nicht anlegen (Windows-Fehler {code}).", code=code - 10000)
+    return _("Der Helfer wurde unerwartet beendet (Code {code}).", code=code)
+
+
 def _helper_lines(data, on_progress):
     """Fertige Zeilen der Helfer-Ausgabe auswerten: P = Fortschritt (an on_progress), R = Ergebnis.
     Liefert (ok, meldung, json) oder None, solange kein Ergebnis dabei ist."""
@@ -804,7 +811,7 @@ class _WinJob:
                 if result is None and not alive:
                     code = ctypes.c_ulong(0)
                     ctypes.windll.kernel32.GetExitCodeProcess(ctypes.c_void_p(self.proc), ctypes.byref(code))
-                    result = (False, _("Der Helfer wurde unerwartet beendet (Code {code}).", code=code.value), {})
+                    result = (False, _helper_exit_text(code.value), {})
                 elif result is None and time.time() - last_change > self.STALL_S:
                     self.cancel()
                     self.cancel_requested = False   # hängt: "fehlgeschlagen", nicht "abgebrochen"
@@ -1379,9 +1386,9 @@ def confirm(root, title, text, ok_text, ack=None):
     win.title(title)
     win.transient(root)
     win.resizable(False, False)
-    frm = ttk.Frame(win, padding=(18, 14, 18, 14))
+    frm = ttk.Frame(win, padding=ui_theme.pad((18, 14, 18, 14)))
     frm.pack(fill="both", expand=True)
-    ttk.Label(frm, text=text, wraplength=520, justify="left").pack(anchor="w")
+    ttk.Label(frm, text=text, wraplength=ui_theme.px(520), justify="left").pack(anchor="w")
     result = {"ok": False}
 
     def done(ok):
@@ -1397,11 +1404,11 @@ def confirm(root, title, text, ok_text, ack=None):
         var = tk.BooleanVar(value=False)
         ttk.Checkbutton(frm, text=ack, variable=var,
                         command=lambda: ok_btn.state(["!disabled"] if var.get() else ["disabled"])).pack(
-            anchor="w", pady=(12, 0))
+            anchor="w", pady=ui_theme.pad((12, 0)))
         ok_btn.state(["disabled"])
-    btns.pack(anchor="e", pady=(16, 0))
+    btns.pack(anchor="e", pady=ui_theme.pad((16, 0)))
     cancel_btn.pack(side="right")
-    ok_btn.pack(side="right", padx=(0, 6))
+    ok_btn.pack(side="right", padx=ui_theme.pad((0, 6)))
     win.bind("<Escape>", lambda e: done(False))
     win.protocol("WM_DELETE_WINDOW", lambda: done(False))
     win.update_idletasks()
@@ -1424,12 +1431,12 @@ def ask_string(root, title, prompt, initial=""):
     win.title(title)
     win.transient(root)
     win.resizable(False, False)
-    frm = ttk.Frame(win, padding=(18, 14, 18, 14))
+    frm = ttk.Frame(win, padding=ui_theme.pad((18, 14, 18, 14)))
     frm.pack(fill="both", expand=True)
-    ttk.Label(frm, text=prompt, wraplength=420, justify="left").pack(anchor="w")
+    ttk.Label(frm, text=prompt, wraplength=ui_theme.px(420), justify="left").pack(anchor="w")
     var = tk.StringVar(value=initial)
     entry = ttk.Entry(frm, textvariable=var, width=40)
-    entry.pack(anchor="w", fill="x", pady=(10, 0))
+    entry.pack(anchor="w", fill="x", pady=ui_theme.pad((10, 0)))
     result = {"text": None}
 
     def done(ok):
@@ -1437,9 +1444,9 @@ def ask_string(root, title, prompt, initial=""):
         win.destroy()
 
     btns = ttk.Frame(frm)
-    btns.pack(anchor="e", pady=(14, 0))
+    btns.pack(anchor="e", pady=ui_theme.pad((14, 0)))
     ttk.Button(btns, text=_("OK"), style="Accent.TButton", command=lambda: done(True)).pack(side="left")
-    ttk.Button(btns, text=_("Abbrechen"), command=lambda: done(False)).pack(side="left", padx=(6, 0))
+    ttk.Button(btns, text=_("Abbrechen"), command=lambda: done(False)).pack(side="left", padx=ui_theme.pad((6, 0)))
     win.bind("<Return>", lambda e: done(True))
     win.bind("<Escape>", lambda e: done(False))
     win.protocol("WM_DELETE_WINDOW", lambda: done(False))
@@ -1464,12 +1471,12 @@ def ask_choice(root, title, prompt, options, ok_text):
     win.title(title)
     win.transient(root)
     win.resizable(False, False)
-    frm = ttk.Frame(win, padding=(18, 14, 18, 14))
+    frm = ttk.Frame(win, padding=ui_theme.pad((18, 14, 18, 14)))
     frm.pack(fill="both", expand=True)
-    ttk.Label(frm, text=prompt, wraplength=520, justify="left").pack(anchor="w")
+    ttk.Label(frm, text=prompt, wraplength=ui_theme.px(520), justify="left").pack(anchor="w")
     var = tk.IntVar(value=0)
     for i, text in enumerate(options):
-        ttk.Radiobutton(frm, text=text, value=i, variable=var).pack(anchor="w", pady=(8 if i == 0 else 3, 0))
+        ttk.Radiobutton(frm, text=text, value=i, variable=var).pack(anchor="w", pady=(ui_theme.px(8 if i == 0 else 3), 0))
     result = {"i": None}
 
     def done(ok):
@@ -1477,10 +1484,10 @@ def ask_choice(root, title, prompt, options, ok_text):
         win.destroy()
 
     btns = ttk.Frame(frm)
-    btns.pack(anchor="e", pady=(16, 0))
+    btns.pack(anchor="e", pady=ui_theme.pad((16, 0)))
     ok_btn = ttk.Button(btns, text=ok_text, style="Accent.TButton", command=lambda: done(True))
     ok_btn.pack(side="left")
-    ttk.Button(btns, text=_("Abbrechen"), command=lambda: done(False)).pack(side="left", padx=(6, 0))
+    ttk.Button(btns, text=_("Abbrechen"), command=lambda: done(False)).pack(side="left", padx=ui_theme.pad((6, 0)))
     win.bind("<Escape>", lambda e: done(False))
     win.protocol("WM_DELETE_WINDOW", lambda: done(False))
     win.update_idletasks()
@@ -1954,6 +1961,8 @@ def _zsync_run(win, btn, lbl, zs, found, target):
             q.put(("err", str(e) if isinstance(e, expected) else _("Unerwarteter Fehler: {e}", e=e)))
 
     def poll():
+        if not win.winfo_exists():
+            return
         try:
             while True:
                 m = q.get_nowait()
@@ -1973,7 +1982,7 @@ def _zsync_run(win, btn, lbl, zs, found, target):
         except queue.Empty:
             pass
         if win.winfo_exists():
-            win.after(150, poll)
+            win.master.after(150, poll)   # am Hauptfenster: ein Zeitgeber des geschlossenen Dialogs endete im Tk-Fehlerfenster
 
     threading.Thread(target=work, daemon=True).start()
     poll()
@@ -1987,7 +1996,7 @@ def update_note(parent, app):
 
     def show(found):
         note.configure(text="·  " + _("Neue Version {version} verfügbar", version=found["version"]))
-        note.pack(side="left", padx=(8, 0))
+        note.pack(side="left", padx=ui_theme.pad((8, 0)))
         note.bind("<Button-1>", lambda _e=None: update_dialog(note.winfo_toplevel(), found, app))
 
     def poll(n=0):
@@ -2021,7 +2030,7 @@ def credit(parent, ps5=True):
         img = tk.PhotoImage(file=path)
         pic = ttk.Label(frm, image=img, cursor="hand2", style="Page.TLabel")
         pic.image = img   # Verweis halten, sonst verschwindet das Bild
-        pic.pack(side="left", padx=(0, 6))
+        pic.pack(side="left", padx=ui_theme.pad((0, 6)))
     except tk.TclError:
         pic = None
     msg = (_("Entwickelt von {name} · für die PS5-Community", name=AUTHOR) if ps5
@@ -2045,7 +2054,7 @@ def footer(parent, ps5=True):
     row.pack(pady=(ui_theme.px(10), 0))
     credit(row, ps5).pack(side="left")
     if APP_VERSION:
-        ttk.Label(row, text=f"·  v{APP_VERSION}", style="Page.TLabel").pack(side="left", padx=(8, 0))
+        ttk.Label(row, text=f"·  v{APP_VERSION}", style="Page.TLabel").pack(side="left", padx=ui_theme.pad((8, 0)))
         update_note(row, "PS5-USB-Formatierer" if ps5 else "USB-Formatierer")
     return frm
 
@@ -2055,9 +2064,9 @@ def top_bar(parent, current, on_lang, on_help):
     bar = ttk.Frame(parent)
     top = ttk.Frame(bar)
     top.pack(side="right")
-    ttk.Button(top, text="? " + _("Hilfe"), command=on_help, width=0).pack(side="left", padx=(0, 10))
+    ttk.Button(top, text="? " + _("Hilfe"), command=on_help, width=0).pack(side="left", padx=ui_theme.pad((0, 10)))
     if IS_WIN:   # Tk unter Linux kann keine Farb-Emojis (zeigte ein Kästchen)
-        ttk.Label(top, text="🌐").pack(side="left", padx=(0, 4))
+        ttk.Label(top, text="🌐").pack(side="left", padx=ui_theme.pad((0, 4)))
     box = lang_selector(top, current, on_lang)
     box.pack(side="left")
     return bar, box

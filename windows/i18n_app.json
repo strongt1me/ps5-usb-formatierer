@@ -1421,6 +1421,18 @@
   "es": "El ayudante ha sido modificado – no se ha iniciado por seguridad. Descarga de nuevo el programa.",
   "fr": "L'assistant a été modifié – non démarré pour des raisons de sécurité. Veuillez retélécharger le programme."
  },
+ "Der Helfer konnte seine Ergebnisdatei nicht anlegen (Windows-Fehler {code}).": {
+  "en": "The helper could not create its result file (Windows error {code}).",
+  "it": "L'helper non ha potuto creare il file dei risultati (errore di Windows {code}).",
+  "es": "El ayudante no pudo crear su archivo de resultados (error de Windows {code}).",
+  "fr": "L'assistant n'a pas pu créer son fichier de résultat (erreur Windows {code})."
+ },
+ "Der Helfer konnte nicht in einen geschützten Ordner kopiert werden – nicht gestartet. In /var/lib, /var/tmp, /root, /tmp oder /run muss Platz frei und das Ausführen von Programmen erlaubt sein (nicht „noexec“).": {
+  "en": "The helper could not be copied to a protected folder – not started. /var/lib, /var/tmp, /root, /tmp or /run must have free space and allow running programs (not “noexec”).",
+  "it": "L'helper non ha potuto essere copiato in una cartella protetta – non avviato. In /var/lib, /var/tmp, /root, /tmp o /run deve esserci spazio libero e deve essere consentita l'esecuzione di programmi (non «noexec»).",
+  "es": "El ayudante no se pudo copiar en una carpeta protegida – no se ha iniciado. En /var/lib, /var/tmp, /root, /tmp o /run debe haber espacio libre y estar permitida la ejecución de programas (no «noexec»).",
+  "fr": "L'assistant n'a pas pu être copié dans un dossier protégé – non démarré. /var/lib, /var/tmp, /root, /tmp ou /run doit avoir de la place libre et autoriser l'exécution de programmes (pas « noexec »)."
+ },
  "Der Helfer konnte seine Ergebnisdatei nicht anlegen (Code {code}).": {
   "en": "The helper could not create its result file (code {code}).",
   "it": "L'helper non ha potuto creare il file dei risultati (codice {code}).",

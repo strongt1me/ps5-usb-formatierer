@@ -736,7 +736,7 @@ def ask_move(root, dev, targets, names, pkg=False, extras="", copy_only=False, c
     win.withdraw()
     win.title((_("Pakete kopieren") if pkg else _("Spiele kopieren")) if copy_only else _("Spiele verschieben"))
     win.transient(root)
-    frm = ttk.Frame(win, padding=(18, 14, 18, 14))
+    frm = ttk.Frame(win, padding=ui_theme.pad((18, 14, 18, 14)))
     frm.pack(fill="both", expand=True)
     shown = "\n".join("• " + n for n in names[:10]) + ("\n" + _("… und {n} weitere", n=len(names) - 10) if len(names) > 10 else "")
     one = _("Dieses Paket wird von {name} ({dev}) auf das gewählte Laufwerk kopiert:", name=dev_title(dev), dev=dev_shown(dev)) if pkg else \
@@ -783,9 +783,9 @@ def ask_move(root, dev, targets, names, pkg=False, extras="", copy_only=False, c
                 else:
                     note.pack_forget()
             else:
-                win.after(120, poll)
+                root.after(120, poll)
 
-        win.after(120, poll)
+        root.after(120, poll)   # am Hauptfenster: ein Zeitgeber des geschlossenen Dialogs endete im Tk-Fehlerfenster ("invalid command name")
 
     box.bind("<<ComboboxSelected>>", run_check)
     if extras:
@@ -809,7 +809,7 @@ def ask_move(root, dev, targets, names, pkg=False, extras="", copy_only=False, c
         win.destroy()
 
     btns = ttk.Frame(frm)
-    btns.pack(fill="x", pady=(16, 0))
+    btns.pack(fill="x", pady=ui_theme.pad((16, 0)))
     ttk.Button(btns, text=_("Abbrechen"), command=lambda: done(None)).pack(side="right")
 
     def go(queued=False):
@@ -841,9 +841,9 @@ def ask_move(root, dev, targets, names, pkg=False, extras="", copy_only=False, c
                 return
         done((target, bool(verify.get()), ex, queued))
 
-    ttk.Button(btns, text=_("Kopieren"), style="Accent.TButton", command=go).pack(side="right", padx=(0, 6))
+    ttk.Button(btns, text=_("Kopieren"), style="Accent.TButton", command=go).pack(side="right", padx=ui_theme.pad((0, 6)))
     if copy_only:   # mehrere Kopieraufträge einstellen und nacheinander laufen lassen
-        ttk.Button(btns, text=_("In die Warteschlange"), command=lambda: go(True)).pack(side="right", padx=(0, 6))
+        ttk.Button(btns, text=_("In die Warteschlange"), command=lambda: go(True)).pack(side="right", padx=ui_theme.pad((0, 6)))
     win.bind("<Escape>", lambda e: done(None))
     win.protocol("WM_DELETE_WINDOW", lambda: done(None))
     win.update_idletasks()
@@ -866,7 +866,7 @@ def ask_orphans(root, dev, items):
     win.withdraw()
     win.title(_("Aufräumen"))
     win.transient(root)
-    frm = ttk.Frame(win, padding=(18, 14, 18, 14))
+    frm = ttk.Frame(win, padding=ui_theme.pad((18, 14, 18, 14)))
     frm.pack(fill="both", expand=True)
     # alte Spielstände (beim Einspielen aufgehoben) gehören sehr wohl zu einem Spiel: Text passend zum Fund
     has_old = any(it.get("kind") == "save_old" for it in items)
@@ -916,10 +916,10 @@ def ask_orphans(root, dev, items):
         win.destroy()
 
     btns = ttk.Frame(frm)
-    btns.pack(fill="x", pady=(16, 0))
+    btns.pack(fill="x", pady=ui_theme.pad((16, 0)))
     ttk.Button(btns, text=_("Abbrechen"), command=lambda: done(None)).pack(side="right")
     ttk.Button(btns, text=_("Ausgewählte löschen"), style="Danger.TButton",
-               command=lambda: done(sorted(checked) or None)).pack(side="right", padx=(0, 6))
+               command=lambda: done(sorted(checked) or None)).pack(side="right", padx=ui_theme.pad((0, 6)))
     win.bind("<Escape>", lambda e: done(None))
     win.protocol("WM_DELETE_WINDOW", lambda: done(None))
     win.update_idletasks()
@@ -1009,9 +1009,9 @@ def ask_save_user(root, users, from_backup, default_uid=""):
     win.withdraw()
     win.title(_("Spielstand wiederherstellen"))
     win.transient(root)
-    frm = ttk.Frame(win, padding=(18, 14, 18, 14))
+    frm = ttk.Frame(win, padding=ui_theme.pad((18, 14, 18, 14)))
     frm.pack(fill="both", expand=True)
-    ttk.Label(frm, text=_("Einspielen für:")).grid(row=0, column=0, sticky="w", padx=(0, 8))
+    ttk.Label(frm, text=_("Einspielen für:")).grid(row=0, column=0, sticky="w", padx=ui_theme.pad((0, 8)))
     names = ([_("Benutzer der Sicherung")] if from_backup else []) + [u.get("username") or u["uid"] for u in users]
     uids = ([""] if from_backup else []) + [u["uid"] for u in users]
     if not names:   # keine Benutzer bekannt: der Server nimmt den einzigen oder sagt, was fehlt
@@ -1036,9 +1036,9 @@ def ask_save_user(root, users, from_backup, default_uid=""):
 
     ok_btn.configure(command=accept)
     btns = ttk.Frame(frm)
-    btns.grid(row=1, column=0, columnspan=2, sticky="e", pady=(14, 0))
+    btns.grid(row=1, column=0, columnspan=2, sticky="e", pady=ui_theme.pad((14, 0)))
     ttk.Button(btns, text=_("Abbrechen"), command=lambda: done(None)).pack(side="right")
-    ok_btn.pack(side="right", padx=(0, 8))
+    ok_btn.pack(side="right", padx=ui_theme.pad((0, 8)))
     cb.bind("<<ComboboxSelected>>", sync)
     sync()
     win.protocol("WM_DELETE_WINDOW", lambda: done(None))
@@ -1061,11 +1061,11 @@ def ask_backups(root, data, saves=()):
     win.withdraw()
     win.title(_("Spielstand wiederherstellen"))
     win.transient(root)
-    frm = ttk.Frame(win, padding=(18, 14, 18, 14))
+    frm = ttk.Frame(win, padding=ui_theme.pad((18, 14, 18, 14)))
     frm.pack(fill="both", expand=True)
     ttk.Label(frm, text=_("Markieren, was zurück auf die Konsole soll. Ein vorhandener Spielstand wird ersetzt; der jetzige Stand "
                           "wird vorher gesichert.") if backups or raw
-              else _("Keine Sicherungen auf der PS5 gefunden."), wraplength=560, justify="left").pack(anchor="w")
+              else _("Keine Sicherungen auf der PS5 gefunden."), wraplength=ui_theme.px(560), justify="left").pack(anchor="w")
     imgs = check_images(win)
     checked = set()   # angehakte Zeilen: Titel einer rohen Sicherung (iid r<i>t<k>) bzw. ZIP-Dateien (iid = Pfad)
     result = {"v": None}
@@ -1079,7 +1079,7 @@ def ask_backups(root, data, saves=()):
 
     if backups or raw:
         box = ttk.Frame(frm)
-        box.pack(fill="both", expand=True, pady=(10, 0))
+        box.pack(fill="both", expand=True, pady=ui_theme.pad((10, 0)))
         box.columnconfigure(0, weight=1)
         tree = ttk.Treeview(box, columns=("meta",), show="tree", height=12, selectmode="none", style="Games.Treeview")
         tree.column("#0", width=px(360), minwidth=160, stretch=True)
@@ -1124,11 +1124,11 @@ def ask_backups(root, data, saves=()):
                                 image=imgs[False])
                     zips[b["path"]] = b
         if data.get("raw_unfinished"):   # wie im Cooling Center: zeigen, nicht löschen
-            ttk.Label(frm, style="Hint.TLabel", wraplength=560, justify="left",
+            ttk.Label(frm, style="Hint.TLabel", wraplength=ui_theme.px(560), justify="left",
                       text=_("Unfertige Sicherungen auf den Laufwerken: {n} (zum Beispiel nach einem Stromausfall mitten im Sichern). "
                              "Sie sind unbrauchbar und belegen Platz; zu erkennen an der Datei .ps5cc-unfertig im Ordner unter "
                              "PS5-Sicherung/Spielstaende – am PC oder per FTP lassen sie sich entfernen.", n=data["raw_unfinished"])
-                      ).pack(anchor="w", pady=(6, 0))
+                      ).pack(anchor="w", pady=ui_theme.pad((6, 0)))
 
     ok_btn = ttk.Button(frm, text=_("Wiederherstellen"), style="Accent.TButton")
     btns = ttk.Frame(frm)
@@ -1221,14 +1221,14 @@ def ask_backups(root, data, saves=()):
         if b:
             done(("verify", b["path"]))
 
-    btns.pack(fill="x", pady=(16, 0))
+    btns.pack(fill="x", pady=ui_theme.pad((16, 0)))
     ttk.Button(btns, text=_("Datei vom PC wählen …"), command=lambda: done(("file", None))).pack(side="left")
     if raw:
         verify_btn.configure(command=verify)
-        verify_btn.pack(side="left", padx=(6, 0))
+        verify_btn.pack(side="left", padx=ui_theme.pad((6, 0)))
     ttk.Button(btns, text=_("Abbrechen"), command=lambda: done(None)).pack(side="right")
     ok_btn.configure(command=accept)
-    ok_btn.pack(in_=btns, side="right", padx=(0, 6))
+    ok_btn.pack(in_=btns, side="right", padx=ui_theme.pad((0, 6)))
     sync()
     win.bind("<Escape>", lambda e: done(None))
     win.protocol("WM_DELETE_WINDOW", lambda: done(None))

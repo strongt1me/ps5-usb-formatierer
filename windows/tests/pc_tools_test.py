@@ -160,6 +160,7 @@ try:
         """statt der Tk-Fenster: merkt sich configure() und die nächste geplante Abfrage (after)"""
         def __init__(self):
             self.cfg, self.later = {}, []
+            self.master = self   # die nächste Abfrage plant das Programm am Hauptfenster
 
         def configure(self, **kw):
             self.cfg.update(kw)
@@ -444,6 +445,13 @@ try:
           and not refused(["format", "sdz", "1"]))
 finally:
     shutil.rmtree(work, ignore_errors=True)
+
+# Ende des Helfers ohne Ergebnis: verständlicher Text statt einer nackten Zahl
+_job = pc_linux.LinuxJob.__new__(pc_linux.LinuxJob)
+check("Helfer-Ende 98 (Linux): kein Ordner zum Ausführen", "noexec" in _job._exit_text(98) and "98" not in _job._exit_text(98), _job._exit_text(98))
+check("Helfer-Ende 10005 (Windows): Windows-Fehler 5", pc_common._helper_exit_text(10005).rstrip(".)").endswith(" 5"), pc_common._helper_exit_text(10005))
+check("Helfer-Ende 3 (Windows): unerwartet, mit Code", "3" in pc_common._helper_exit_text(3))
+check("Helfer-Ende 0xC0000005 (Absturz): als Code gezeigt", str(0xC0000005) in pc_common._helper_exit_text(0xC0000005))
 
 print(f"{fails} fehlgeschlagen" if fails else "PC-Werkzeuge: alle Prüfungen bestanden")
 sys.exit(1 if fails else 0)

@@ -74,6 +74,8 @@ import usb_formatierer as uf  # noqa: E402
 
 problems = []
 scanned = [0]
+# ein Fehlerfenster (z. B. fehlender Helfer) hielte den Test sonst für immer an: melden statt warten
+uf.messagebox.showerror = lambda title, msg, **k: problems.append("Fehlerfenster: %s" % str(msg).replace("\n", " ")[:200])
 CHECKED = (ttk.Button, ttk.Label, ttk.Checkbutton, ttk.Radiobutton, tk.Button, tk.Label)
 
 

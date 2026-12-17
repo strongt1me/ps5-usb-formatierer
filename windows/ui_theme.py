@@ -661,7 +661,7 @@ def fit_column(tree, col, texts, base):
 
 def pad(v):
     """Abstand bzw. Abstands-Tupel skalieren"""
-    return tuple(px(x) for x in v) if isinstance(v, (tuple, list)) else px(v)
+    return tuple(px(x) if x else 0 for x in v) if isinstance(v, (tuple, list)) else px(v)
 
 
 def card(parent, style="Card.TFrame", padding=(16, 14), **kw):

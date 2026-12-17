@@ -37,12 +37,12 @@ class PartitionDialog(tk.Toplevel):
         self.resizable(False, False)
         self.result = None
         self.room, self.ss, self.is_last = room, ss, is_last
-        frm = ttk.Frame(self, padding=(16, 12, 16, 12))
+        frm = ttk.Frame(self, padding=ui_theme.pad((16, 12, 16, 12)))
         frm.pack(fill="both", expand=True)
         frm.columnconfigure(1, weight=1)
 
         def label(text, r):
-            ttk.Label(frm, text=text).grid(row=r, column=0, sticky="w", pady=4, padx=(0, 10))
+            ttk.Label(frm, text=text).grid(row=r, column=0, sticky="w", pady=ui_theme.px(4), padx=ui_theme.pad((0, 10)))
 
         r = 0
         label(_("Größe:"), r)
@@ -57,12 +57,12 @@ class PartitionDialog(tk.Toplevel):
         self.unit_combo.current(1 if unit_gb else 0)
         self.size_entry = ttk.Spinbox(sz, textvariable=self.size_var, from_=1, to=10 ** 9, width=12, increment=1)
         self.size_entry.pack(side="left")
-        self.unit_combo.pack(side="left", padx=(6, 0))
+        self.unit_combo.pack(side="left", padx=ui_theme.pad((6, 0)))
         self.unit_combo.bind("<<ComboboxSelected>>", lambda e: self._changed())
         self.rest_var = tk.BooleanVar(value=part["bytes"] == 0 and is_last)
         self.rest_chk = ttk.Checkbutton(sz, text=_("den ganzen Rest ({size})", size=size_text(room)),
                                         variable=self.rest_var, command=self._changed)
-        self.rest_chk.pack(side="left", padx=(12, 0))
+        self.rest_chk.pack(side="left", padx=ui_theme.pad((12, 0)))
         if not is_last:
             self.rest_chk.state(["disabled"])
         r += 1
@@ -105,16 +105,16 @@ class PartitionDialog(tk.Toplevel):
         r += 1
         self.active_var = tk.BooleanVar(value=part.get("active", False))
         self.active_chk = ttk.Checkbutton(frm, text=_("Startfähig (aktiv) – nur bei MBR"), variable=self.active_var)
-        self.active_chk.grid(row=r, column=1, sticky="w", pady=(4, 0))
+        self.active_chk.grid(row=r, column=1, sticky="w", pady=ui_theme.pad((4, 0)))
         if not scheme_mbr:
             self.active_var.set(False)
             self.active_chk.state(["disabled"])
         r += 1
 
         btns = ttk.Frame(frm)
-        btns.grid(row=r, column=0, columnspan=2, sticky="e", pady=(14, 0))
+        btns.grid(row=r, column=0, columnspan=2, sticky="e", pady=ui_theme.pad((14, 0)))
         ttk.Button(btns, text=_("Übernehmen"), style="Accent.TButton", command=self._ok).pack(side="left")
-        ttk.Button(btns, text=_("Abbrechen"), command=self.destroy).pack(side="left", padx=(6, 0))
+        ttk.Button(btns, text=_("Abbrechen"), command=self.destroy).pack(side="left", padx=ui_theme.pad((6, 0)))
         self.size_var.trace_add("write", lambda *a: self._changed())
         self.bind("<Escape>", lambda e: self.destroy())
         self.bind("<Return>", lambda e: self._ok())
@@ -238,27 +238,27 @@ class PartitionEditor(ttk.Frame):
             width = max(ui_theme.px(w), head_font.measure(text) + ui_theme.px(20))
             self._col_base[c] = width
             self.tree.column(c, width=width, minwidth=width if c == "nr" else 30, anchor=anchor, stretch=c != "nr")
-        self.tree.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        self.tree.grid(row=1, column=0, columnspan=2, sticky="ew", pady=ui_theme.pad((6, 0)))
         self._fit_width = 0
         # neue Breite (Fenstergröße, erstes Anzeigen): Spalten neu aufteilen
         self.tree.bind("<Configure>", lambda e: e.width != self._fit_width and self._fit_columns())
         self.tree.bind("<Double-1>", lambda e: self.edit())
         self.tree.bind("<<TreeviewSelect>>", lambda e: (self._buttons(), self._draw()))
         row = ttk.Frame(self)   # Knöpfe unter der Tabelle statt daneben (auch das hält den Bereich schmal)
-        row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=ui_theme.pad((6, 0)))
         self.add_btn = ttk.Button(row, text=_("Hinzufügen …"), command=self.add)
         self.edit_btn = ttk.Button(row, text=_("Bearbeiten …"), command=self.edit)
         self.del_btn = ttk.Button(row, text=_("Entfernen"), command=self.remove)
         self.up_btn = ttk.Button(row, text="▲", width=3, command=lambda: self.move(-1))
         self.down_btn = ttk.Button(row, text="▼", width=3, command=lambda: self.move(1))
         for b in (self.add_btn, self.edit_btn, self.del_btn):
-            b.pack(side="left", padx=(0, 6))
+            b.pack(side="left", padx=ui_theme.pad((0, 6)))
         for b in (self.down_btn, self.up_btn):
-            b.pack(side="right", padx=(6, 0))
+            b.pack(side="right", padx=ui_theme.pad((6, 0)))
         Tooltip(self.up_btn, _("nach vorn"))
         Tooltip(self.down_btn, _("nach hinten"))
         self.info = ttk.Label(self, style="Hint.TLabel", wraplength=ui_theme.px(500), justify="left")
-        self.info.grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.info.grid(row=3, column=0, columnspan=2, sticky="w", pady=ui_theme.pad((4, 0)))
         self.enabled = True
         self.refresh()
 
