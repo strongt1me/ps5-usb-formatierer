@@ -8,7 +8,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ### Hinzugefügt
 
-- PS5-Browser: Ein Knopf „Vollbild“ in der Kopfzeile wechselt zwischen Browserfenster und ganzem Bildschirm. Die letzte Wahl wird gemerkt, und die Kachel auf der Startseite öffnet die Seite dann genauso. Auch die □-Taste schaltet um, ohne die Seite neu zu laden. Während eines Auftrags tut der Knopf nichts, und wenn die Konsole es nicht unterstützt, verschwindet er.
+- PS5-Browser: Ein Knopf „Vollbild“ in der Kopfzeile wechselt zwischen Browserfenster und ganzem Bildschirm. Die letzte Wahl wird gemerkt, und die Kachel auf der Startseite öffnet die Seite dann genauso. Auch die □-Taste schaltet um, ohne die Seite neu zu laden. Während eines Auftrags tut der Knopf nichts, und wenn die Konsole es nicht unterstützt, verschwindet er. Getestet auf Firmware 12.00.
 
 ### Geändert
 
@@ -17,7 +17,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ### Behoben
 
-- Spiele kopieren: Wurde ein abgebrochenes Kopieren fortgesetzt und waren im Original inzwischen Dateien gelöscht oder umbenannt, blieben die alten Dateien in der Kopie und landeten im fertigen Spiel, obwohl die Meldung „kopiert und geprüft“ lautete. Sie werden jetzt vor dem Fortsetzen entfernt.
+- **Wichtig:** Spiele kopieren: Wurde ein abgebrochenes Kopieren fortgesetzt und waren im Original inzwischen Dateien gelöscht oder umbenannt, blieben die alten Dateien in der Kopie und landeten im fertigen Spiel, obwohl die Meldung „kopiert und geprüft“ lautete. Sie werden jetzt vor dem Fortsetzen entfernt.
 - Image-Sicherung von FAT32-Laufwerken, deren zwei Belegungstabellen nicht gleich gehalten werden (selten): Der Formatierer las immer die erste Tabelle, auch wenn nur die zweite galt. Dann konnten Dateien in der Sicherung fehlen. Jetzt liest er die gültige Tabelle.
 - Image-Sicherung als Download: Vor dem Lesen prüft der Formatierer noch einmal, ob dasselbe Laufwerk steckt. Ein zwischen Auftrag und Download getauschtes Laufwerk wurde bisher unbemerkt gesichert.
 - Spielstände einspielen: Ließ sich die Spielstand-Datenbank weder schreiben noch zurücklegen, holt der nächste Start des Formatierers das jetzt nach. Bisher wurde die Aufzeichnung dafür gelöscht.

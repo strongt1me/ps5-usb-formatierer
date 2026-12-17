@@ -8,7 +8,7 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ### Added
 
-- PS5 browser: a “Full screen” button in the header switches the page between the browser window and the full screen. The last choice is remembered, and the home screen tile then opens the page that way. The □ button switches too, without reloading the page. While a job is running the button does nothing, and if the console does not support it, the button disappears.
+- PS5 browser: a “Full screen” button in the header switches the page between the browser window and the full screen. The last choice is remembered, and the home screen tile then opens the page that way. The □ button switches too, without reloading the page. While a job is running the button does nothing, and if the console does not support it, the button disappears. Tested on firmware 12.00.
 
 ### Changed
 
@@ -17,7 +17,7 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ### Fixed
 
-- Copying games: if an interrupted copy was continued and files had been deleted or renamed in the original since then, the old files stayed in the copy and ended up in the finished game, although the message said “copied and verified”. They are now removed before the copy continues.
+- **Important:** Copying games: if an interrupted copy was continued and files had been deleted or renamed in the original since then, the old files stayed in the copy and ended up in the finished game, although the message said “copied and verified”. They are now removed before the copy continues.
 - Image backup of FAT32 drives whose two allocation tables are not kept in sync (rare): the formatter always read the first table, even if only the second one was valid. Files could then be missing from the backup. It now reads the valid table.
 - Image backup as a download: the formatter checks again that the same drive is still connected before it starts reading. A drive swapped between the request and the download was backed up without notice.
 - Restoring saves: if the save database could neither be written nor put back, the next start of the formatter now puts it back. Until now the note needed for that was deleted.
