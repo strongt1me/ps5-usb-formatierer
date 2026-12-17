@@ -215,14 +215,33 @@ def ftp_put(f, path, data):
 
 def running_titles(f):
     """Titel-IDs laufender Spiele/Apps (Sandboxen PPSA…/CUSA…, außer dem eigenen) - die PS5 spiegelt eingebundene
-    USB-Laufwerke in ihre Sandbox; währenddessen nichts umstellen"""
+    USB-Laufwerke in ihre Sandbox; währenddessen nichts umstellen. Reste beendeter Spiele zählen nicht."""
     names = []
     try:
         f.retrlines("NLST /mnt/sandbox", names.append)
     except ftplib.all_errors as e:
         fail(f"/mnt/sandbox nicht lesbar ({e})")
-    ids = {n.rsplit("/", 1)[-1][:9] for n in names}
-    return sorted(i for i in ids if re.fullmatch(r"(PPSA|CUSA)\d{5}", i) and i != OWN_TITLE)
+    dirs = sorted(d for d in {n.rsplit("/", 1)[-1] for n in names}
+                  if re.fullmatch(r"(PPSA|CUSA)\d{5}", d[:9]) and d[:9] != OWN_TITLE)
+    rest = [d for d in dirs if sandbox_leftover(f, d)]
+    if rest:   # ein gerade startendes Spiel sieht einen Moment lang genauso aus: nach einer Pause noch einmal ansehen
+        time.sleep(5)
+        rest = [d for d in rest if sandbox_leftover(f, d)]
+    if rest:
+        say(f"Reste beendeter Spiele in /mnt/sandbox (zählen nicht): {', '.join(rest)}")
+    return sorted({d[:9] for d in dirs if d not in rest})
+
+
+def sandbox_leftover(f, name):
+    """Nur Reste eines beendeten Spiels? Dann hängt im Sandbox-Ordner höchstens noch <Zufallsname>/common/lib - bei einer
+    laufenden App liegen dort app0, dev, mnt, system_tmp … Nicht lesbar = läuft (wie sandbox_leftover in server.c)"""
+    names = []
+    try:
+        f.retrlines(f"NLST /mnt/sandbox/{name}", names.append)
+    except ftplib.all_errors:
+        return False
+    inner = {n.rsplit("/", 1)[-1] for n in names} - {".", "..", ""}
+    return "app0" not in inner and len(inner) <= 1
 
 
 # ------------------------------------------------------------------ lokaler Stand

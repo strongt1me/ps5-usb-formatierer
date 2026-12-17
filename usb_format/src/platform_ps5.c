@@ -215,8 +215,11 @@ int plat_save_service_enter(uint64_t authid) {
     if (kernel_set_ucred_svgid(pid, 0) != 0) rc = -1;
     const intptr_t rootvnode = kernel_get_root_vnode();
     if (rootvnode) {
-        if (kernel_set_proc_rootdir(pid, rootvnode) != 0) rc = -1;
-        if (kernel_set_proc_jaildir(pid, rootvnode) != 0) rc = -1;
+        /* Der Kernel gibt beim Programmende für jedes der beiden Felder, das nicht leer ist, einen Verweis zurück; geschrieben wird hier
+         * aber ohne einen zu nehmen. Deshalb jaildir leeren ("kein Jail", wie elfldr) statt die Wurzel einzutragen: Vorher war es leer,
+         * svc_restore ließ die Wurzel stehen, und am Ende fehlte ihr ein Verweis. rootdir nur ändern, wenn es eine andere ist */
+        if (g_svc_old.rootdir && g_svc_old.rootdir != rootvnode && kernel_set_proc_rootdir(pid, rootvnode) != 0) rc = -1;
+        if (kernel_set_proc_jaildir(pid, 0) != 0) rc = -1;
     }
     if (kernel_set_ucred_authid(pid, authid) != 0) rc = -1;
     uint8_t caps[16];

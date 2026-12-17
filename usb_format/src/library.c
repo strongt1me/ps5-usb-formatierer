@@ -531,6 +531,53 @@ static void image_game(lib_root_t *r, const char *path, const char *fname0, uint
     else base_name(t->name, sizeof(t->name), fname);
 }
 
+/* Dateiname eines Abbilds ohne Ordner und ohne ".off" */
+static void active_name(char *out, size_t n, const char *path) {
+    const char *s = strrchr(path, '/');
+    copy_str(out, n, s ? s + 1 : path);
+    const size_t l = strlen(out);
+    if (image_name(out) == 2) out[l - 4] = 0;
+}
+
+/* Stichproben zweier gleich großer Dateien: Anfang (dort steht der Kopf mit Schlüsselsaat), Mitte und Ende gleich? */
+#define SAMPLE (64 * 1024)
+static int same_samples(const char *a, const char *b, uint64_t size) {
+    const int fa = open(a, O_RDONLY), fb = open(b, O_RDONLY);
+    char *buf = malloc(2 * SAMPLE);
+    const size_t want = size < SAMPLE ? (size_t)size : SAMPLE;
+    const uint64_t at[3] = {0, (size - want) / 2, size - want};
+    int same = fa >= 0 && fb >= 0 && buf && size;
+    for (int i = 0; same && i < 3; i++)
+        same = pread(fa, buf, want, (off_t)at[i]) == (ssize_t)want && pread(fb, buf + SAMPLE, want, (off_t)at[i]) == (ssize_t)want &&
+               !memcmp(buf, buf + SAMPLE, want);
+    free(buf);
+    if (fa >= 0) close(fa);
+    if (fb >= 0) close(fb);
+    return same;
+}
+
+void lib_inherit_ids(lib_root_t *const *roots, int n) {
+    for (int i = 0; i < n; i++)
+        for (int k = 0; k < roots[i]->ntitles; k++) {
+            lib_title_t *t = &roots[i]->titles[k];
+            if (t->id[0] || strcmp(t->kind, "PFS") != 0) continue;
+            char tn[256], sn[256];
+            active_name(tn, sizeof(tn), t->path);
+            const lib_title_t *src = NULL;
+            for (int i2 = 0; i2 < n && !src; i2++)
+                for (int k2 = 0; k2 < roots[i2]->ntitles && !src; k2++) {
+                    const lib_title_t *s = &roots[i2]->titles[k2];
+                    if (!s->id[0] || strcmp(s->kind, "PFS") != 0 || s->size != t->size) continue;
+                    active_name(sn, sizeof(sn), s->path);
+                    if (!strcmp(sn, tn) && same_samples(s->path, t->path, t->size)) src = s;
+                }
+            if (!src) continue;
+            copy_str(t->id, sizeof(t->id), src->id);
+            copy_str(t->name, sizeof(t->name), src->name);
+            copy_str(t->version, sizeof(t->version), src->version);
+        }
+}
+
 static uint32_t be32p(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 
 static int pread_all(int fd, void *buf, size_t n, uint64_t off) { return pread(fd, buf, n, (off_t)off) == (ssize_t)n ? 0 : -1; }

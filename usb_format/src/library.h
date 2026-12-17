@@ -70,6 +70,10 @@ int  lib_smp_mounted(const char *json, size_t len, char *id, size_t idn, char *n
 int  lib_smp_mounted_all(const char *json, size_t len, lib_hint_t **h, int *n);
 int  lib_parse_smp_log(const char *log, size_t len, lib_hint_t **h, int *n);
 
+/* Nach allen lib_scan: zweite Kopien von .ffpfs/.ffpfsc bekommen Titel-ID und Name vom Original. ShadowMountPlus führt von gleichen
+ * Spielen nur eines und lässt die anderen weg. Nur bei gleichem Dateinamen, gleicher Größe und gleichen Stichproben des Inhalts */
+void lib_inherit_ids(lib_root_t *const *roots, int n);
+
 /* usb_root: Wurzel eines Laufwerks (sucht auch homebrew/, etaHEN/games/, pkg/); sonst nur der Ordner selbst */
 int  lib_scan(const char *root, int usb_root, lib_root_t *out);
 void lib_free(lib_root_t *r);

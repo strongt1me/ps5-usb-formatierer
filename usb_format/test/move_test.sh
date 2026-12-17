@@ -128,7 +128,24 @@ start USBFMT_SANDBOX="$W/sandbox"
 library
 code=$(post "{\"keys\":\"$(key "$A/Gross")\",\"device\":\"$DEV2\"}" move)
 [ "$code" = 409 ] && [ ! -e "$B/homebrew/Gross" ] && ok "laufendes Spiel: abgelehnt" || bad "laufendes Spiel" "$code"
-rm -rf "$W/sandbox"
+# was ein beendetes Spiel stehen lässt (nur <Zufallsname>/common/lib) gilt nicht als laufend - im Zweifel aber doch
+R="$W/sandbox/PPSA01325_000"
+mkdir -p "$R/nA6LAiOlkb/common/lib"
+code=$(post "{\"keys\":\"$(key "$A/Gross")\",\"device\":\"$DEV2\"}" move)
+[ "$code" = 409 ] && ok "Sandbox eben erst angelegt (Spiel startet womöglich): abgelehnt" || bad "frische Sandbox" "$code"
+touch -d '10 minutes ago' "$R"
+[ "$(post "{\"keys\":\"$(key "$A/Gross")\",\"device\":\"$DEV2\",\"check\":true}" move)" = 200 ] || bad "Vorabprüfung bei Resten" "$(cat "$W/body")"
+mkdir -p "$W/sandbox/CUSA00419_000/app0"; touch -d '10 minutes ago' "$W/sandbox/CUSA00419_000"
+code=$(post "{\"keys\":\"$(key "$A/Gross")\",\"device\":\"$DEV2\"}" move)
+[ "$code" = 409 ] && grep -q CUSA00419 "$W/body" && ok "Reste eines Spiels, ein anderes läuft seit Längerem: abgelehnt" || bad "läuft neben Resten" "$code $(cat "$W/body")"
+rm -rf "$W/sandbox/CUSA00419_000"
+mkdir "$R/dev" "$R/system_tmp"; touch -d '10 minutes ago' "$R"
+code=$(post "{\"keys\":\"$(key "$A/Gross")\",\"device\":\"$DEV2\"}" move)
+[ "$code" = 409 ] && ok "Sandbox mit mehr als einem Eintrag: abgelehnt" || bad "mehrere Einträge" "$code"
+rmdir "$R/dev" "$R/system_tmp"; touch -d '10 minutes ago' "$R"
+code=$(post "{\"keys\":\"$(key "$A/Gross")\",\"device\":\"$DEV2\"}" move)
+[ "$code" = 202 ] && wait_job && [ "$(q 'd["ok"]' <"$W/st")" = True ] && [ -e "$B/homebrew/Gross" ] && ok "nur Reste eines beendeten Spiels: kopiert" || bad "nur Reste" "$code $(cat "$W/body" "$W/st")"
+rm -rf "$W/sandbox" "$B/homebrew/Gross"
 
 # ---------------------------------------------------------------- Abbrechen: Teilkopie bleibt (Fortsetzen)
 start USBFMT_SLOW=1

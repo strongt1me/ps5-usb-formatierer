@@ -9,6 +9,9 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 ### Fixed
 
 - Copying games, backing up saves as a ZIP and creating checksum lists for game folders: if a drive failed while the formatter was reading the contents of a folder, the folder counted as complete. The files after that point were missing, but the message still said “copied and verified” – and the originals could then be deleted. The job now stops with an error message and nothing incomplete is kept as finished.
+- Copying games, deleting PKG files, changing saves, registering the tile and formatting a mounted drive were refused with “A game or an app is running” although the game had been closed: the PS5 sometimes leaves an almost empty folder behind, and it stayed that way until the next restart. Such leftovers no longer count as a running game.
+- After backing up or restoring a save as a ZIP, the formatter left the PS5's internal usage count of the root folder one too low when it ended. The count now comes out even. It is possible, but not proven, that this kept a console from coming back up after “Restart”.
+- Game list: a second copy of a `.ffpfs` or `.ffpfsc` image was listed without its title ID and could not be deleted in the formatter, because ShadowMountPlus ignores duplicates and only the PS5 itself can open these images. The copy now takes the ID and name from the original if file name, size and samples of the content match.
 
 ## [2.6.81] – 2026-12-08
 

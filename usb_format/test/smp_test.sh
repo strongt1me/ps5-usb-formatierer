@@ -40,7 +40,12 @@ done
 printf '\x89PNG\r\n\x1a\nEIGENES-BILD' >"$H/Eigenes/sce_sys/icon0.png"
 printf 'kein Bild' >"$H/Ohne/sce_sys/icon0.png"
 head -c 4096 /dev/zero >"$H/Spiel.ffpfs"
-printf '[{"title_id":"PPSA00071","path":"%s","icon":true,"mounted":true,"patch":{"installed":true,"version":"01.050.000","size_bytes":1048576},"dlc":[{"content_id":"EP0001-PPSA00071_00-DLCEINS000000000","title_name":"Erweiterung","version":"01.000","size_bytes":2048},{"content_id":"EP0001-PPSA00071_00-DLCZWEI000000000","title_name":"Zweite","version":"01.000","size_bytes":4096}]},{"title_id":"PPSA00072","path":"%s"}]' "$H/MitBild" "$H/Eigenes" >"$W/games.json"
+# zweite Kopie eines .ffpfsc: ShadowMountPlus führt nur eine ("Duplikat ignoriert"), die andere bekommt die Titel-ID vom Original
+E="$W/mnt/usb0/etaHEN/games"; mkdir -p "$E"
+head -c 900000 /dev/urandom >"$H/Arcade.ffpfsc"; cp "$H/Arcade.ffpfsc" "$E/Arcade.ffpfsc"
+head -c 900000 /dev/urandom >"$W/mnt/usb0/Arcade.ffpfsc"                       # gleicher Name, gleiche Größe, anderer Inhalt
+head -c 700000 /dev/urandom >"$H/Kurz.ffpfsc"; head -c 600000 "$H/Kurz.ffpfsc" >"$E/Kurz.ffpfsc"   # gleicher Name, andere Größe
+printf '[{"title_id":"PPSA00074","path":"%s"},{"title_id":"PPSA00075","path":"%s"},{"title_id":"PPSA00071","path":"%s","icon":true,"mounted":true,"patch":{"installed":true,"version":"01.050.000","size_bytes":1048576},"dlc":[{"content_id":"EP0001-PPSA00071_00-DLCEINS000000000","title_name":"Erweiterung","version":"01.000","size_bytes":2048},{"content_id":"EP0001-PPSA00071_00-DLCZWEI000000000","title_name":"Zweite","version":"01.000","size_bytes":4096}]},{"title_id":"PPSA00072","path":"%s"}]' "$H/Arcade.ffpfsc" "$H/Kurz.ffpfsc" "$H/MitBild" "$H/Eigenes" >"$W/games.json"
 # debug.log einer älteren Fassung: Titel-ID des .ffpfs (die Attrappe kennt das Abbild nicht)
 printf '[LINK] mount_img.lnk created: /user/app/PPSA03117/mount_img.lnk -> %s layers=1\n' "$H/Spiel.ffpfs" >"$W/debug.log"
 env USBFMT_IMAGES="$W/a.img" USBFMT_MOUNTED="1" USBFMT_MOUNTROOT="$W/mnt" USBFMT_DATA="$W/cfg" USBFMT_FW="12.00" \
@@ -67,6 +72,17 @@ curl -s "$U/api/system" >"$W/sys"
 library
 [ "$(q "[t['id'] for t in d['titles'] if t['path'].endswith('/Spiel.ffpfs')][0]" <"$W/lib")" = "" ] \
     && ok "mit API: debug.log wird nicht mehr gelesen" || bad "debug.log trotz API" "$(grep -o 'Spiel.ffpfs[^}]*' "$W/lib")"
+idof() { q "[t['id'] for t in d['titles'] if t['path'].endswith('$1')][0]" <"$W/lib"; }
+[ "$(idof homebrew/Arcade.ffpfsc)" = PPSA00074 ] && [ "$(idof games/Arcade.ffpfsc)" = PPSA00074 ] \
+    && ok "zweite Kopie eines .ffpfsc: Titel-ID vom Original übernommen" || bad "ID der Kopie" "$(grep -o '{[^{]*Arcade.ffpfsc[^}]*' "$W/lib")"
+[ "$(q '[sorted(p.split("/usb0/")[1] for p in x["paths"]) for x in d["duplicates"] if x["id"] == "PPSA00074"]' <"$W/lib")" = "[['etaHEN/games/Arcade.ffpfsc', 'homebrew/Arcade.ffpfsc']]" ] \
+    && ok "... und beide stehen als doppeltes Spiel in der Liste" || bad "Duplikate" "$(q 'd["duplicates"]' <"$W/lib")"
+[ "$(idof usb0/Arcade.ffpfsc)" = "" ] && ok "gleicher Name und gleiche Größe, anderer Inhalt: keine Titel-ID" || bad "fremder Inhalt" "$(idof usb0/Arcade.ffpfsc)"
+[ "$(idof homebrew/Kurz.ffpfsc)" = PPSA00075 ] && [ "$(idof games/Kurz.ffpfsc)" = "" ] && ok "gleicher Name, andere Größe: keine Titel-ID" || bad "andere Größe" "$(idof games/Kurz.ffpfsc)"
+code=$(curl -s -o "$W/body" -w '%{http_code}' -H "$J" -d "{\"keys\":\"$(key games/Arcade.ffpfsc)\",\"uninstall\":true}" "$U/api/delete")
+[ "$code" = 202 ] && wait_job && [ "$(q 'd["ok"]' <"$W/st")" = True ] && [ ! -e "$E/Arcade.ffpfsc" ] && [ -e "$H/Arcade.ffpfsc" ] && ! grep -q "uninstall PPSA00074" "$W/smp.log" \
+    && ok "Kopie gelöscht: Original und seine Kachel bleiben" || bad "Kopie löschen" "$code $(cat "$W/body" "$W/st" "$W/smp.log")"
+library
 
 code=$(curl -s -o "$W/icon" -w '%{http_code} %{content_type}' "$U/api/icon?key=$(key MitBild)")
 [ "$code" = "200 image/png" ] && grep -q "icon PPSA00071" "$W/smp.log" && [ "$(head -c 4 "$W/icon" | tail -c 3)" = PNG ] \

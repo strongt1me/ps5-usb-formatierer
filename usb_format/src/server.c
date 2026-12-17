@@ -615,6 +615,31 @@ static const char *dev_title(const usbdev_t *d, char *buf, size_t n) {
     return buf;
 }
 
+/* Nur Reste eines beendeten Spiels? Die PS5 lässt manchmal einen Sandbox-Ordner stehen, in dem nur noch <Zufallsname>/common/lib
+ * hängt (2026-12-17: Stunden nach dem Spielende). Bei einer laufenden App liegen darin app0, dev, mnt, system_tmp ... Im Zweifel
+ * "läuft": nicht lesbar, mehr als ein Eintrag oder in den letzten zwei Minuten verändert (das Spiel startet oder endet gerade) */
+#define SANDBOX_SETTLE 120
+static int sandbox_leftover(const char *dir, const char *name) {
+    char p[512];
+    struct stat sb;
+    if (snprintf(p, sizeof(p), "%s/%s", dir, name) >= (int)sizeof(p) || lstat(p, &sb) != 0 || !S_ISDIR(sb.st_mode)) return 0;
+    const time_t now = time(NULL);
+    if (sb.st_mtime > now || now - sb.st_mtime < SANDBOX_SETTLE) return 0;
+    DIR *d = opendir(p);
+    if (!d) return 0;
+    int n = 0, app = 0;
+    for (;;) {
+        errno = 0;
+        struct dirent *e = readdir(d);
+        if (!e) { app |= errno != 0; break; }
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        n++;
+        app |= !strcmp(e->d_name, "app0");
+    }
+    closedir(d);
+    return !app && n <= 1;
+}
+
 /* Läuft ein Spiel oder eine App (PPSA/CUSA-Sandbox, außer der Kachel des Formatierers)? ShadowMountPlus spiegelt
  * eingebundene USB-Laufwerke in deren Sandbox - ein Laufwerk dann abzumelden brachte den AutoMounter durcheinander,
  * das Spiel ließ sich danach nicht mehr beenden (Systemfehler, 2026-10-17). Liefert 1 und die Titel-ID. */
@@ -624,7 +649,8 @@ static int game_running(char *id, size_t n) {
     struct dirent *e;
     int found = 0;
     while (d && !found && (e = readdir(d))) {
-        if ((!strncmp(e->d_name, "PPSA", 4) || !strncmp(e->d_name, "CUSA", 4)) && strncmp(e->d_name, "PPSA86920", 9)) {
+        if ((!strncmp(e->d_name, "PPSA", 4) || !strncmp(e->d_name, "CUSA", 4)) && strncmp(e->d_name, "PPSA86920", 9) &&
+            !sandbox_leftover(dir, e->d_name)) {
             snprintf(id, n, "%.9s", e->d_name);
             found = 1;
         }
@@ -1292,7 +1318,6 @@ static void *lib_worker(void *arg) {
                 snprintf(roots[n].ident, sizeof(roots[n].ident), "%s", devs[i].ident);
                 lib_progress(-1, total, devs[i].mounts[m].path);
                 lib_scan(devs[i].mounts[m].path, 1, &roots[n].r);
-                libroot_fill_extras(&roots[n]);
                 n++;
             }
         }
@@ -1302,10 +1327,15 @@ static void *lib_worker(void *arg) {
             roots[n].dev = root_dev(extra[k]);
             lib_progress(-1, total, extra[k]);
             lib_scan(extra[k], roots[n].usb, &roots[n].r);
-            if (roots[n].r.ntitles || roots[n].r.pkgs) { libroot_fill_extras(&roots[n]); n++; }
+            if (roots[n].r.ntitles || roots[n].r.pkgs) n++;
             else libroot_free(&roots[n]);
         }
         free(devs);
+        lib_root_t **all = n ? malloc((size_t)n * sizeof(*all)) : NULL;   /* erst jetzt: Original und Kopie liegen oft auf verschiedenen Laufwerken */
+        for (int i = 0; all && i < n; i++) all[i] = &roots[i].r;
+        if (all) lib_inherit_ids(all, n);
+        free(all);
+        for (int i = 0; i < n; i++) libroot_fill_extras(&roots[i]);   /* sucht auch nach der Titel-ID (Backport-Ordner) */
 
         pthread_mutex_lock(&lib_lock);
         libroot_t *old = lib_snap;

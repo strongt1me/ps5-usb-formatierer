@@ -142,7 +142,7 @@ void plat_local_ip(char *buf, size_t len) {
     snprintf(buf, len, "%s", ip ? ip : "127.0.0.1");
 }
 
-/* Test: USBFMT_SANDBOX=<ordner> - ein Unterordner "PPSA12345_000" darin gilt als laufendes Spiel */
+/* Test: USBFMT_SANDBOX=<ordner> - ein Unterordner "PPSA12345_000" darin gilt als laufendes Spiel (Reste: server.c, sandbox_leftover) */
 const char *plat_sandbox_dir(void) { return getenv("USBFMT_SANDBOX"); }
 
 void plat_fw_version(char *out, size_t n) {
