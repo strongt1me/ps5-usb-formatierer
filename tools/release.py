@@ -19,8 +19,9 @@ neuen ELF und hängt am Release - ebenso die Anleitung als PDF je Sprache (tools
 Die Windows-Programme und die Linux-Fassungen (Archive und AppImages, x86_64 und aarch64) baut und hängt die CI an
 das Release (release: published), danach die SHA256SUMS (checksums.yml). Die eigene PS5 danach mit
 tools/ps5_deploy.py update (und tile) auf denselben Stand bringen.
-Voraussetzungen: WSL mit dem ps5-payload-sdk (PS5_PAYLOAD_SDK, sonst ~/ps5-build/sdk050/ps5-payload-sdk), .NET-SDK für
-den Dump, Python mit Pillow, Microsoft Edge für die Bilder der Weboberfläche, gh (angemeldet) zum Veröffentlichen.
+Voraussetzungen: WSL-Distribution Ubuntu-26.04 (sonst USBFMT_WSL_DISTRO) mit LLVM 21 und dem ps5-payload-sdk
+(PS5_PAYLOAD_SDK, sonst ~/ps5-build/sdk050/ps5-payload-sdk), PowerShell 7 (pwsh) und .NET-10-SDK für den Dump, Python
+mit Pillow, Microsoft Edge für die Bilder der Weboberfläche, gh (angemeldet) zum Veröffentlichen.
 Nie gleichzeitig mit den Host-Tests laufen lassen: beide brauchen Port 8190."""
 import argparse
 import hashlib
@@ -45,6 +46,7 @@ READMES = ["README.md", "README.de.md", "README.it.md", "README.es.md", "README.
 REPO = "strongt1me/ps5-usb-formatierer"
 LANGS = ("de", "en", "it", "es", "fr")
 DEFAULT_SDK = "$HOME/ps5-build/sdk050/ps5-payload-sdk"   # v0.50: Kernel-Offsets für FW 1.00 bis 14.22
+WSL_DISTRO = os.environ.get("USBFMT_WSL_DISTRO", "Ubuntu-26.04")   # nicht die Standard-Distribution: die kann eine andere sein
 ELF_MAX = 8 * 1024 * 1024
 
 
@@ -73,7 +75,7 @@ def wsl_path(p):
 
 
 def wsl(script, check=True, capture=False):
-    return run(["wsl", "-e", "bash", "-lc", script], check=check, capture=capture)
+    return run(["wsl", "-d", WSL_DISTRO, "-e", "bash", "-lc", script], check=check, capture=capture)
 
 
 def read(path):
@@ -243,6 +245,10 @@ def bump(version):
 def build(version):
     step("PS5-Formatierer (ELF) und App bauen (WSL)")
     sdk = os.environ.get("PS5_PAYLOAD_SDK", DEFAULT_SDK)
+    if not wsl(f'[ -f "{sdk}/target/include/stdio.h" ] && [ -f "{sdk}/target/lib/crt1.o" ] && echo ja', capture=True,
+               check=False).strip().endswith("ja"):
+        fail(f"ps5-payload-sdk fehlt oder ist unvollständig (WSL-Distribution {WSL_DISTRO}, {sdk}) - andere Distribution "
+             "über USBFMT_WSL_DISTRO, anderer Ordner über PS5_PAYLOAD_SDK")
     # immer von vorn: das Makefile kennt die Fremd-Header nicht als Abhängigkeit - nie alte Objekte in der Release-ELF
     wsl(f'cd "{wsl_path(USB)}" && make PS5_PAYLOAD_SDK="{sdk}" clean && make PS5_PAYLOAD_SDK="{sdk}" all app')
     elf = os.path.join(USB, "usb_format.elf")
@@ -270,7 +276,7 @@ def linux_ui():
     step("Linux-Oberfläche (Xvfb)")
     if not wsl('command -v xvfb-run >/dev/null && python3 -c "import tkinter" 2>/dev/null && echo ja', capture=True,
                check=False).strip().endswith("ja"):
-        fail("kein Xvfb bzw. tkinter in WSL (wsl sudo apt-get install -y xvfb python3-tk) - mit --skip-ui-test "
+        fail(f"kein Xvfb bzw. tkinter in WSL (wsl -d {WSL_DISTRO} sudo apt-get install -y xvfb python3-tk) - mit --skip-ui-test "
              "überspringen, wenn das gewollt ist")
     out = wsl(f'cd "{wsl_path(USB)}" && bash src/linux/build.sh /tmp/usbfmt_linux_test -DUSBFMT_TEST >/dev/null && '
               f'mkdir -p /tmp/usbfmt_ui_shots && cd .. && timeout 900 xvfb-run -a -s "-screen 0 1600x1200x24" '

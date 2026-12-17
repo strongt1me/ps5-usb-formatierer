@@ -43,7 +43,8 @@ if ((Sha256 $tar) -ne $sha) { throw "${tar}: falsche Prüfsumme" }
 $S = Join-Path $work $name
 if (-not (Test-Path (Join-Path $S "version.h"))) {
     # nur, was gebraucht wird (das Archiv enthält symbolische Links, die Windows ohne Sonderrechte nicht anlegt)
-    tar -xf $tar -C $work "$name/lib" "$name/misc" "$name/include" "$name/version.h" "$name/NOTICE"
+    # das tar von Windows: steht Git im Pfad vorn, träfe "tar" GNU tar, das "C:\..." für einen Rechnernamen hält
+    & (Join-Path $env:SystemRoot "System32\tar.exe") -xf $tar -C $work "$name/lib" "$name/misc" "$name/include" "$name/version.h" "$name/NOTICE"
     if ($LASTEXITCODE -ne 0) { throw "Entpacken fehlgeschlagen" }
 }
 

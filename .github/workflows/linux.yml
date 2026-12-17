@@ -81,6 +81,7 @@ jobs:
             pc_common.py pc_linux.py fsinfo.py i18n.py ps5_discovery.py ui_theme.py ui_widgets.py ui_msgbox.py \
             tests/linux_ui_test.py tests/ps5_image_flow_test.py tests/pc_tools_test.py zsync_update.py tests/zsync_test.py
           cd .. && python -m pyflakes tools/release.py tools/ps5_deploy.py tools/changelog.py tools/changelog_test.py tools/guide_pdf.py \
+            tools/hidden_desktop.py tools/prepush_check.py \
             && python tools/ps5_deploy.py --help >/dev/null
 
       - name: Changelog (format, both languages, link references)
