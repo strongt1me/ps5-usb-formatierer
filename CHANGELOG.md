@@ -8,7 +8,7 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ### Added
 
-- PS5 browser: a “Full screen” button in the header switches the page between the browser window and the full screen. The last choice is remembered, and the home screen tile then opens the page that way. While a job is running the button does nothing, and if the console does not support it, the button disappears.
+- PS5 browser: a “Full screen” button in the header switches the page between the browser window and the full screen. The last choice is remembered, and the home screen tile then opens the page that way. The □ button switches too, without reloading the page. While a job is running the button does nothing, and if the console does not support it, the button disappears.
 
 ### Changed
 

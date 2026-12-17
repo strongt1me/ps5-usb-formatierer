@@ -61,7 +61,8 @@ fs() { curl -s -o "$W/body" -w '%{http_code}' -H "$J" -d "$1" $B/api/fullscreen;
 full() { curl -s $B/api/settings | grep -o '"fullscreen":[a-z]*'; }
 restart USBFMT_WEBFULL=ok
 chk "Vollbild: anfangs aus" "$(full)" '"fullscreen":false'
-chk "Öffnen ohne Vollbild: der übliche Weg" "$(code -H "$J" -d '{}' $B/api/open) $(grep -c '\[Browser\]' "$W/log3") $(grep -c '\[Vollbild\]' "$W/log3")" "200 1 0"
+chk "Öffnen ohne Vollbild: im Fenster, aber über das Menü (Quadrat-Taste)" \
+    "$(code -H "$J" -d '{}' $B/api/open) $(grep -c '\[Browser\]' "$W/log3") $(grep -c '\[Fenster\]' "$W/log3") $(grep -c '\[Vollbild\]' "$W/log3")" "200 0 1 0"
 chk "Vollbild: fremde Webseite (Origin) abgelehnt" "$(code -H "$J" -H 'Origin: http://boese.example' -d '{"full":true}' $B/api/fullscreen)" 403
 chk "Vollbild: GET abgelehnt" "$(code $B/api/fullscreen)" 405
 chk "Vollbild: ohne Angabe abgelehnt" "$(fs '{}')" 400

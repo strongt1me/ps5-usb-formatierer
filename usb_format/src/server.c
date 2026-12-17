@@ -2519,8 +2519,9 @@ static void api_open(int c) {
     pthread_mutex_lock(&lock);
     const int full = fullscreen;
     pthread_mutex_unlock(&lock);
-    /* ohne gewähltes Vollbild bleibt das Menü der PS5 unberührt; lässt es das Vollbild nicht zu, öffnet die Seite wie sonst */
-    const int rc = full ? open_webfull(1) : -ENOTSUP;
+    /* auch im Fenster über das Menü der PS5: Nur so steht die Quadrat-Taste (Vollbild/Fenster) unten in der Leiste. Geändert wird das Menü
+     * dabei nur beim ersten Mal nach seinem Start. Lässt es das nicht zu oder läuft ein Auftrag, öffnet die Seite wie sonst */
+    const int rc = open_webfull(full);
     if (rc == 0 || rc == -EBUSY || open_browser(c) == 0) respond_ok(c, 200);   /* -EBUSY: zweites Antippen, sie kommt schon */
 }
 

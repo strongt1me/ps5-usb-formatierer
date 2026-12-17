@@ -8,7 +8,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ### Hinzugefügt
 
-- PS5-Browser: Ein Knopf „Vollbild“ in der Kopfzeile wechselt zwischen Browserfenster und ganzem Bildschirm. Die letzte Wahl wird gemerkt, und die Kachel auf der Startseite öffnet die Seite dann genauso. Während eines Auftrags tut der Knopf nichts, und wenn die Konsole es nicht unterstützt, verschwindet er.
+- PS5-Browser: Ein Knopf „Vollbild“ in der Kopfzeile wechselt zwischen Browserfenster und ganzem Bildschirm. Die letzte Wahl wird gemerkt, und die Kachel auf der Startseite öffnet die Seite dann genauso. Auch die □-Taste schaltet um, ohne die Seite neu zu laden. Während eines Auftrags tut der Knopf nichts, und wenn die Konsole es nicht unterstützt, verschwindet er.
 
 ### Geändert
 
