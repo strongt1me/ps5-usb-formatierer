@@ -33,6 +33,7 @@
 #include "geom_xml.h"
 #include "i18n.h"
 #include "platform.h"
+#include "platform_ps5.h"
 #include "smpapi.h"
 
 #define DATA_DIR "/data/usb_format"
@@ -77,8 +78,15 @@ const char *plat_data_dir(void) { return DATA_DIR; }
 
 const char *plat_sandbox_dir(void) { return "/mnt/sandbox"; }
 
+/* Jeder Zugriff des SDK auf den Kernel (kernel_*): platform_ps5.h */
+static pthread_mutex_t g_kernel_lock = PTHREAD_MUTEX_INITIALIZER;
+void plat_kernel_lock(void) { pthread_mutex_lock(&g_kernel_lock); }
+void plat_kernel_unlock(void) { pthread_mutex_unlock(&g_kernel_lock); }
+
 void plat_fw_version(char *out, size_t n) {
+    plat_kernel_lock();
     const uint32_t v = kernel_get_fw_version();   /* 0x09000000 = 9.00 */
+    plat_kernel_unlock();
     if (v) snprintf(out, n, "%x.%02x", (unsigned)((v >> 24) & 0xff), (unsigned)((v >> 16) & 0xff));
     else if (n) out[0] = 0;
 }
@@ -125,13 +133,13 @@ static void *dynsym(const char *module, const char *symbol) {
 
     pid_t pid = getpid();
     uint32_t handle = 0;
-    kernel_dynlib_handle(pid, module, &handle);
-    if (!handle) return NULL;
-    intptr_t found = kernel_dynlib_dlsym(pid, handle, symbol);
-    if (found > 0) return (void *)found;
     char nid[12];
     nid_encode(symbol, nid);
-    found = kernel_dynlib_resolve(pid, handle, nid);
+    plat_kernel_lock();
+    kernel_dynlib_handle(pid, module, &handle);
+    intptr_t found = handle ? kernel_dynlib_dlsym(pid, handle, symbol) : 0;
+    if (handle && found <= 0) found = kernel_dynlib_resolve(pid, handle, nid);
+    plat_kernel_unlock();
     return found > 0 ? (void *)found : NULL;
 }
 
@@ -178,6 +186,17 @@ static struct {
     intptr_t rootdir, jaildir;
 } g_svc_old;
 
+int plat_identity_trylock(void) { return pthread_mutex_trylock(&g_svc_lock) == 0; }
+void plat_identity_unlock(void) { pthread_mutex_unlock(&g_svc_lock); }
+int plat_identity_hold(int wait_ms) {
+    for (int t = 0; !plat_identity_trylock(); t += 20) {
+        if (t >= wait_ms) return 0;
+        usleep(20 * 1000);
+    }
+    return 1;
+}
+
+/* unter plat_kernel_lock */
 static void svc_restore(pid_t pid) {
     kernel_set_ucred_authid(pid, g_svc_old.authid);
     kernel_set_ucred_caps(pid, g_svc_old.caps);
@@ -191,15 +210,11 @@ static void svc_restore(pid_t pid) {
     if (g_svc_old.jaildir) kernel_set_proc_jaildir(pid, g_svc_old.jaildir);
 }
 
-int plat_save_service_enter(uint64_t authid) {
-    pthread_mutex_lock(&g_svc_lock);
-    const pid_t pid = getpid();
-    if (!kernel_get_proc_ucred(pid)) { pthread_mutex_unlock(&g_svc_lock); return -1; }
+/* unter beiden Sperren; -1 = alles wieder wie vorher */
+static int svc_take(pid_t pid, uint64_t authid) {
+    if (!kernel_get_proc_ucred(pid)) return -1;
     g_svc_old.authid = kernel_get_ucred_authid(pid);
-    if (kernel_get_ucred_caps(pid, g_svc_old.caps) != 0 || kernel_get_ucred_attrs(pid, g_svc_old.attrs) != 0) {
-        pthread_mutex_unlock(&g_svc_lock);
-        return -1;
-    }
+    if (kernel_get_ucred_caps(pid, g_svc_old.caps) != 0 || kernel_get_ucred_attrs(pid, g_svc_old.attrs) != 0) return -1;
     g_svc_old.uid = kernel_get_ucred_uid(pid);
     g_svc_old.ruid = kernel_get_ucred_ruid(pid);
     g_svc_old.svuid = kernel_get_ucred_svuid(pid);
@@ -229,16 +244,23 @@ int plat_save_service_enter(uint64_t authid) {
     memset(attrs, 0, sizeof(attrs));
     attrs[0] = 0x80;
     if (kernel_set_ucred_attrs(pid, attrs) != 0) rc = -1;
-    if (rc != 0) {
-        svc_restore(pid);
-        pthread_mutex_unlock(&g_svc_lock);
-        return -1;
-    }
-    return 0;
+    if (rc != 0) svc_restore(pid);
+    return rc;
+}
+
+int plat_save_service_enter(uint64_t authid) {
+    pthread_mutex_lock(&g_svc_lock);
+    plat_kernel_lock();
+    const int rc = svc_take(getpid(), authid);
+    plat_kernel_unlock();
+    if (rc != 0) pthread_mutex_unlock(&g_svc_lock);
+    return rc;
 }
 
 void plat_save_service_leave(void) {
+    plat_kernel_lock();
     svc_restore(getpid());
+    plat_kernel_unlock();
     pthread_mutex_unlock(&g_svc_lock);
 }
 
@@ -324,33 +346,27 @@ static time_t mono_sec(void) {
     return ts.tv_sec;
 }
 
-static void *close_browser_thread(void *arg) {
-    static int ready;
-    uint64_t a = (uint64_t)(uintptr_t)arg;   /* Aufrufnummer << 32 | Benutzer */
-    uint32_t uid = (uint32_t)a;
-    unsigned gen = (unsigned)(a >> 32);
-    usleep(200 * 1000);
+/* Link an das Menü der Konsole im Namen von Benutzer uid; Rückgabe des Menüs (0 = angenommen) */
+static int shellui_launch(const char *uri, uint32_t uid) {
+    static int state;   /* 0 = noch nicht vorbereitet, 1 = läuft gerade, 2 = fertig */
     fn_shellui_init_t init = (fn_shellui_init_t)dynsym("libSceShellUIUtil.sprx", "sceShellUIUtilInitialize");
     fn_shellui_uri_t launch = (fn_shellui_uri_t)dynsym("libSceShellUIUtil.sprx", "sceShellUIUtilLaunchByUri");
-    if (init && !__atomic_exchange_n(&ready, 1, __ATOMIC_ACQ_REL)) {   /* einmal, auch wenn ein hängender Aufruf noch läuft */
+    int none = 0;
+    if (init && __atomic_compare_exchange_n(&state, &none, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
         int rc = init();
         if (rc != 0) printf("[usbfmt] sceShellUIUtilInitialize: 0x%08x\n", (unsigned)rc);
+        __atomic_store_n(&state, 2, __ATOMIC_RELEASE);
+    } else if (init) {   /* ein anderer Aufruf bereitet gerade vor: darauf warten, hängt er, nicht länger als 2 s */
+        for (int i = 0; i < 200 && __atomic_load_n(&state, __ATOMIC_ACQUIRE) != 2; i++) usleep(10 * 1000);
     }
     shellui_uri_param_t prm = { sizeof(prm), uid };
-    int rc = launch ? launch("pshomeui:navigateToHome?bootCondition=psButton", &prm) : -1;
-    printf("[usbfmt] Browser schliessen (Startbildschirm, Benutzer 0x%08x): 0x%08x\n", (unsigned)uid, (unsigned)rc);
-    fflush(stdout);
-    close_done(gen);
-    return NULL;
+    return launch ? launch(uri, &prm) : -1;
 }
 
-int plat_close_browser(char *err, size_t errlen) {
+/* der Benutzer im Vordergrund, sonst der zuerst angemeldete; <= 0 = keiner */
+static int active_user(void) {
     typedef int (*fn_usinit_t)(void *);
     typedef int (*fn_user_t)(int *);
-    if (!dynsym("libSceShellUIUtil.sprx", "sceShellUIUtilLaunchByUri")) {
-        snprintf(err, errlen, "%s", T("Der Browser lässt sich auf dieser PS5 nicht schließen – bitte über die PS-Taste."));
-        return -1;
-    }
     fn_usinit_t usinit = (fn_usinit_t)dynsym("libSceUserService.sprx", "sceUserServiceInitialize");
     if (usinit) usinit(NULL);   /* ein zweiter Aufruf schadet nicht (plat_system_lang) */
     int uid = -1;
@@ -359,6 +375,35 @@ int plat_close_browser(char *err, size_t errlen) {
         fn_user_t first = (fn_user_t)dynsym("libSceUserService.sprx", "sceUserServiceGetInitialUser");
         if (!first || first(&uid) != 0) uid = -1;
     }
+    return uid;
+}
+
+int plat_open_link(const char *uri) {
+    const int uid = active_user();
+    if (uid <= 0) return -1;
+    const int rc = shellui_launch(uri, (uint32_t)uid);
+    if (rc != 0) printf("[usbfmt] ShellUI link: 0x%08x\n", (unsigned)rc);
+    return rc == 0 ? 0 : -1;
+}
+
+static void *close_browser_thread(void *arg) {
+    uint64_t a = (uint64_t)(uintptr_t)arg;   /* Aufrufnummer << 32 | Benutzer */
+    uint32_t uid = (uint32_t)a;
+    unsigned gen = (unsigned)(a >> 32);
+    usleep(200 * 1000);
+    int rc = shellui_launch("pshomeui:navigateToHome?bootCondition=psButton", uid);
+    printf("[usbfmt] Browser schliessen (Startbildschirm, Benutzer 0x%08x): 0x%08x\n", (unsigned)uid, (unsigned)rc);
+    fflush(stdout);
+    close_done(gen);
+    return NULL;
+}
+
+int plat_close_browser(char *err, size_t errlen) {
+    if (!dynsym("libSceShellUIUtil.sprx", "sceShellUIUtilLaunchByUri")) {
+        snprintf(err, errlen, "%s", T("Der Browser lässt sich auf dieser PS5 nicht schließen – bitte über die PS-Taste."));
+        return -1;
+    }
+    const int uid = active_user();
     if (uid <= 0) {
         snprintf(err, errlen, "%s", T("Der Browser lässt sich gerade nicht schließen – bitte über die PS-Taste."));
         return -1;

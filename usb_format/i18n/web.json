@@ -3502,5 +3502,23 @@
   "it": "Chiusura dell'app …",
   "es": "Cerrando la aplicación …",
   "fr": "Fermeture de l'application …"
+ },
+ "Vollbild": {
+  "en": "Full screen",
+  "it": "Schermo intero",
+  "es": "Pantalla completa",
+  "fr": "Plein écran"
+ },
+ "Browser|Fenster": {
+  "en": "Window",
+  "it": "Finestra",
+  "es": "Ventana",
+  "fr": "Fenêtre"
+ },
+ "Das geht, sobald der Auftrag fertig ist.": {
+  "en": "This is possible as soon as the job has finished.",
+  "it": "È possibile non appena l'operazione è terminata.",
+  "es": "Es posible en cuanto termine la tarea.",
+  "fr": "Ce sera possible dès que la tâche sera terminée."
  }
 }

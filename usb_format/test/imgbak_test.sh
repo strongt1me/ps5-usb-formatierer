@@ -112,6 +112,18 @@ written=$(head -c 1048576 "$W/t.img" | tr -d '\000' | wc -c)
 roundtrip "exFAT GPT Fälschung" disk exfat $((256 * 1048576)) 512 --gpt --limit=$((96 * 1048576))
 roundtrip "exFAT MBR Fälschung" disk exfat $((256 * 1048576)) 512 --mbr --limit=$((96 * 1048576))
 roundtrip "FAT32 MBR 512" disk fat32 $((300 * 1048576)) 512 --mbr
+# nur FAT #1 gilt (Spiegelung aus), FAT #0 ist veraltet: Belegt ist, was FAT #1 sagt
+python3 - "$W/s.img" <<'EOF3'
+import struct, sys
+f = open(sys.argv[1], 'r+b'); d = f.read(512); base = struct.unpack('<I', d[454:458])[0] * 512
+f.seek(base); bs = f.read(512)
+bps, rsvd, fsz = struct.unpack('<H', bs[11:13])[0], struct.unpack('<H', bs[14:16])[0], struct.unpack('<I', bs[36:40])[0]
+assert bs[16] == 2
+f.seek(base + 40); f.write(struct.pack('<H', 0x81))
+f.seek(base + rsvd * bps + 4 * 500); f.write(bytes(4 * 1000))
+EOF3
+u0=$used; u1=$("$IB" used "$W/s.img" 512)
+[ "$u1" = "$u0" ] && ok "FAT32 ohne Spiegelung: die gültige FAT zählt" || bad "FAT32 ohne Spiegelung: belegt $u1 statt $u0"
 roundtrip "FAT32 ohne Tabelle" part fat32 $((300 * 1048576)) 512
 
 # Angaben im Kopf

@@ -53,7 +53,8 @@ SAND = os.path.join(W, "sandbox")
 os.makedirs(DATA)
 os.makedirs(SAND)
 ids = json.loads(subprocess.check_output([sys.executable, os.path.join(HERE, "saves_fixture.py"), ROOT]))
-env = dict(os.environ, USBFMT_SAVES=HOME, USBFMT_SYSDATA=SYS, USBFMT_SAVEMNT_STORE=STORE, USBFMT_SLOW="1", USBFMT_DATA=DATA,
+DBFAIL = os.path.join(W, "dbfail")   # gibt es diese Datei, scheitert die Prüfung der Datenbank nach dem Schreiben
+env = dict(os.environ, USBFMT_SAVE_DB_FAIL=DBFAIL, USBFMT_SAVES=HOME, USBFMT_SYSDATA=SYS, USBFMT_SAVEMNT_STORE=STORE, USBFMT_SLOW="1", USBFMT_DATA=DATA,
            USBFMT_IMAGES="", USBFMT_SANDBOX=SAND, USBFMT_READDIR_FAIL=os.path.join(W, "rdfail"), USBFMT_ACCOUNTS="Alex=1122334455667788;Sam=aabbccdd00112233")
 srv = subprocess.Popen([BIN], env=env, stdout=open(os.path.join(W, "srv.log"), "w"), stderr=subprocess.STDOUT)
 ALEX, SAM, JO = "1c3f8a0e", "2d4e9b1f", "3a5b7c9d"
@@ -620,6 +621,23 @@ try:
     check("Aufzeichnung 'rollback': Abbild und Datenbank wie vorher", open(pf, "rb").read() == cur and not os.path.exists(jp)
           and db_rows(ALEX, tid="PPSA07890") == db_rows_before and open(dbp7, "rb").read() == before, str(db_rows(ALEX, tid="PPSA07890"))[:200])
     os.unlink(dbb)
+    # die Prüfung nach dem Schreiben der Zeile scheitert, und die Kopie der Datenbank lässt sich nicht zurücklegen: Die Dateien liegen wieder
+    # richtig, die Aufzeichnung bleibt - der nächste Lauf holt die Datenbank nach und rührt die Dateien nicht an
+    pa = img_path(ALEX, "PPSA01234", "SAVEDATA00") if os.path.exists(img_path(ALEX, "PPSA01234", "SAVEDATA00")) else p1
+    img_b, db_b = open(pa, "rb").read(), db_rows(ALEX)
+    open(DBFAIL, "w").close()
+    st, hd, body = upload(data, ALEX)
+    check("Prüfung der Datenbank scheitert nach dem Schreiben: alles wie vorher, keine Aufzeichnung", st == 500 and open(pa, "rb").read() == img_b
+          and db_rows(ALEX) == db_b and not os.path.exists(jp), body[:300].decode("utf-8", "replace"))
+    os.makedirs(dbp7 + ".usbfmt-neu")   # ein Ordner an der Stelle der Zwischendatei: das Zurücklegen scheitert
+    st, hd, body = upload(data, ALEX)
+    check("... Datenbank lässt sich nicht zurücklegen: Aufzeichnung bleibt, Dateien wie vorher", st == 500 and open(pa, "rb").read() == img_b
+          and os.path.exists(jp) and "nächste Start" in body.decode("utf-8", "replace"), body[:400].decode("utf-8", "replace"))
+    os.unlink(DBFAIL)
+    os.rmdir(dbp7 + ".usbfmt-neu")
+    upload(appzip, ALEX)
+    check("... der nächste Lauf legt die Datenbank zurück und lässt die Dateien", not os.path.exists(jp) and db_rows(ALEX) == db_b
+          and open(pa, "rb").read() == img_b, str(db_rows(ALEX))[:300])
     open(os.path.join(jdir, "save_import.journal"), "w").write('{"v":1,"phase":"swap","fin":"/etc/passwd"}')
     upload(appzip, ALEX)
     check("eine Aufzeichnung, die Fremdes nennt, wird entfernt und rührt nichts an", not os.path.exists(os.path.join(jdir, "save_import.journal")))

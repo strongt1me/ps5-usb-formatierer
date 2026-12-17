@@ -6,6 +6,28 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- PS5-Browser: Ein Knopf „Vollbild“ in der Kopfzeile wechselt zwischen Browserfenster und ganzem Bildschirm. Die letzte Wahl wird gemerkt, und die Kachel auf der Startseite öffnet die Seite dann genauso. Während eines Auftrags tut der Knopf nichts, und wenn die Konsole es nicht unterstützt, verschwindet er.
+
+### Geändert
+
+- Weboberfläche: Die Spieleliste wird nur noch neu gezeichnet, wenn sich etwas geändert hat. Bisher baute sie sich etwa jede Sekunde neu auf, solange Laufwerke durchsucht und Ordnergrößen gezählt wurden – das machte den PS5-Browser bei langen Listen träge. Auch das Sortieren langer Listen geht schneller.
+- Schneller bei vielen Spielen: Die Suche nach zugehörigen Dateien durchsucht dieselben Ordner nicht mehr doppelt, und das Vorbereiten des Löschens vieler Spiele macht weniger Arbeit.
+
+### Behoben
+
+- Spiele kopieren: Wurde ein abgebrochenes Kopieren fortgesetzt und waren im Original inzwischen Dateien gelöscht oder umbenannt, blieben die alten Dateien in der Kopie und landeten im fertigen Spiel, obwohl die Meldung „kopiert und geprüft“ lautete. Sie werden jetzt vor dem Fortsetzen entfernt.
+- Image-Sicherung von FAT32-Laufwerken, deren zwei Belegungstabellen nicht gleich gehalten werden (selten): Der Formatierer las immer die erste Tabelle, auch wenn nur die zweite galt. Dann konnten Dateien in der Sicherung fehlen. Jetzt liest er die gültige Tabelle.
+- Image-Sicherung als Download: Vor dem Lesen prüft der Formatierer noch einmal, ob dasselbe Laufwerk steckt. Ein zwischen Auftrag und Download getauschtes Laufwerk wurde bisher unbemerkt gesichert.
+- Spielstände einspielen: Ließ sich die Spielstand-Datenbank weder schreiben noch zurücklegen, holt der nächste Start des Formatierers das jetzt nach. Bisher wurde die Aufzeichnung dafür gelöscht.
+- Wird der Formatierer beendet, kann eine noch offene Anfrage keinen neuen Auftrag mehr starten.
+- Beendet ein anderes Programm den Formatierer, während er einen Spielstand ein- oder aushängt, schließt er diesen Schritt jetzt erst ab. Bisher endete er mittendrin mit veränderten Systemrechten.
+- Weboberfläche: Beim Sortieren nach Titel-ID standen Spiele ohne ID am Anfang statt am Ende. „Aktualisieren“ zählt jetzt auch die Größe der Ordner-Spiele neu.
+- PC-Programm: Wer den Kopierdialog oder das Update-Fenster schloss, während es noch arbeitete, bekam ein Fehlerfenster („invalid command name“).
+- PC-Programm: Ränder und Zeilenlängen der Dialoge folgen jetzt der Bildschirmskalierung von Windows; bei 150 % und mehr wirken sie nicht mehr gedrängt.
+- PC-Programm: Kann der Helfer nicht starten, weil er keinen geeigneten Ordner findet oder seine Ergebnisdatei nicht anlegen kann, steht das jetzt in der Meldung statt nur einer Nummer.
+
 ## [2.6.82] – 2026-12-17
 
 ### Behoben

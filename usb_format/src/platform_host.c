@@ -20,6 +20,7 @@
 #include "i18n.h"
 #include "platform.h"
 #include "smpapi.h"
+#include "webfull.h"
 
 void plat_notify(const char *msg) { printf("[Benachrichtigung] %s\n", msg); fflush(stdout); }
 
@@ -365,6 +366,17 @@ int plat_account_id(const char *username, uint64_t *id) {
 static pthread_mutex_t g_svc_lock = PTHREAD_MUTEX_INITIALIZER;
 int plat_save_service_enter(uint64_t authid) { (void)authid; pthread_mutex_lock(&g_svc_lock); return 0; }
 void plat_save_service_leave(void) { pthread_mutex_unlock(&g_svc_lock); }
+/* Test: USBFMT_SVC_HELD_MS = so lange trägt der Prozess noch die fremde Kennung */
+int plat_identity_hold(int wait_ms) {
+    const char *ms = getenv("USBFMT_SVC_HELD_MS");
+    for (int t = 0, held = ms ? atoi(ms) : 0; t < held || pthread_mutex_trylock(&g_svc_lock) != 0; t += 20) {
+        if (t >= wait_ms) return 0;
+        usleep(20 * 1000);
+    }
+    printf("[Kennung frei]\n");
+    fflush(stdout);
+    return 1;
+}
 void *plat_dynsym(const char *module, const char *symbol) { (void)module; (void)symbol; return NULL; }
 
 /* nachgebildete Systemsprache: USBFMT_SYSLANG (z. B. "it"; "" oder unbekannt = keine der fünf), ohne die Variable
@@ -386,6 +398,25 @@ int plat_open_browser(const char *url, char *err, size_t errlen) {
     fflush(stdout);
     return 0;
 }
+
+/* Test: Vollbild im Browser (webfull.c hat einen eigenen Test). USBFMT_WEBFULL=ok: angezeigt; busy, refused: abgelehnt; sonst
+ * wie auf einer Firmware, die es nicht kann. USBFMT_WEBFULL_MS: so lange dauert es */
+int webfull_open(const char *url, unsigned long long token, int full) {
+    const char *mode = getenv("USBFMT_WEBFULL"), *ms = getenv("USBFMT_WEBFULL_MS");
+    (void)token;
+    if (ms) usleep((useconds_t)atoi(ms) * 1000);
+    if (mode && !strcmp(mode, "busy")) return -EBUSY;
+    if (mode && !strcmp(mode, "refused")) return -ECONNREFUSED;
+    if (!mode || strcmp(mode, "ok")) return -ENOTSUP;
+    printf("[%s] %s\n", full ? "Vollbild" : "Fenster", url);
+    fflush(stdout);
+    return 0;
+}
+void webfull_page_seen(const char *query) { printf("[Seite da] %s\n", query); fflush(stdout); }
+void webfull_shutdown(void) {}
+int  webfull_held(void) { return 0; }
+int  webfull_busy(void) { return getenv("USBFMT_WEBFULL") && !strcmp(getenv("USBFMT_WEBFULL"), "back"); }   /* back: stellt noch zurück */
+void webfull_forbid(void) {}
 
 /* Test: nur angezeigt; USBFMT_BROWSER_CLOSE=fail lehnt ab */
 int plat_close_browser(char *err, size_t errlen) {

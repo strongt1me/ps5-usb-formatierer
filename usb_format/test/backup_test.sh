@@ -110,6 +110,14 @@ code=$(curl -s -o "$W/body" -w '%{http_code}' "$U/api/backup/download?token=$TOK
 code=$(curl -s -o "$W/body" -w '%{http_code}' "$U/api/backup/download?token=0123456789abcdef0123456789abcdef")
 [ "$code" = 404 ] && ok "falsches Zeichen abgelehnt" || bad "falsches Zeichen ($code)"
 
+code=$(post "{\"device\":\"da0\",\"size\":$SA,\"ident\":\"a.img\",\"replug\":true,\"dest\":\"download\"}" backup)
+TOK=$(q 'd["token"]' <"$W/body")
+echo "anderer-stick" >"$W/a.img.ident"   # zwischen Auftrag und Abruf: baugleicher Stick unter demselben Namen
+code=$(curl -s -o "$W/body" -w '%{http_code}' "$U/api/backup/download?token=$TOK")
+wait_job
+rm -f "$W/a.img.ident"
+[ "$code" = 409 ] && grep -q "anderer Stick" "$W/body" && ok "Download: inzwischen anderer Stick: abgelehnt" || bad "Download nach Tausch ($code)" "$(head -c 300 "$W/body")"
+
 # ---------------------------------------------------------------- Wiederherstellen aus Datei
 code=$(post "{\"device\":\"da1\",\"size\":$SB,\"ident\":\"b.img\",\"replug\":true,\"path\":\"$IMG\"}" restore)
 [ "$code" = 202 ] && wait_job && [ "$(q 'd["ok"]' <"$W/st")" = True ] && ok "Wiederherstellen: $(q 'd["message"]' <"$W/st")" \

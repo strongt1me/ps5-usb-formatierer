@@ -2331,6 +2331,7 @@ static int import_root(szr_t *z, const char *prefix, const char *uid, prog_t *p,
     uint8_t sealed[SAVEMNT_SEALED_BYTES];
     char owner_note[600] = "", recover_note[600] = "", jpath[SP] = "";
     int jw = 0;      /* die Aufzeichnung des Tauschs liegt */
+    int db_open = 0;   /* die Datenbank ließ sich nicht zurücklegen: auch dann bleibt die Aufzeichnung */
     int rb_ok = 1;   /* jedes Zurücklegen gelang (sonst bleibt die Aufzeichnung für den nächsten Start) */
     jr_t *jrec = NULL;
     savemnt_t mt;
@@ -2791,6 +2792,9 @@ static int import_root(szr_t *z, const char *prefix, const char *uid, prog_t *p,
             if (dbr == 0) {
                 db_written = 1;
                 dbr = savedb_check(dbp, e2, sizeof(e2));
+                const char *tf = getenv("USBFMT_SAVE_DB_FAIL");   /* Test: gibt es diese Datei, gilt die Prüfung als gescheitert */
+                struct stat ts;
+                if (dbr == 0 && tf && stat(tf, &ts) == 0) { dbr = -1; snprintf(e2, sizeof(e2), "Test: Datenbank"); }   /* nicht übersetzt */
             }
         }
         if (dbr != 0) {   /* alles wieder wie vorher */
@@ -2822,7 +2826,15 @@ static int import_root(szr_t *z, const char *prefix, const char *uid, prog_t *p,
             if (image_in) { if (replaced) rb_ok &= rename(alt, fin) == 0; else unlink(fin); }
             /* "alles wie vorher" nur, wenn Dateien und Datenbank zurückliegen; sonst genau sagen, was übrig ist */
             if (rb_ok && db_back) efail(err, errsz, T("%s Der Spielstand wurde nicht eingespielt; alles ist wieder so wie vorher."), e2);
-            else if (rb_ok) efail(err, errsz, T("%s Der Spielstand wurde nicht eingespielt. Die Spielstand-Datenbank ließ sich nicht zurücklegen; ihre Kopie liegt in %s."), e2, dbb);
+            else if (rb_ok) {
+                efail(err, errsz, T("%s Der Spielstand wurde nicht eingespielt. Die Spielstand-Datenbank ließ sich nicht zurücklegen; ihre Kopie liegt in %s."), e2, dbb);
+                if (jw) {   /* der nächste Start holt nur noch die Datenbank nach - die Dateien liegen schon richtig und bleiben unberührt */
+                    const size_t el = strlen(err);
+                    if (el < errsz) snprintf(err + el, errsz - el, "%s", T(" Der nächste Start des Formatierers versucht es noch einmal; bis dahin diesen Spielstand bitte nicht benutzen."));
+                    jrec->replaced = jrec->bin_replaced = jrec->icon_existed = 1;
+                    db_open = 1;
+                }
+            }
             else {
                 char left[900] = "";
                 if (replaced && lstat(alt, &st) == 0)
@@ -2862,7 +2874,7 @@ done:
     /* zu Ende oder zurückgenommen: für den nächsten Start bleibt nichts zu tun. Misslang ein Zurücklegen, bleibt die Aufzeichnung
      * ("rollback"), damit der nächste Start es noch einmal versucht */
     if (jw && jpath[0]) {
-        if (rb_ok) unlink(jpath);
+        if (rb_ok && !db_open) unlink(jpath);
         else (void)journal_write(jpath, jrec, "rollback");
     }
     free(jrec);

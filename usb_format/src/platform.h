@@ -103,6 +103,9 @@ int  plat_account_id(const char *username, uint64_t *id);
  * Host: nur die Sperre. */
 int  plat_save_service_enter(uint64_t authid);
 void plat_save_service_leave(void);
+/* Vor dem Programmende: höchstens wait_ms warten, bis niemand mehr eine fremde Kennung trägt, und die Sperre dann behalten - ab da
+ * nimmt auch keiner mehr eine an. 1 = der Prozess endet mit seiner eigenen, 0 = sie wurde nicht frei */
+int  plat_identity_hold(int wait_ms);
 
 /* Symbol einer Sony-Bibliothek zur Laufzeit suchen (PS5); Host: NULL */
 void *plat_dynsym(const char *module, const char *symbol);

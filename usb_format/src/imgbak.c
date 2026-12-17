@@ -173,7 +173,8 @@ out:
     free(buf);
 }
 
-/* FAT32: FAT-Eintrag 0 = Cluster frei */
+/* FAT32: FAT-Eintrag 0 = Cluster frei. Ohne Spiegelung (ExtFlags Bit 7) gilt nur die dort genannte FAT - die andere ist veraltet, und
+ * was nur in der gültigen belegt ist, fehlte sonst in der Sicherung */
 static void scan_fat32(int fd, uint32_t ss, uint64_t base, uint64_t plen, const uint8_t *bs, map_t *m) {
     const uint32_t bps = le16(bs + 11), spc = bs[13], rsvd = le16(bs + 14), nf = bs[16], fsz = le32(bs + 36);
     const uint64_t tot = le16(bs + 19) ? le16(bs + 19) : le32(bs + 32);
@@ -187,7 +188,9 @@ static void scan_fat32(int fd, uint32_t ss, uint64_t base, uint64_t plen, const 
     uint8_t *buf = malloc(IB_BLOCK);
     if (!buf) return;
     runs_t r = {m, base + data * bps, csize, 0, 0};
-    const uint64_t fat = base + (uint64_t)rsvd * bps;   /* (Sauber-Bit in FAT[1] wie bei exFAT bewusst nicht ausgewertet) */
+    const uint32_t ext = le16(bs + 40), active = ext & 0x80 ? ext & 0x0F : 0;
+    if (active >= nf) { free(buf); return; }   /* unklar, welche gilt: alles sichern */
+    const uint64_t fat = base + ((uint64_t)rsvd + (uint64_t)active * fsz) * bps;   /* (Sauber-Bit in FAT[1] wie bei exFAT bewusst nicht ausgewertet) */
     for (uint64_t c = 2; c < cc + 2; ) {
         uint64_t n = (cc + 2 - c) < IB_BLOCK / 4 ? (cc + 2 - c) : IB_BLOCK / 4;
         if (read_bytes(fd, ss, fat + 4 * c, buf, (size_t)(n * 4))) { free(buf); return; }

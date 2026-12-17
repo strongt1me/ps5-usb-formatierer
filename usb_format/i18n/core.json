@@ -2231,6 +2231,12 @@
   "es": "Espera primero a que termine la tarea en curso.",
   "fr": "Attendez d'abord la fin de la tâche en cours."
  },
+ "%s lässt sich nicht löschen: %s": {
+  "en": "%s cannot be deleted: %s",
+  "it": "%s non può essere eliminato: %s",
+  "es": "No se puede eliminar %s: %s",
+  "fr": "%s ne peut pas être supprimé : %s"
+ },
  "Die Datei %s lässt sich nicht löschen: %s": {
   "en": "The file %s cannot be deleted: %s",
   "it": "Il file %s non può essere eliminato: %s",
@@ -4978,5 +4984,29 @@
   "it": "I salvataggi di ProsperoEden sono normali file; per loro non esiste l'estrazione come ZIP. Qui si possono salvare e ripristinare; per portarli su un'altra console si usa il file manager.",
   "es": "Las partidas guardadas de ProsperoEden son archivos normales; para ellas no existe la extracción como ZIP. Aquí se pueden copiar y restaurar; para llevarlas a otra consola se usa el gestor de archivos.",
   "fr": "Les sauvegardes de ProsperoEden sont des fichiers ordinaires ; l'extraction en ZIP n'existe pas pour elles. Ici, elles peuvent être sauvegardées et restaurées ; pour les transférer sur une autre console, utilisez le gestionnaire de fichiers."
+ },
+ "Die Seite wird gerade geöffnet – bitte gleich noch einmal versuchen.": {
+  "en": "The page is being opened right now – please try again in a moment.",
+  "it": "La pagina si sta aprendo – riprova tra un momento.",
+  "es": "La página se está abriendo – vuelve a intentarlo en un momento.",
+  "fr": "La page est en cours d'ouverture – réessayez dans un instant."
+ },
+ "full angeben": {
+  "en": "specify full",
+  "it": "indicare full",
+  "es": "indicar full",
+  "fr": "indiquer full"
+ },
+ "Auf dieser Firmware ist das Vollbild im Browser noch nicht möglich.": {
+  "en": "Full screen in the browser is not possible on this firmware yet.",
+  "it": "Su questo firmware lo schermo intero nel browser non è ancora possibile.",
+  "es": "En este firmware todavía no es posible la pantalla completa en el navegador.",
+  "fr": "Le plein écran dans le navigateur n'est pas encore possible avec ce firmware."
+ },
+ "Das Menü der PS5 hat das Vollbild nicht angenommen – bitte noch einmal versuchen.": {
+  "en": "The PS5 menu did not accept full screen – please try again.",
+  "it": "Il menu della PS5 non ha accettato lo schermo intero – riprova.",
+  "es": "El menú de la PS5 no aceptó la pantalla completa – inténtalo de nuevo.",
+  "fr": "Le menu de la PS5 n'a pas accepté le plein écran – réessayez."
  }
 }

@@ -80,7 +80,7 @@ Deutsch, English, Italiano, Español et Français – avec un guide détaillé d
 <td valign="top">
 
 ### 📱 Utilisable partout
-Navigateur de la PS5, téléphone ou PC (code QR) et deux programmes PC pour Windows et Linux. Thème clair ou sombre, taille réglable.
+Navigateur de la PS5, téléphone ou PC (code QR) et deux programmes PC pour Windows et Linux. Thème clair ou sombre, taille réglable, en plein écran sur le téléviseur.
 
 </td>
 </tr>
@@ -230,6 +230,7 @@ Le Formateur USB est distribué sous [GNU General Public License 3.0](LICENSE). 
 - `usb_format/third_party/sqlite3` – SQLite 3.46.0 pour la base de données des sauvegardes de la PS5, **domaine public**
 - `usb_format/third_party/cjson` – cJSON 1.7.19 pour `chives.json`, **MIT**, voir `cJSON.h` sur place
 - `usb_format/third_party/libdeflate` – libdeflate 1.26 (décompression et CRC-32 uniquement) pour les fichiers ZIP d'autres outils, **MIT**, voir `COPYING` sur place
+- `usb_format/src/webfull.c` – plein écran dans le navigateur de la PS5 : méthode de recherche et motifs d'après BFpilot 0.5.2 (ItsBlurf), **MIT**, voir `usb_format/third_party/bfpilot/LICENSE` ; l'idée vient d'owendswang ([ps5-web-browser-fullscreen](https://github.com/owendswang/ps5-web-browser-fullscreen))
 - `usb_format/web/index.html` – code QR construit d'après Project Nayuki, **MIT**
 
 Utilisation à vos risques – sauvegardez d'abord vos données importantes.

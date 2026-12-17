@@ -80,7 +80,7 @@ Deutsch, English, Italiano, Español and Français – with a detailed guide beh
 <td valign="top">
 
 ### 📱 Use it anywhere
-PS5 browser, phone or PC (QR code) and two PC programs for Windows and Linux. Light or dark theme, adjustable size.
+PS5 browser, phone or PC (QR code) and two PC programs for Windows and Linux. Light or dark theme, adjustable size, full screen on the TV.
 
 </td>
 </tr>
@@ -230,6 +230,7 @@ The USB Formatter is licensed under the [GNU General Public License 3.0](LICENSE
 - `usb_format/third_party/sqlite3` – SQLite 3.46.0 for the PS5's save database, **public domain**
 - `usb_format/third_party/cjson` – cJSON 1.7.19 for `chives.json`, **MIT**, see `cJSON.h` there
 - `usb_format/third_party/libdeflate` – libdeflate 1.26 (unpacking and CRC-32 only) for ZIP files from other tools, **MIT**, see `COPYING` there
+- `usb_format/src/webfull.c` – full screen in the PS5 browser: search method and patterns follow BFpilot 0.5.2 (ItsBlurf), **MIT**, see `usb_format/third_party/bfpilot/LICENSE`; the idea comes from owendswang ([ps5-web-browser-fullscreen](https://github.com/owendswang/ps5-web-browser-fullscreen))
 - `usb_format/web/index.html` – QR code based on Project Nayuki's design, **MIT**
 
 Use at your own risk – back up important data first.

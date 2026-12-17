@@ -80,7 +80,7 @@ Deutsch, English, Italiano, Español und Français – mit ausführlicher Anleit
 <td valign="top">
 
 ### 📱 Überall bedienbar
-PS5-Browser, Handy oder PC (QR-Code) und zwei PC-Programme für Windows und Linux. Hell oder dunkel, Größe einstellbar.
+PS5-Browser, Handy oder PC (QR-Code) und zwei PC-Programme für Windows und Linux. Hell oder dunkel, Größe einstellbar, am Fernseher auch im Vollbild.
 
 </td>
 </tr>
@@ -230,6 +230,7 @@ Der USB-Formatierer steht unter der [GNU General Public License 3.0](LICENSE). E
 - `usb_format/third_party/sqlite3` – SQLite 3.46.0 für die Spielstand-Datenbank der PS5, **gemeinfrei**
 - `usb_format/third_party/cjson` – cJSON 1.7.19 für `chives.json`, **MIT**, siehe `cJSON.h` dort
 - `usb_format/third_party/libdeflate` – libdeflate 1.26 (nur Entpacken und CRC-32) für ZIP-Dateien anderer Werkzeuge, **MIT**, siehe `COPYING` dort
+- `usb_format/src/webfull.c` – Vollbild im PS5-Browser: Suchverfahren und Muster nach BFpilot 0.5.2 (ItsBlurf), **MIT**, siehe `usb_format/third_party/bfpilot/LICENSE`; die Idee stammt von owendswang ([ps5-web-browser-fullscreen](https://github.com/owendswang/ps5-web-browser-fullscreen))
 - `usb_format/web/index.html` – QR-Code nach dem Aufbau von Project Nayuki, **MIT**
 
 Benutzung auf eigene Gefahr – wichtige Daten vorher sichern.

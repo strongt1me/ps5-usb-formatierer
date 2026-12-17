@@ -164,12 +164,17 @@ STG=$(ls -d "$B/.usbfmt-move"/* 2>/dev/null | head -1)
 mkdir -p "$STG/sce_sys"
 cp "$A/Gross/sce_sys/param.json" "$STG/sce_sys/param.json"
 printf 'XX' | dd of="$STG/sce_sys/param.json" bs=1 seek=3 conv=notrunc 2>/dev/null   # gleich groß, aber anders: muss neu kopiert werden
+mkdir -p "$STG/alter_ordner/tief"; echo alt >"$STG/alter_ordner/tief/x"; echo alt >"$STG/sce_sys/gibt_es_nicht_mehr.bin"   # seitdem in der Quelle gelöscht
+echo jetzt_datei >"$A/Gross/art.bin"; mkdir -p "$STG/art.bin/war_mal_ordner"   # in der Quelle eine Datei, im Zwischenordner ein Ordner
 start
 library
 code=$(post "{\"keys\":\"$KG\",\"device\":\"$DEV2\",\"verify\":true}" move)
 [ "$code" = 202 ] && wait_job && [ "$(q 'd["ok"]' <"$W/st")" = True ] && [ ! -e "$B/.usbfmt-move" ] && cmp -s "$A/Gross/riesig.bin" "$B/homebrew/Gross/riesig.bin" \
     && cmp -s "$A/Gross/sce_sys/param.json" "$B/homebrew/Gross/sce_sys/param.json" \
     && ok "Fortsetzen: Spiel vollständig und gleich am Ziel (abweichende Teildatei neu kopiert), Zwischenordner weg" || bad "Fortsetzen" "$code $(cat "$W/st") $(ls -a "$B" "$B/homebrew" 2>&1)"
+[ "$(cd "$A/Gross" && find . | sort)" = "$(cd "$B/homebrew/Gross" && find . | sort)" ] \
+    && ok "Fortsetzen: nichts aus dem Zwischenordner übrig, was es in der Quelle nicht mehr gibt" \
+    || bad "fremde Dateien im Spiel" "$(diff <(cd "$A/Gross" && find . | sort) <(cd "$B/homebrew/Gross" && find . | sort))"
 rm -rf "$B/homebrew/Gross"
 
 # ---------------------------------------------------------------- beschädigte Kopie wird erkannt

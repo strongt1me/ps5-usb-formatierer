@@ -20,6 +20,8 @@ static long in_fd(void *ctx, void *p, size_t n) { return (long)read(*(int *)ctx,
 
 /* Merkpunkte im Speicher: nach "stop" gespeicherten Punkten wird abgebrochen */
 typedef struct { ib_ckpt_t c; int n, stop; volatile int *cancel; int ofd; } ck_t;
+static ck_t *ck_last;
+static void ck_free(void) { if (ck_last) free(ck_last->c.frames); }   /* damit der Speicherprüfer nur echte Lecks meldet */
 static int ck_save(void *ctx, const ib_ckpt_t *c) {
     ck_t *k = ctx;
     free(k->c.frames);
@@ -64,8 +66,9 @@ int main(int argc, char **argv) {
         strcpy(info.fs, "exFAT");
         strcpy(info.ident, "serial:ABC");
         strcpy(info.created, "2026-01-01 00:00");
-        ck_t k;
-        memset(&k, 0, sizeof(k));
+        static ck_t k;
+        ck_last = &k;
+        atexit(ck_free);
         k.stop = atoi(argv[4]);
         k.cancel = &cancel;
         k.ofd = ofd;

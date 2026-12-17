@@ -21,6 +21,7 @@
 #include "platform.h"
 #include "saves.h"
 #include "server.h"
+#include "webfull.h"
 
 #define ENDS_LOG_MAX (16 * 1024)
 
@@ -182,6 +183,22 @@ static int listen_somewhere(char *msg, size_t n) {
     return -1;
 }
 
+/* SIGTERM/SIGINT: Das Menü der PS5 endet mit einem Programm, das es gerade festhält (webfull.c, einige Millisekunden lang). Deshalb
+ * nur den Server beenden und in main() darauf warten. Ein zweites Signal beendet sofort, außer das Menü steht gerade. */
+static volatile sig_atomic_t g_stopped;
+static void on_stop(int sig) {
+    if (g_stopped) {
+        webfull_forbid();   /* erst verbieten, dann fragen: sonst nähme es ein anderer Thread genau dazwischen */
+        if (!webfull_held()) {
+            signal(sig, SIG_DFL);
+            raise(sig);
+        }
+        return;
+    }
+    g_stopped = 1;
+    server_stop();
+}
+
 int main(void) {
     char ip[64], msg[320];
     int s;
@@ -217,7 +234,14 @@ int main(void) {
     }
     mark_running(1);
 
+    signal(SIGTERM, on_stop);
+    signal(SIGINT, on_stop);
     server_serve(s);
+    webfull_shutdown();      /* vor jedem weiteren Schritt: das Menü der PS5 muss frei laufen, wenn der Prozess endet */
+    /* Endete der Prozess mitten im Ein- oder Aushängen eines Spielstands, behielte er die fremde Kennung und, wenn er sie umstellen
+     * musste, ein Wurzelverzeichnis ohne eigenen Verweis. Das dauert Sekunden; hängt der Dienst, geht es nach 30 s trotzdem weiter */
+    (void)plat_identity_hold(30 * 1000);
+    if (g_stopped) return 0; /* von außen beendet: "running" bleibt liegen, der nächste Start hält es fest (note_last_end) */
     mark_running(0);
     server_quit_message(msg, sizeof(msg));
     plat_notify(msg);

@@ -209,12 +209,13 @@ const flush = () => new Promise(r => setImmediate(r));
     Object.assign(ctx, { LANGS: ["de", "en", "it", "es", "fr"], localStorage: { setItem() {}, getItem() { return null; } },
       document: { activeElement: null, documentElement: {} }, applyStatic: noop("static"), showHost: noop("host"),
       renderFs: noop("fs"), update: noop("update"), renderDevices: noop("devices"), renderTile: noop("tile"),
-      renderSavesUsers: noop("users"), renderSavesList: noop("saves"), renderQueue: noop("queue"), sysInfo: { smp: null } });
+      renderSavesUsers: noop("users"), renderSavesList: noop("saves"), renderQueue: noop("queue"), renderTvFull: noop("tvfull"), sysInfo: { smp: null } });
     run(grab("function renderSmpVer(") + grab("function setLang("));
     run('newVer = "2.7.0"; renderSmpVer(); renderNewVer();');
     const before = els.smpver.textContent;
     run('setLang("en", false)');
     ok("Sprachwechsel: Warteschlange neu gezeichnet", calls.includes("queue"), calls);
+    ok("Sprachwechsel: Vollbild-Knopf neu beschriftet", calls.includes("tvfull"), calls);
     ok("Sprachwechsel: ShadowMountPlus „nicht gefunden“ übersetzt",
        before === "ShadowMountPlus nicht gefunden" && els.smpver.textContent === "ShadowMountPlus [en] nicht gefunden", els.smpver.textContent);
     ok("Sprachwechsel: Update-Hinweis übersetzt", newver.firstChild.textContent === "· [en] Neue Version 2.7.0 verfügbar"
@@ -424,6 +425,7 @@ const flush = () => new Promise(r => setImmediate(r));
   }
 
   // =============================================================== Seite mit kleinem DOM: Fokus beim Neuaufbau, Doppelt-Hinweise, Warteschlange
+  await redrawTests();
   await domTests();
 
   console.log(fails ? `${fails} Test(s) fehlgeschlagen.` : "Alle Web-Logik-Tests bestanden.");
@@ -518,6 +520,44 @@ function makeDom() {
   return { doc, byId };
 }
 
+/* Wann wird neu gezeichnet? Während der Suche und der Größenermittlung wird alle paar hundert Millisekunden nachgefragt */
+async function redrawTests() {
+  const calls = [];
+  let answer = {}, view = { name: "da0" };
+  const c = { console, Intl, LANG: "de", setTimeout: () => 1, clearTimeout: () => {}, api: () => Promise.resolve(JSON.parse(JSON.stringify(answer))),
+    renderDevices: () => calls.push("devices"), renderTabs: () => calls.push("tabs"), renderContent: () => calls.push("content"),
+    loadMounted: () => calls.push("mounted"), currentView: () => view, currentPlace: () => null, loadGameSizes: () => {} };
+  vm.createContext(c);
+  const r = code => vm.runInContext(code, c);
+  r(`var lib = { titles: [] }, libTimer = null, libFailed = true, libSig = "", quit = false, selectedPlace = null, gsTimer = null, gameSizes = {},
+      sizesAsked = new Set(), sizesRetried = new Set(), gamesSort = "name", nameColl = null, nameCollLang = "";`);
+  for (const h of ["const gameSize =", "function titlesOf(", "async function loadLibrary(", "async function pollGameSizes(", "function cmpName(", "function sortGames("])
+    r(grab(h));
+  const step = async code => { calls.length = 0; await r(code); return calls.join(); };
+  const T1 = { key: "a", name: "Alpha", id: "PPSA00002", device: "da0", kind: "Ordner" }, T2 = { key: "b", name: "Beta", id: "", device: "da0", kind: "UFS2", size: 5 };
+  answer = { scanning: true, age: 1, progress: { done: 1, total: 5 }, titles: [], roots: [], duplicates: [] };
+  ok("Suche: erste Antwort zeichnet alles", await step("loadLibrary(false)") === "devices,tabs", calls);
+  answer.progress.done = 2;
+  ok("Suche: nur Fortschritt, noch kein Spiel: nur der Inhalt mit dem Balken", await step("loadLibrary(false)") === "content", calls);
+  answer.titles = [T1];
+  ok("Suche: neues Spiel zeichnet alles", await step("loadLibrary(false)") === "devices,tabs", calls);
+  answer.progress.done = 3;
+  ok("Suche: nur Fortschritt, Spiele stehen schon da: nichts neu", await step("loadLibrary(false)") === "", calls);
+  r("libFailed = true");
+  ok("Suche: nach einem Aussetzer wieder alles", await step("loadLibrary(false)") === "devices,tabs", calls);
+  answer.scanning = false;
+  ok("Suche fertig: alles, dann eingehängte Spiele", await step("loadLibrary(false)") === "devices,tabs,mounted", calls);
+  answer = { running: true, sizes: { a: 7 } };
+  ok("Größen: neue Größe zeichnet die Liste", await step("pollGameSizes()") === "content" && r("gameSizes.a") === 7, calls);
+  ok("Größen: unverändert, nichts neu", await step("pollGameSizes()") === "", calls);
+  c.list = [Object.assign({}, T2, { name: "Aalbert" }), T1, Object.assign({}, T1, { key: "c", name: "Zeta", id: "CUSA00001" })];
+  r('gamesSort = "id"');
+  ok("Sortieren nach Titel-ID: ohne ID ans Ende", r("sortGames(list).map(t => t.name).join()") === "Zeta,Alpha,Aalbert", r("sortGames(list).map(t => t.name).join()"));
+  r('gamesSort = "name"');
+  c.list.push(Object.assign({}, T1, { key: "d", name: "Ähre" }));
+  ok("Sortieren nach Name: Umlaut in der gewählten Sprache", r("sortGames(list).map(t => t.name).join()") === "Aalbert,Ähre,Alpha,Zeta", r("sortGames(list).map(t => t.name).join()"));
+}
+
 async function domTests() {
   const { doc, byId } = makeDom();
   let timers = [];
@@ -538,11 +578,11 @@ async function domTests() {
         busy = false, starting = false, pollSettling = false, pickMode = false, pickAction = "delete", picked = new Set(), gamesQuery = "",
         onlyMounted = false, mountedKeys = new Set(), gamesSort = "name", gameSizes = {}, noIcon = new Set(), showAll = false,
         MAX_DELETE = 256, dlgResolve = null, dlgReturn = null, dlgLastReturn = null, moveSource = null,
-        copyQueue = [], queueRunning = false, queueLog = [], queueOk = true, queueDropped = [];`);
+        copyQueue = [], queueRunning = false, queueLog = [], queueOk = true, queueDropped = [], nameColl = null, nameCollLang = "";`);
   for (const h of ["function el(", "const knownIdent =", "const identOf =", "const sameStick =", "function places(",
                    "function titlesOf(", "function rootsOf(", "function dupsOf(", "function pkgsOf(", "function usageOf(",
                    "function countText(", "function shortPath(", "function stat(", "function note(", "function typeChip(",
-                   "function gameTypeChip(", "const gameSize =", "function gameVisible(", "function verCmp(", "function sortGames(",
+                   "function gameTypeChip(", "const gameSize =", "function gameVisible(", "function verCmp(", "function cmpName(", "function sortGames(",
                    "function moveTargets(", "function cleanButton(", "function renderContent(", "function preselectGames(", "function setPickMode(",
                    "function dialog(", "function closeDialog(", "function refind(",
                    "function restoredQueue(", "function renderQueue(", "function queueAdd(", "function queueDrive(",

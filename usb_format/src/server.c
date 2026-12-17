@@ -42,9 +42,12 @@
  *                         msg}]}
  *                         die letzten 100 Aufträge, neueste zuerst; POST /api/history/clear {} leert den Verlauf
  *   POST /api/open       {} Web-UI im PS5-Browser öffnen (für die App, app/title/starter.c)
+ *   POST /api/fullscreen {"full":true|false} die Seite im PS5-Browser neu öffnen: über den ganzen Fernseher oder im Fenster
+ *                         (nur vom Browser der PS5 selbst, 403 sonst; 409 während eines Auftrags, 501 = diese Firmware
+ *                         kann es nicht). Die Wahl wird gespeichert, /api/open richtet sich danach
  *   POST /api/browser/close {} PS5-Browser schließen (langes ○, nur vom Browser der PS5 selbst; 403 sonst)
  *   GET  /api/settings   {"theme":"auto|light|dark","scale_tv":160,"scale_pc":100,"lang":"de|en|it|es|fr|",
- *                         "system":"…"} - lang: in der App gewählt ("" = keine), system: Systemsprache der PS5 ("" = keine
+ *                         "system":"…","fullscreen":true|false} - lang: in der App gewählt ("" = keine), system: Systemsprache der PS5 ("" = keine
  *                         der fünf); POST ändert (einzeln oder zusammen) und speichert es
  *   Sprache der Antworten und Meldungen: ?lang=de|en|it|es|fr an jeder Adresse, sonst die gespeicherte Wahl,
  *   sonst die Systemsprache der PS5, sonst Accept-Language, sonst Englisch. Ein Auftrag meldet sich in der Sprache
@@ -89,6 +92,7 @@
 #include "sha256.h"
 #include "server.h"
 #include "vollabel.h"
+#include "webfull.h"
 
 #define REQ_MAX   65536
 #define BODY_MAX  32768   /* Spielstand-Auswahl: bis zu 64 Schlüssel/Pfade in einer Anfrage */
@@ -251,6 +255,10 @@ static struct {
 
 static unsigned job_seq;   /* zählt angenommene Aufträge (unter lock) - Download/Hochladen starten erst mit der Verbindung */
 static volatile int quit_requested;
+/* Ein Spielstand-Download hängt Abbilder mit der Kennung des Spielstand-Dienstes ein - die gilt für den ganzen Prozess. Solange
+ * er läuft, startet kein Auftrag (und umgekehrt): nichts anderes läuft unter der fremden Kennung (wie die Sony-Sperre des Cooling Center) - unter lock */
+static int g_save_download;
+static int menu_busy;  /* das Menü der PS5 wird gerade umgestellt (open_webfull): keine neuen Aufträge (unter lock) */
 static int quitting;   /* /api/quit angenommen: keine neuen Aufträge mehr (unter lock) */
 static volatile int cancel_requested;   /* POST /api/cancel */
 static volatile int cancel_keep;        /* POST /api/cancel {"keep":true}: Teilsicherung einer Image-Sicherung behalten */
@@ -333,6 +341,7 @@ static const char *const JOB_KIND[] = {"", "format", "speed", "check", "label", 
                                        "save_raw_backup", "save_raw_verify", "save_raw_restore"};
 
 #define LIB_EXTRAS_MAX 8
+#define MAX_DELETE 256   /* Spiele je Auftrag (9 Zeichen je Schlüssel passen in BODY_MAX) */
 
 /* Spiel zum Löschen (aus der Bibliothek übernommen) */
 typedef struct {
@@ -1256,22 +1265,25 @@ static void item_extras(del_item_t *it, const char *xt) {
 /* Löschen: was auch ein anderer, bleibender Titel nutzt (zweite Kopie derselben Titel-ID, gemeinsame Prüfsumme), bleibt stehen.
  * Aufruf unter lib_lock. */
 static void drop_shared_extras(job_t *j) {
+    uint8_t shared[MAX_DELETE] = {0};   /* je Spiel ein Bit je zugehöriger Datei */
+    _Static_assert(LIB_EXTRAS_MAX <= 8, "ein Bit je zugehöriger Datei");   /* nicht übersetzt */
+    for (int r = 0; r < lib_n; r++)
+        for (int t = 0; t < lib_snap[r].r.ntitles; t++) {
+            const char *xt = lib_snap[r].xtra ? lib_snap[r].xtra[t] : NULL, *tp = lib_snap[r].r.titles[t].path;
+            if (!xt || !*xt) continue;
+            int selected = 0;
+            for (int q = 0; q < j->nitems && !selected; q++) selected = !strcmp(j->items[q].path, tp);
+            for (int i = 0; i < j->nitems && !selected; i++)
+                for (int x = 0; x < j->items[i].nex; x++)
+                    if (!(shared[i] & (1u << x)) && xtra_has(xt, j->items[i].ex[x])) shared[i] |= (uint8_t)(1u << x);
+        }
     for (int i = 0; i < j->nitems; i++) {
         del_item_t *it = &j->items[i];
         int keep = 0;
         for (int x = 0; x < it->nex; x++) {
-            int shared = 0;
-            for (int r = 0; r < lib_n && !shared; r++)
-                for (int t = 0; t < lib_snap[r].r.ntitles && !shared; t++) {
-                    const char *tp = lib_snap[r].r.titles[t].path;
-                    int selected = 0;
-                    for (int q = 0; q < j->nitems; q++) selected |= !strcmp(j->items[q].path, tp);
-                    if (!selected && lib_snap[r].xtra && lib_snap[r].xtra[t] && xtra_has(lib_snap[r].xtra[t], it->ex[x])) shared = 1;
-                }
-            if (!shared) {
-                if (keep != x) memcpy(it->ex[keep], it->ex[x], sizeof(it->ex[0]));
-                keep++;
-            }
+            if (shared[i] & (1u << x)) continue;
+            if (keep != x) memcpy(it->ex[keep], it->ex[x], sizeof(it->ex[0]));
+            keep++;
         }
         it->nex = keep;
     }
@@ -1456,8 +1468,11 @@ static int find_extras(const char *root, const char *path0, const char *id, char
         const size_t il = strlen(ib);
         const int is_internal = !strncmp(root, ib, il) && root[il] == '/';   /* nur interne Spiele nutzen die internen Backports mit */
         const char *bases[] = {dir, root, b1, b2, is_internal ? ib : NULL, b3, b4, NULL};
-        for (int b = 0; b < 7; b++)
-            if (bases[b] && (b < 4 || is_internal)) n = backport_in(bases[b], id, out, n, max);
+        for (int b = 0; b < 7; b++) {
+            int seen = !bases[b] || (b >= 4 && !is_internal);
+            for (int a = 0; a < b && !seen; a++) seen = bases[a] && !strcmp(bases[a], bases[b]);   /* z. B. Spiel direkt in homebrew/ */
+            if (!seen) n = backport_in(bases[b], id, out, n, max);
+        }
     }
     return n;
 }
@@ -2122,6 +2137,7 @@ static char theme[8] = "auto";
 #define SCALE_MIN 50
 #define SCALE_MAX 250
 static int scale_tv = 160, scale_pc = 100;
+static int fullscreen;          /* die Kachel öffnet die Seite über den ganzen Fernseher (zuletzt gewählt, /api/fullscreen) */
 static int lang_setting = -1;   /* in der Weboberfläche gewählte Sprache (LANG_*, gespeichert), -1 = keine: Systemsprache */
 static int system_lang = -1;    /* Systemsprache der PS5 (beim Start gelesen), -1 = keine der fünf Sprachen */
 
@@ -2166,6 +2182,7 @@ static void settings_load(void) {
     v = scale_parse(kv_get(kv, nkv, "scale_pc"));
     if (v > 0) scale_pc = v;
     lang_setting = i18n_parse(kv_get(kv, nkv, "lang"));
+    fullscreen = kv_true(kv, nkv, "fullscreen");
 }
 
 /* erst vollständig in eine neue Datei, dann umbenennen: ist /data voll, bleiben die alten Einstellungen erhalten */
@@ -2176,8 +2193,8 @@ static int settings_save(void) {
     snprintf(tmp, sizeof(tmp), "%s.neu", path);
     FILE *f = fopen(tmp, "w");
     if (!f) return -1;
-    int ok = fprintf(f, "{\"theme\":\"%s\",\"scale_tv\":%d,\"scale_pc\":%d,\"lang\":\"%s\"}\n", theme, scale_tv,
-                     scale_pc, lang_setting >= 0 ? i18n_code(lang_setting) : "") > 0;
+    int ok = fprintf(f, "{\"theme\":\"%s\",\"scale_tv\":%d,\"scale_pc\":%d,\"lang\":\"%s\",\"fullscreen\":%s}\n", theme, scale_tv,
+                     scale_pc, lang_setting >= 0 ? i18n_code(lang_setting) : "", fullscreen ? "true" : "false") > 0;
     ok = fclose(f) == 0 && ok;
     if (!ok || rename(tmp, path) != 0) { remove(tmp); return -1; }
     return 0;
@@ -2212,8 +2229,9 @@ static void api_history(int c, int clear) {
 static void settings_json(sbuf_t *b) {
     sb_add(b, "{\"theme\":");
     sb_str(b, theme);
-    sb_add(b, ",\"scale_tv\":%d,\"scale_pc\":%d,\"lang\":\"%s\",\"system\":\"%s\"}", scale_tv, scale_pc,
-           lang_setting >= 0 ? i18n_code(lang_setting) : "", system_lang >= 0 ? i18n_code(system_lang) : "");
+    sb_add(b, ",\"scale_tv\":%d,\"scale_pc\":%d,\"lang\":\"%s\",\"system\":\"%s\",\"fullscreen\":%s}", scale_tv, scale_pc,
+           lang_setting >= 0 ? i18n_code(lang_setting) : "", system_lang >= 0 ? i18n_code(system_lang) : "",
+           fullscreen ? "true" : "false");
 }
 
 static void api_settings(int c, int is_post, const char *body) {
@@ -2464,13 +2482,76 @@ static void api_browser_close(int c) {
 }
 
 /* Vom App-Starter (app/title/starter.c) aufgerufen: Web-UI im PS5-Browser öffnen */
-static void api_open(int c) {
+static int open_browser(int c) {
     char url[64], err[160];
     snprintf(url, sizeof(url), "http://127.0.0.1:%d/", server_port);
     if (plat_open_browser(url, err, sizeof(err)) != 0) {
         respond_error(c, 500, err);
+        return -1;
+    }
+    return 0;
+}
+
+/* Die Seite über das Menü der PS5 öffnen (webfull.c): über den ganzen Fernseher oder im Fenster. 0 = auf dem Weg, sonst wie
+ * webfull_open(), oder -EINPROGRESS: Nicht während eines Auftrags - für das Menü nimmt der ganze Prozess kurz eine andere Kennung
+ * an, und unter der soll nichts schreiben. Solange startet auch keiner (claim_job). */
+static int open_webfull(int full) {
+    pthread_mutex_lock(&lock);
+    const int ok = !st.busy && !g_save_download && !quitting;
+    const int mine = ok && !menu_busy;
+    if (mine) menu_busy = 1;
+    pthread_mutex_unlock(&lock);
+    if (!ok) return -EINPROGRESS;
+    if (!mine) return -EBUSY;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    const unsigned long long token = (unsigned long long)ts.tv_sec * 1000 + (unsigned long long)ts.tv_nsec / 1000000;
+    char url[80];
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/?t=%llu", server_port, token);   /* daran erkennt webfull_page_seen die neue Seite */
+    const int rc = webfull_open(url, token, full);
+    pthread_mutex_lock(&lock);
+    menu_busy = 0;
+    pthread_mutex_unlock(&lock);
+    return rc;
+}
+
+static void api_open(int c) {
+    pthread_mutex_lock(&lock);
+    const int full = fullscreen;
+    pthread_mutex_unlock(&lock);
+    /* ohne gewähltes Vollbild bleibt das Menü der PS5 unberührt; lässt es das Vollbild nicht zu, öffnet die Seite wie sonst */
+    const int rc = full ? open_webfull(1) : -ENOTSUP;
+    if (rc == 0 || rc == -EBUSY || open_browser(c) == 0) respond_ok(c, 200);   /* -EBUSY: zweites Antippen, sie kommt schon */
+}
+
+/* Knopf "Vollbild" bzw. "Fenster" der Seite im PS5-Browser; die Wahl gilt auch für das nächste Öffnen über die Kachel */
+static void api_fullscreen(int c, const char *body) {
+    if (!peer_is_self(c)) {
+        respond_error(c, 403, "Nur vom Browser der PS5 selbst");
         return;
     }
+    kv_t kv[KV_MAX];
+    int n = json_parse(body, kv, KV_MAX);
+    if (n <= 0 || !kv_get(kv, n, "full")) { respond_error(c, 400, "full angeben"); return; }
+    const int full = kv_true(kv, n, "full");
+    const int rc = open_webfull(full);
+    if (rc == -EINPROGRESS) { respond_error(c, 409, "Es läuft noch ein Auftrag"); return; }
+    if (rc == -EBUSY || rc == -EALREADY) {
+        respond_error(c, 409, "Die Seite wird gerade geöffnet – bitte gleich noch einmal versuchen.");
+        return;
+    }
+    if (rc != 0 && full) {
+        if (rc == -ENOTSUP) respond_error(c, 501, "Auf dieser Firmware ist das Vollbild im Browser noch nicht möglich.");
+        else respond_error(c, 503, "Das Menü der PS5 hat das Vollbild nicht angenommen – bitte noch einmal versuchen.");
+        return;
+    }
+    if (rc != 0 && open_browser(c) != 0) return;   /* zurück ins Fenster geht auch auf dem üblichen Weg */
+    pthread_mutex_lock(&lock);
+    if (fullscreen != full) {
+        fullscreen = full;
+        (void)settings_save();   /* misslingt es (/data voll), öffnet die Kachel nur beim nächsten Mal wie vorher */
+    }
+    pthread_mutex_unlock(&lock);
     respond_ok(c, 200);
 }
 
@@ -2573,16 +2654,18 @@ static int request_replug(int c, kv_t *kv, int n, const usbdev_t *d, int *replug
 }
 
 /* Auftrag anmelden (einer zur Zeit). 0 = angemeldet; sonst ist die Fehlerantwort gesendet und j freigegeben. */
-/* Ein Spielstand-Download hängt Abbilder mit der Kennung des Spielstand-Dienstes ein - die gilt für den ganzen Prozess. Solange
- * er läuft, startet kein Auftrag (und umgekehrt): nichts anderes läuft unter der fremden Kennung (wie die Sony-Sperre des Cooling Center) */
-static int g_save_download;
-
 static int claim_job(int c, job_t *j) {
     pthread_mutex_lock(&lock);
     if (g_save_download && !quitting && !st.busy) {
         pthread_mutex_unlock(&lock);
         job_free(j);
         respond_error(c, 409, N_("Gerade wird ein Spielstand heruntergeladen – bitte warten, bis er fertig ist."));
+        return -1;
+    }
+    if ((menu_busy || webfull_busy()) && !quitting && !st.busy) {   /* Sekunden: solange nimmt der ganze Prozess fremde Kennungen an */
+        pthread_mutex_unlock(&lock);
+        job_free(j);
+        respond_error(c, 409, N_("Die Seite wird gerade geöffnet – bitte gleich noch einmal versuchen."));
         return -1;
     }
     if (st.busy || quitting) {
@@ -3117,6 +3200,27 @@ static int chunk_out(void *ctx, const void *p, size_t n) {
     return 0;
 }
 
+/* Zwischen Auftrag und Abruf des Downloads liegen bis zu 120 s: Steckt unter dem Namen noch derselbe Datenträger (Größe, Seriennummer)
+ * und ist er weiter freigegeben? Liefert NULL oder den Fehlertext */
+static const char *same_device_now(const usbdev_t *want) {
+    usbdev_t *devs = calloc(MAX_DEVS, sizeof(*devs));
+    if (!devs) return N_("Kein Speicher");
+    const char *bad = N_("Gerät nicht gefunden. Liste neu laden.");
+    for (int t = 0; t < 10; t++) {   /* die Seriennummer fehlt nach dem Einstecken kurz (wie request_device) */
+        const int nd = scan_devs(devs, MAX_DEVS);
+        const usbdev_t *d = NULL;
+        for (int i = 0; i < nd && !d; i++) if (!strcmp(devs[i].name, want->name)) d = &devs[i];
+        if (!d) break;
+        if (d->locked) { bad = N_("Dieses Gerät ist vom System eingehängt und wird nicht verändert."); break; }
+        bad = d->size == want->size && (!want->ident[0] || !strcmp(d->ident, want->ident)) ? NULL
+            : N_("Unter diesem Namen steckt jetzt ein anderer Stick. Liste neu laden.");
+        if (!bad || d->size != want->size || d->ident[0]) break;
+        usleep(100 * 1000);
+    }
+    free(devs);
+    return bad;
+}
+
 static void api_download(int c, const char *query) {
     char tok[40] = "";
     const char *t = query ? strstr(query, "token=") : NULL;
@@ -3141,7 +3245,9 @@ static void api_download(int c, const char *query) {
     img_info_of(&j->dev, &info);
     chunk_t k = {c, 0, 0, ""};
     ib_file_name(&info, k.name, sizeof(k.name));
-    int fd = job_acquire(j, err, sizeof(err));
+    const char *gone = same_device_now(&j->dev);
+    if (gone) snprintf(err, sizeof(err), "%s", T(gone));
+    int fd = gone ? -1 : job_acquire(j, err, sizeof(err));
     if (fd < 0) {
         respond_error(c, 409, err);
         sb_add(&msg, "%s", err);
@@ -4179,7 +4285,6 @@ static void *delete_worker(void *arg) {
 }
 
 /* {"keys":"1a2b3c4d,5e6f7a8b","uninstall":true} - Schlüssel aus /api/library; nur Spiele auf USB-Laufwerken */
-#define MAX_DELETE 256   /* Spiele je Auftrag (9 Zeichen je Schlüssel passen in BODY_MAX) */
 
 /* ------------------------------------------------------------ App-Kachel (PPSA86920) über ShadowMountPlus */
 
@@ -4536,11 +4641,14 @@ static void api_saves_download(int c, const char *q) {
     char err[600] = "";
     pthread_mutex_lock(&lock);
     const int ending = quitting;   /* /api/quit schon angenommen: Der Prozess endet gleich - mitten im Download bliebe eine Kopie eingehängt */
-    const int took = !st.busy && !g_save_download && !ending;
+    const int opening = menu_busy || webfull_busy();
+    const int took = !st.busy && !g_save_download && !ending && !opening;
     if (took) g_save_download = 1;
     pthread_mutex_unlock(&lock);
     if (!took) {
-        respond_error(c, 409, ending ? N_("Der Formatierer wird gerade beendet") : N_("Es läuft bereits ein Auftrag"));
+        respond_error(c, 409, ending ? N_("Der Formatierer wird gerade beendet")
+                             : opening ? N_("Die Seite wird gerade geöffnet – bitte gleich noch einmal versuchen.")
+                             : N_("Es läuft bereits ein Auftrag"));
         goto out;
     }
     if (saves_download(c, sel, ns, err, sizeof(err)) == -1) respond_error(c, 500, err[0] ? err : "Sichern fehlgeschlagen");
@@ -5918,12 +6026,62 @@ static int is_backport_dir(const char *ep) {
     return (l == 9 && !strncmp(q, "backports", 9)) || (l == 8 && !strncmp(q, "backport", 8));
 }
 
+/* Fortsetzen: Was im Zwischenordner liegt, in der Quelle aber nicht mehr (oder dort von anderer Art ist: Ordner statt Datei), landete
+ * sonst im fertigen Spiel - die Prüfung danach sieht nur die Dateien der Quelle. Vor dem Kopieren, nicht danach: exFAT unterscheidet
+ * Groß- und Kleinschreibung nicht, nach einer Umbenennung von "foo" in "Foo" träfe das Löschen sonst die frische Kopie. */
+static int mv_prune(mv_t *m, const char *src, const char *dst) {
+    char *s2 = malloc(1024), *d2 = malloc(1024);
+    int rc = 0, gone;
+    if (!s2 || !d2) { snprintf(m->err, sizeof(m->err), "%s", T("Kein Speicher")); rc = -1; }
+    do {   /* nach jedem Löschen von vorn: readdir darf dabei Einträge überspringen */
+        gone = 0;
+        DIR *d = rc ? NULL : opendir(dst);
+        if (!d) {
+            if (!rc) snprintf(m->err, sizeof(m->err), T("%s lässt sich nicht lesen: %s"), dst, strerror(errno));
+            rc = -1;
+            break;
+        }
+        for (;;) {
+            errno = 0;
+            struct dirent *e = readdir(d);
+            if (!e) {
+                if (errno) { snprintf(m->err, sizeof(m->err), T("%s lässt sich nicht lesen: %s"), dst, strerror(errno)); rc = -1; }
+                break;
+            }
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            if (snprintf(s2, 1024, "%s/%s", src, e->d_name) >= 1024 || snprintf(d2, 1024, "%s/%s", dst, e->d_name) >= 1024) {
+                snprintf(m->err, sizeof(m->err), "%s", T("Pfad zu lang"));
+                rc = -1;
+                break;
+            }
+            struct stat a, b;
+            if (lstat(s2, &a) == 0) {
+                if (lstat(d2, &b) == 0 && !S_ISDIR(a.st_mode) == !S_ISDIR(b.st_mode)) continue;
+            } else if (errno != ENOENT) {   /* Quelle gerade nicht lesbar: nicht für "gelöscht" halten */
+                snprintf(m->err, sizeof(m->err), T("%s lässt sich nicht lesen: %s"), s2, strerror(errno));
+                rc = -1;
+                break;
+            }
+            if (remove_tree(d2, 0, NULL) != 0) {
+                snprintf(m->err, sizeof(m->err), T("%s lässt sich nicht löschen: %s"), d2, strerror(errno));
+                rc = -1;
+                break;
+            }
+            gone = 1;
+        }
+        closedir(d);
+    } while (!rc && gone);
+    free(s2); free(d2);
+    return rc;
+}
+
 static int mv_copy_tree(mv_t *m, const char *src, const char *dst, const char *rel, int depth) {
     struct stat sb;
     if (depth > 32 ? (errno = ELOOP, 1) : lstat(src, &sb) != 0) { snprintf(m->err, sizeof(m->err), T("%s lässt sich nicht lesen: %s"), src, strerror(errno)); return -1; }
     if (S_ISREG(sb.st_mode)) return mv_copy_file(m, src, dst, rel, &sb);
     if (!S_ISDIR(sb.st_mode)) { snprintf(m->err, sizeof(m->err), T("Nicht unterstützte Datei (Verknüpfung oder Sonderdatei): %s"), src); return -1; }
-    if (mkdir(dst, 0777) != 0 && errno != EEXIST) { snprintf(m->err, sizeof(m->err), T("Der Ordner %s lässt sich nicht anlegen: %s"), dst, strerror(errno)); return -1; }
+    const int fresh = mkdir(dst, 0777) == 0;
+    if (!fresh && errno != EEXIST) { snprintf(m->err, sizeof(m->err), T("Der Ordner %s lässt sich nicht anlegen: %s"), dst, strerror(errno)); return -1; }
     {   /* schon vorhanden (Rest eines früheren Laufs): nur ein echter Ordner - eine Verknüpfung lenkte das Kopieren (und das Ersetzen
          * abweichender Dateien) an einen anderen Ort. Sie wird entfernt (unlink trifft nur den Eintrag selbst) und neu angelegt */
         struct stat ds;
@@ -5934,6 +6092,7 @@ static int mv_copy_tree(mv_t *m, const char *src, const char *dst, const char *r
             }
         }
     }
+    if (!fresh && mv_prune(m, src, dst) != 0) return -1;
     DIR *d = opendir(src);
     if (!d) { snprintf(m->err, sizeof(m->err), T("%s lässt sich nicht lesen: %s"), src, strerror(errno)); return -1; }
     char *s2 = malloc(1024), *d2 = malloc(1024), *r2 = malloc(1024);
@@ -7789,8 +7948,10 @@ static void handle(int c) {
         }
     }
 
-    if (strcmp(path, "/") == 0 && is_get)
+    if (strcmp(path, "/") == 0 && is_get) {
+        if (q && peer_is_self(c)) webfull_page_seen(q);   /* über open_webfull geöffnet: die Größe im Menü wird zurückgestellt */
         serve_page(c, req, 0);
+    }
     else if (strcmp(path, "/help") == 0 && is_get)   /* Anleitung in fünf Sprachen (Sprache: ?lang=xx) */
         serve_page(c, req, 1);
     else if (strcmp(path, "/avatar.png") == 0 && is_get)
@@ -7841,6 +8002,8 @@ static void handle(int c) {
         api_info(c);
     else if (strcmp(path, "/api/open") == 0 && is_post)
         api_open(c);
+    else if (strcmp(path, "/api/fullscreen") == 0 && is_post)
+        api_fullscreen(c, body);
     else if (strcmp(path, "/api/browser/close") == 0 && is_post)
         api_browser_close(c);
     else if (strcmp(path, "/api/settings") == 0 && (is_get || is_post))
@@ -8026,6 +8189,8 @@ static void *conn_thread(void *arg) {
     return NULL;
 }
 
+void server_stop(void) { __atomic_store_n(&quit_requested, 1, __ATOMIC_RELAXED); }
+
 void server_serve(int s) {
     pthread_attr_t attr;
     pthread_attr_init(&attr);
@@ -8081,6 +8246,9 @@ void server_serve(int s) {
         }
     }
     pthread_attr_destroy(&attr);
+    pthread_mutex_lock(&lock);   /* auch nach einem Signal (server_stop): Eine Anfrage, die noch läuft, startet jetzt keinen Auftrag mehr */
+    quitting = 1;
+    pthread_mutex_unlock(&lock);
     for (int i = 0; i < 50 && __atomic_load_n(&active_conns, __ATOMIC_RELAXED) > 0; i++) usleep(100 * 1000);   /* laufende Antworten noch zu Ende senden */
     close(s);
 }

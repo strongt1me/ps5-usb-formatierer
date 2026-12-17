@@ -6,6 +6,28 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Added
+
+- PS5 browser: a “Full screen” button in the header switches the page between the browser window and the full screen. The last choice is remembered, and the home screen tile then opens the page that way. While a job is running the button does nothing, and if the console does not support it, the button disappears.
+
+### Changed
+
+- Web interface: the game list is only redrawn when something has changed. Until now it was rebuilt every second or so while drives were being searched and folder sizes were being counted, which made the PS5 browser sluggish with long lists. Sorting long lists is faster too.
+- Faster with many games: looking up the files that belong to a game no longer searches the same folders twice, and preparing the deletion of many games takes less work.
+
+### Fixed
+
+- Copying games: if an interrupted copy was continued and files had been deleted or renamed in the original since then, the old files stayed in the copy and ended up in the finished game, although the message said “copied and verified”. They are now removed before the copy continues.
+- Image backup of FAT32 drives whose two allocation tables are not kept in sync (rare): the formatter always read the first table, even if only the second one was valid. Files could then be missing from the backup. It now reads the valid table.
+- Image backup as a download: the formatter checks again that the same drive is still connected before it starts reading. A drive swapped between the request and the download was backed up without notice.
+- Restoring saves: if the save database could neither be written nor put back, the next start of the formatter now puts it back. Until now the note needed for that was deleted.
+- When the formatter is stopped, a request that is still open can no longer start a new job.
+- If another program stops the formatter while it is mounting or unmounting a save, it now finishes that step first. Until now it ended with changed system rights in the middle of it.
+- Web interface: sorting by title ID put games without an ID first instead of last. “Refresh” now also counts the size of folder games again.
+- PC program: closing the copy dialog or the update window while it was still working showed an error window (“invalid command name”).
+- PC program: the margins and line lengths of dialogs now follow the Windows display scaling, so dialogs no longer look cramped at 150 % and more.
+- PC program: if the helper cannot start because it finds no suitable folder or cannot create its result file, the message now says so instead of only showing a code.
+
 ## [2.6.82] – 2026-12-17
 
 ### Fixed
