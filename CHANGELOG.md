@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.82] – 2026-12-17
+
 ### Fixed
 
 - **Important:** Copying games, backing up saves as a ZIP and creating checksum lists for game folders: if a drive failed while the formatter was reading the contents of a folder, the folder counted as complete. The files after that point were missing, but the message still said “copied and verified” – and the originals could then be deleted. The job now stops with an error message and nothing incomplete is kept as finished.
@@ -1048,7 +1050,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.81...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.82...HEAD
+[2.6.82]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.82
 [2.6.81]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.81
 [2.6.80]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.80
 [2.6.79]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.79
