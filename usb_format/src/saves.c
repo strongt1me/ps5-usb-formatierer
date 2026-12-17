@@ -744,8 +744,13 @@ static int walk(const char *root, const char *rel, int depth, list_t *l, char *b
     DIR *d = opendir(dir);
     if (!d) { snprintf(bad, bad_len, "%s", rel[0] ? rel : "/"); return errno ? errno : EIO; }
     int rc = 0;
-    struct dirent *e;
-    while (rc == 0 && (e = readdir(d)) != NULL) {
+    while (rc == 0) {
+        errno = 0;   /* NULL heißt Ende oder Lesefehler: der ZIP-Datei fehlte sonst unbemerkt der Rest des Ordners */
+        struct dirent *e = readdir(d);
+        if (!e) {
+            if (errno) { rc = errno; snprintf(bad, bad_len, "%s", rel[0] ? rel : "/"); }
+            break;
+        }
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
         char child[SX_REL_MAX + 8];
         if (snprintf(child, sizeof(child), rel[0] ? "%s/%s" : "%s%s", rel, e->d_name) >= (int)SX_REL_MAX) {

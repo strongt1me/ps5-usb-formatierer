@@ -17,7 +17,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import zipfile
 
@@ -55,7 +54,7 @@ os.makedirs(DATA)
 os.makedirs(SAND)
 ids = json.loads(subprocess.check_output([sys.executable, os.path.join(HERE, "saves_fixture.py"), ROOT]))
 env = dict(os.environ, USBFMT_SAVES=HOME, USBFMT_SYSDATA=SYS, USBFMT_SAVEMNT_STORE=STORE, USBFMT_SLOW="1", USBFMT_DATA=DATA,
-           USBFMT_IMAGES="", USBFMT_SANDBOX=SAND, USBFMT_ACCOUNTS="Alex=1122334455667788;Sam=aabbccdd00112233")
+           USBFMT_IMAGES="", USBFMT_SANDBOX=SAND, USBFMT_READDIR_FAIL=os.path.join(W, "rdfail"), USBFMT_ACCOUNTS="Alex=1122334455667788;Sam=aabbccdd00112233")
 srv = subprocess.Popen([BIN], env=env, stdout=open(os.path.join(W, "srv.log"), "w"), stderr=subprocess.STDOUT)
 ALEX, SAM, JO = "1c3f8a0e", "2d4e9b1f", "3a5b7c9d"
 
@@ -298,6 +297,12 @@ try:
     check("ZIP-Dateien liegen in PS5-Sicherung/Spielstand-ZIP als <Titel>_<Name>_<Zeit>.zip", z1 and zp and os.path.exists(z1) and os.path.exists(zp),
           str(os.listdir(zdir) if os.path.isdir(zdir) else None))
     check("... keine .partial übrig", not [f for f in os.listdir(zdir) if f.endswith(".partial")])
+    vers_rd = sorted(os.listdir(zdir))
+    with open(os.path.join(W, "rdfail"), "w") as f:
+        f.write("/mnt")   # der eingehängte Spielstand: Lesefehler mitten im Auflisten
+    st, j, res = run_job("POST", "/api/saves/backup", {"keys": K1, "root": root})
+    os.remove(os.path.join(W, "rdfail"))
+    check("Lesefehler beim Auflisten: keine unvollständige ZIP-Datei, Auftrag scheitert", res and not res.get("ok") and sorted(os.listdir(zdir)) == vers_rd, str(res)[:300])
     st, j, res = run_job("POST", "/api/saves/backup", {"keys": ALEX + "/PPSA09999/sdimg_EXTRA2", "dest": dest})
     check("ein Spielstand gewählt: alle Spielstände des Spiels, je eine ZIP (auch über \"dest\" älterer Oberflächen)",
           res and res.get("ok") and len(zips("PPSA09999", "EXTRA")) == 1 and len(zips("PPSA09999", "EXTRA2")) == 1, str(res)[:300])

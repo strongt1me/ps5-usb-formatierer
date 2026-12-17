@@ -6,6 +6,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Spiele kopieren, Spielstände als ZIP sichern und Prüfsummenlisten für Spielordner anlegen: Fiel ein Laufwerk aus, während der Formatierer den Inhalt eines Ordners las, galt der Ordner als vollständig. Die Dateien danach fehlten, die Meldung lautete trotzdem „kopiert und geprüft“ – und die Originale ließen sich anschließend löschen. Jetzt bricht der Auftrag mit einer Fehlermeldung ab, und nichts Unvollständiges bleibt als fertig stehen.
+
 ## [2.6.81] – 2026-12-08
 
 ### Behoben

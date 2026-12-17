@@ -6,6 +6,10 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Fixed
+
+- Copying games, backing up saves as a ZIP and creating checksum lists for game folders: if a drive failed while the formatter was reading the contents of a folder, the folder counted as complete. The files after that point were missing, but the message still said “copied and verified” – and the originals could then be deleted. The job now stops with an error message and nothing incomplete is kept as finished.
+
 ## [2.6.81] – 2026-12-08
 
 ### Fixed

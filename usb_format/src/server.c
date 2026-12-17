@@ -5910,7 +5910,12 @@ static int mv_copy_tree(mv_t *m, const char *src, const char *dst, const char *r
     int rc = 0;
     struct dirent *e;
     if (!s2 || !d2 || !r2) { snprintf(m->err, sizeof(m->err), "%s", T("Kein Speicher")); rc = -1; }
-    while (!rc && (e = readdir(d))) {
+    while (!rc) {
+        errno = 0;   /* NULL heißt Ende oder Lesefehler: ein halb gelesener Ordner darf nie als vollständig kopiert gelten */
+        if (!(e = readdir(d))) {
+            if (errno) { snprintf(m->err, sizeof(m->err), T("%s lässt sich nicht lesen: %s"), src, strerror(errno)); rc = -1; }
+            break;
+        }
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
         if (snprintf(s2, 1024, "%s/%s", src, e->d_name) >= 1024 || snprintf(d2, 1024, "%s/%s", dst, e->d_name) >= 1024 ||
             snprintf(r2, 1024, "%s%s%s", rel, rel[0] ? "/" : "", e->d_name) >= 1024) {
@@ -6523,26 +6528,32 @@ typedef struct { FILE *out; char *buf; uint64_t *done; uint64_t total; time_t *l
 static int mf_name_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 static int mf_ent_cmp(const void *a, const void *b) { return strcmp(((const mfe_t *)a)->rel, ((const mfe_t *)b)->rel); }
 
-static char **mf_list(const char *dir, int *n) {   /* Namen eines Ordners, sortiert (für eine feste Reihenfolge der Liste) */
+static void mf_free(char **v, int n) {
+    for (int i = 0; i < n; i++) free(v[i]);
+    free(v);
+}
+
+/* Namen eines Ordners, sortiert (für eine feste Reihenfolge der Liste); NULL, wenn er sich nicht vollständig lesen ließ */
+static char **mf_list(const char *dir, int *n) {
     DIR *d = opendir(dir);
     if (!d) return NULL;
     int cap = 64, k = 0;
     char **v = malloc((size_t)cap * sizeof(char *));
-    struct dirent *e;
-    while (v && (e = readdir(d))) {
+    int bad = !v;
+    while (!bad) {
+        errno = 0;   /* NULL heißt Ende oder Lesefehler */
+        struct dirent *e = readdir(d);
+        if (!e) { bad = errno != 0; break; }
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        if (k == cap) { char **nv = realloc(v, (size_t)cap * 2 * sizeof(char *)); if (!nv) break; v = nv; cap *= 2; }
-        v[k++] = strdup(e->d_name);
+        if (k == cap) { char **nv = realloc(v, (size_t)cap * 2 * sizeof(char *)); if (!nv) { bad = 1; break; } v = nv; cap *= 2; }
+        if ((v[k] = strdup(e->d_name))) k++;
+        else bad = 1;
     }
     closedir(d);
-    if (v) qsort(v, (size_t)k, sizeof(char *), mf_name_cmp);
+    if (bad) { mf_free(v, k); return NULL; }
+    qsort(v, (size_t)k, sizeof(char *), mf_name_cmp);
     *n = k;
     return v;
-}
-
-static void mf_free(char **v, int n) {
-    for (int i = 0; i < n; i++) free(v[i]);
-    free(v);
 }
 
 static void mf_hex(const uint8_t h[32], char hex[65]) { for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", h[i]); }
@@ -6555,7 +6566,7 @@ static int mf_build_walk(mfw_t *w, const char *dir, int depth) {
     for (int i = 0; i < n && !rc; i++) {
         char p[1024];
         struct stat sb;
-        if (snprintf(p, sizeof(p), "%s/%s", dir, v[i]) >= (int)sizeof(p) || lstat(p, &sb) != 0) continue;
+        if (snprintf(p, sizeof(p), "%s/%s", dir, v[i]) >= (int)sizeof(p) || lstat(p, &sb) != 0) { rc = -1; break; }   /* nie eine Liste mit Lücke */
         if (S_ISDIR(sb.st_mode)) rc = mf_build_walk(w, p, depth + 1);
         else if (S_ISREG(sb.st_mode) && !strchr(v[i], '\n')) {
             uint8_t h[32];
@@ -6616,22 +6627,24 @@ static int manifest_build(const del_item_t *it, char *buf, uint64_t *done, uint6
     return 0;
 }
 
-static void mf_extra_walk(const char *dir, size_t base, const mfe_t *ents, int ne, int *extra, int depth) {
-    int n = 0;
-    if (depth > 32) return;
+/* Dateien zählen, die nicht in der Liste stehen; 0 = ok, -1 = ein Ordner ließ sich nicht vollständig lesen */
+static int mf_extra_walk(const char *dir, size_t base, const mfe_t *ents, int ne, int *extra, int depth) {
+    int n = 0, rc = 0;
+    if (depth > 32) return -1;
     char **v = mf_list(dir, &n);
-    if (!v) return;
-    for (int i = 0; i < n; i++) {
+    if (!v) return -1;
+    for (int i = 0; i < n && !rc; i++) {
         char p[1024];
         struct stat sb;
-        if (snprintf(p, sizeof(p), "%s/%s", dir, v[i]) >= (int)sizeof(p) || lstat(p, &sb) != 0) continue;
-        if (S_ISDIR(sb.st_mode)) mf_extra_walk(p, base, ents, ne, extra, depth + 1);
+        if (snprintf(p, sizeof(p), "%s/%s", dir, v[i]) >= (int)sizeof(p) || lstat(p, &sb) != 0) { rc = -1; break; }
+        if (S_ISDIR(sb.st_mode)) rc = mf_extra_walk(p, base, ents, ne, extra, depth + 1);
         else if (S_ISREG(sb.st_mode) && !strchr(v[i], '\n')) {   /* wie mf_build_walk: Namen mit Zeilenumbruch stehen nie in der Liste */
             mfe_t key = {p + base + 1, {0}};
             if (ne <= 0 || !bsearch(&key, ents, (size_t)ne, sizeof(mfe_t), mf_ent_cmp)) (*extra)++;
         }
     }
     mf_free(v, n);
+    return rc;
 }
 
 /* Liste lesen und mit dem Ordner vergleichen: 0 = alles gleich, 1 = Abweichungen (chg geändert, miss fehlen, extra neu), -1 = Fehler, -2 = abgebrochen */
@@ -6650,10 +6663,11 @@ static int manifest_check(const del_item_t *it, char *buf, uint64_t *done, uint6
         if (!good) continue;
         const char *rel = line + 65 + (line[65] == ' ' || line[65] == '*');
         if (ne == cap) { mfe_t *nv = realloc(ents, (size_t)(cap ? cap * 2 : 256) * sizeof(mfe_t)); if (!nv) { rc = -1; break; } ents = nv; cap = cap ? cap * 2 : 256; }
-        ents[ne].rel = strdup(rel);
+        if (!(ents[ne].rel = strdup(rel))) { rc = -1; break; }
         memcpy(ents[ne].h, h, 32);
         ne++;
     }
+    if (ferror(f)) rc = -1;   /* halb gelesene Liste: nicht als "neue Dateien" melden */
     fclose(f);
     if (!rc && ne > 1) qsort(ents, (size_t)ne, sizeof(mfe_t), mf_ent_cmp);   /* leer: ents darf NULL sein (qsort(NULL) ist undefiniert) */
     for (int i = 0; !rc && i < ne; i++) {
@@ -6667,7 +6681,7 @@ static int manifest_check(const del_item_t *it, char *buf, uint64_t *done, uint6
         if (hr == -2) rc = -2;
         else if (hr != 0 || memcmp(h, ents[i].h, 32) != 0) (*chg)++;
     }
-    if (!rc) mf_extra_walk(it->path, strlen(it->path), ents, ne, extra, 0);
+    if (!rc) rc = mf_extra_walk(it->path, strlen(it->path), ents, ne, extra, 0);
     for (int i = 0; i < ne; i++) free(ents[i].rel);
     free(ents);
     return rc ? rc : (*chg || *miss || *extra) ? 1 : 0;

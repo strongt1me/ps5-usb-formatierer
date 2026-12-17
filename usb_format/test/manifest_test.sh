@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 W=$(mktemp -d)
 PID=
 trap 'kill $PID 2>/dev/null; rm -rf "$W"' EXIT
-bash test/host_build.sh "$W/srv" -DSERVER_PORT=18128 || exit 1
+bash test/host_build.sh "$W/srv" -DSERVER_PORT=18128 -Wl,--wrap=readdir test/readdir_fail.c || exit 1
 U=http://127.0.0.1:18128
 J='Content-Type: application/json'
 fails=0
@@ -24,12 +24,22 @@ G="$H/Mein Spiel"
 mkdir -p "$G/sce_sys" "$G/data/unter" "$W/mnt/usb1"
 printf '{"titleId":"PPSA00033","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"Mein Spiel"}}}' >"$G/sce_sys/param.json"
 head -c 300000 /dev/urandom >"$G/eboot.bin"; head -c 200000 /dev/urandom >"$G/data/a.pak"; echo "mit Leerzeichen" >"$G/data/unter/zwei worte.txt"
-env USBFMT_IMAGES="$W/a.img:$W/b.img" USBFMT_MOUNTED="1,1" USBFMT_MOUNTROOT="$W/mnt" USBFMT_DATA="$W/cfg" "$W/srv" >"$W/log" 2>&1 &
+env USBFMT_IMAGES="$W/a.img:$W/b.img" USBFMT_MOUNTED="1,1" USBFMT_MOUNTROOT="$W/mnt" USBFMT_DATA="$W/cfg" USBFMT_READDIR_FAIL="$W/rdfail" "$W/srv" >"$W/log" 2>&1 &
 PID=$!
 for _ in $(seq 1 50); do curl -s "$U/api/info" >/dev/null 2>&1 && break; sleep 0.1; done
 library; K=$(key "Mein Spiel")
 
 [ "$(post "{\"keys\":\"$K\"}" game/verify)" = 202 ] && wait_job && [ "$(q 'd["ok"]' <"$W/st")" = False ] && grep -q 'Keine Pr' "$W/st" && ok "Ordner ohne Liste: Hinweis, nichts verändert" || bad "ohne Liste" "$(cat "$W/st")"
+# der Stick fällt beim Auflisten eines Ordners aus: nie eine unvollständige Liste bzw. Kopie als fertig melden
+mkdir -p "$G/viele"; for i in 1 2 3 4 5; do echo "$i" >"$G/viele/$i.bin"; done
+library; K=$(key "Mein Spiel")
+echo "Mein Spiel/viele" >"$W/rdfail"
+[ "$(post "{\"keys\":\"$K\"}" game/checksum)" = 202 ] && wait_job && [ "$(q 'd["ok"]' <"$W/st")" = False ] && [ ! -e "$H/Mein Spiel.manifest.sha256" ] && [ ! -e "$H/Mein Spiel.manifest.sha256.tmp" ] \
+    && ok "Lesefehler beim Auflisten: keine unvollständige Prüfsummenliste" || bad "Lesefehler Liste" "$(cat "$W/st")"
+[ "$(post "{\"keys\":\"$K\",\"device\":\"da1\",\"verify\":true}" move)" = 202 ] && wait_job && [ "$(q 'd["ok"]' <"$W/st")" = False ] && [ ! -e "$W/mnt/usb1/homebrew/Mein Spiel" ] && grep -q 'nicht lesen' "$W/st" \
+    && ok "Lesefehler beim Auflisten: Kopie scheitert mit Meldung, nichts am Ziel übernommen" || bad "Lesefehler Kopie" "$(cat "$W/st") $(ls "$W/mnt/usb1/homebrew/Mein Spiel/viele" 2>/dev/null)"
+rm -f "$W/rdfail"; rm -rf "$G/viele" "$W/mnt/usb1/homebrew"; library; K=$(key "Mein Spiel")
+
 [ "$(post "{\"keys\":\"$K\"}" game/checksum)" = 202 ] && wait_job && [ "$(q 'd["ok"]' <"$W/st")" = True ] && [ -f "$H/Mein Spiel.manifest.sha256" ] && ok "Prüfsumme anlegen: Liste neben dem Ordner" || bad "anlegen" "$(cat "$W/st")"
 [ ! -e "$H/Mein Spiel.manifest.sha256.tmp" ] && [ ! -e "$G/Mein Spiel.manifest.sha256" ] && ok "keine Zwischendatei, nichts im Spielordner angelegt" || bad "tmp/Ort"
 ( cd "$G" && sha256sum -c "$H/Mein Spiel.manifest.sha256" >/dev/null 2>&1 ) && [ "$(wc -l <"$H/Mein Spiel.manifest.sha256")" = 4 ] && ok "Liste gilt für sha256sum -c (4 Dateien, auch mit Leerzeichen im Namen)" || bad "sha256sum -c" "$(cat "$H/Mein Spiel.manifest.sha256")"
