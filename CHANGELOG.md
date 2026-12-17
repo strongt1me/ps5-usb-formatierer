@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.83] – 2026-12-18
+
 ### Added
 
 - PS5 browser: a “Full screen” button in the header switches the page between the browser window and the full screen. The last choice is remembered, and the home screen tile then opens the page that way. The □ button switches too, without reloading the page. While a job is running the button does nothing, and if the console does not support it, the button disappears. Tested on firmware 12.00.
@@ -1072,7 +1074,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.82...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.83...HEAD
+[2.6.83]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.83
 [2.6.82]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.82
 [2.6.81]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.81
 [2.6.80]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.80

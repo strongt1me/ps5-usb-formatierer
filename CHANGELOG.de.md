@@ -6,6 +6,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+## [2.6.83] – 2026-12-18
+
 ### Hinzugefügt
 
 - PS5-Browser: Ein Knopf „Vollbild“ in der Kopfzeile wechselt zwischen Browserfenster und ganzem Bildschirm. Die letzte Wahl wird gemerkt, und die Kachel auf der Startseite öffnet die Seite dann genauso. Auch die □-Taste schaltet um, ohne die Seite neu zu laden. Während eines Auftrags tut der Knopf nichts, und wenn die Konsole es nicht unterstützt, verschwindet er. Getestet auf Firmware 12.00.
@@ -1072,7 +1074,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 - App-Starter baut die Sandbox sauber ab.
 
-[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.82...HEAD
+[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.83...HEAD
+[2.6.83]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.83
 [2.6.82]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.82
 [2.6.81]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.81
 [2.6.80]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.80
