@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.84] – 2026-12-19
+
 ### Changed
 
 - Diagnosis report (`/api/diag`): it now also lists the last messages about switching the PS5 menu for the full screen.
@@ -1083,7 +1085,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.83...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.84...HEAD
+[2.6.84]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.84
 [2.6.83]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.83
 [2.6.82]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.82
 [2.6.81]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.81

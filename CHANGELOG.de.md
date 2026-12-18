@@ -6,6 +6,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+## [2.6.84] – 2026-12-19
+
 ### Geändert
 
 - Diagnosebericht (`/api/diag`): nennt jetzt auch die letzten Meldungen zum Umstellen des PS5-Menüs für das Vollbild.
@@ -1083,7 +1085,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 - App-Starter baut die Sandbox sauber ab.
 
-[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.83...HEAD
+[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.84...HEAD
+[2.6.84]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.84
 [2.6.83]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.83
 [2.6.82]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.82
 [2.6.81]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.81
