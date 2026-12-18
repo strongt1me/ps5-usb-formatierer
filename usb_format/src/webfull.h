@@ -17,8 +17,12 @@ void webfull_page_seen(const char *query);
    the menu runs freely. The menu ends with a program that ends while it holds it. */
 void webfull_shutdown(void);
 
-/* 1 from the opening until the sizes are put back (about a second, 18 at the most): the program takes another identity in that time. */
+/* 1 from the opening until the sizes are put back and the card is looked at once more (about a second, 20 at the most): the program takes
+   another identity in that time. */
 int webfull_busy(void);
+
+/* The last messages about the menu, one per line, with the time: for /api/diag. */
+void webfull_report(char *out, size_t n);
 
 /* From here on the menu is not taken any more. For a signal handler that ends the process at once: first this, then webfull_held(). */
 void webfull_forbid(void);

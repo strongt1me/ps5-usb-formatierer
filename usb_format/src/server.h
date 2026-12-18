@@ -19,7 +19,11 @@ extern int server_port;   /* tatsächlich benutzter Port (main.c setzt ihn nach 
 #endif
 
 int  server_listen(int port);   /* Socket oder -1, wenn der Port belegt ist */
-void server_serve(int sock);    /* blockiert, bis /api/quit oder server_stop aufgerufen wird */
+int  server_socket(int port);   /* nur der Socket (bind, listen), ohne Einstellungen zu laden: zum Wiederöffnen; -1 und errno */
+/* Blockiert, bis /api/quit oder server_stop aufgerufen wird. Verwirft die PS5 den Socket (Ruhemodus, Netzwerkwechsel), holt
+ * reopen einen neuen; liefert es -1, endet der Server, und server_serve gibt 1 zurück (sonst 0) */
+int  server_serve(int sock, int (*reopen)(void));
+int  server_job_running(void);  /* ein Auftrag oder ein Spielstand-Download läuft */
 void server_stop(void);         /* server_serve bald verlassen; auch aus einem Signal-Handler */
 /* nach server_serve: Benachrichtigung "beendet" mit Herkunft des Stopp-Befehls (Weboberfläche, PC-Programm ...) */
 void server_quit_message(char *out, size_t n);

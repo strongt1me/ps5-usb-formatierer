@@ -417,6 +417,7 @@ void webfull_shutdown(void) {}
 int  webfull_held(void) { return 0; }
 int  webfull_busy(void) { return getenv("USBFMT_WEBFULL") && !strcmp(getenv("USBFMT_WEBFULL"), "back"); }   /* back: stellt noch zurück */
 void webfull_forbid(void) {}
+void webfull_report(char *out, size_t n) { snprintf(out, n, "%s", getenv("USBFMT_WEBFULL") ? "12:00:00 Vollbild im Browser: Test" : ""); }
 
 /* Test: nur angezeigt; USBFMT_BROWSER_CLOSE=fail lehnt ab */
 int plat_close_browser(char *err, size_t errlen) {

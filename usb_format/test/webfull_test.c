@@ -31,6 +31,7 @@ static int g_who, g_locked, g_lock_rc, g_switches;
 static int g_held, g_first[4], g_firsts, g_stop_after, g_detach_fails, g_continue_fails, g_write_fails, g_holds;
 static char g_uri[2048];
 static unsigned g_link_w, g_link_h;
+static void (*g_on_link)(void);                /* what the menu does when it opens the card */
 static uint8_t *g_w, *g_h;                     /* the two sizes in the played memory */
 
 int webfull_menu_pid(void) { return g_pid; }
@@ -107,6 +108,7 @@ webfull_open_link(const char *uri) {
   snprintf(g_uri, sizeof(g_uri), "%s", uri);
   g_links++;
   if(g_w) { g_link_w = g_w[0] | (unsigned)g_w[1] << 8; g_link_h = g_h[0] | (unsigned)g_h[1] << 8; }
+  if(g_on_link && g_link_rc == 0) g_on_link();
   return g_link_rc;
 }
 
@@ -221,6 +223,30 @@ menu_fresh(void) {
   g_held = g_firsts = g_stop_after = g_detach_fails = g_continue_fails = g_write_fails = 0;
   g_uri[0] = 0;
   g_link_w = g_link_h = 0;
+  g_on_link = NULL;
+}
+
+/* the page asks for itself, and what comes after the opening is done */
+static void
+page(int token) {
+  char q[32];
+  snprintf(q, sizeof(q), "t=%d", token);
+  webfull_page_seen(q);
+  webfull_test_wait();
+}
+
+/* What the menu does with the browser card's script when it opens the card (Slim, 18.12.2026). */
+static uint8_t *g_old_toggle;
+static void reload_here(void) {                /* loads it anew at the same place: the console's own square button again */
+  memcpy(g_toggle, g_before + (g_toggle - g_mem), 121);
+}
+static void reload_elsewhere(void) {           /* loads it at another place; the old copy stays in its memory */
+  g_old_toggle = g_toggle;
+  browser_script(20, 0x4100);
+  memcpy(g_before + 20 * STEP, g_mem + 20 * STEP, STEP);       /* as delivered */
+}
+static void load_with_card(void) {             /* had none at the moment */
+  browser_script(9, 0x4000);
 }
 
 static int width(void)  { return g_w[0] | g_w[1] << 8; }
@@ -432,6 +458,9 @@ main(int argc, char **argv) {
   /* the window: square button on, the size a link opens with stays */
   menu_fresh();
   CHECK(webfull_open("http://127.0.0.1:8190/?t=12", 12, 0) == 0);
+  CHECK(webfull_busy());                                        /* in the window, too: the card is looked at once more when the page is there */
+  page(12);
+  CHECK(!webfull_busy());
   CHECK(width() == 1540 && height() == 810 && g_link_w == 1540 && g_link_h == 810);
   CHECK(toggle_done());
   square(g_mem + 9 * STEP + 0x4080, g_before + (g_toggle - g_mem), g_toggle);
@@ -440,15 +469,14 @@ main(int argc, char **argv) {
   CHECK(strstr(g_uri, "pscontrolcenter:main?target=action-card&type=ActionCardWebBrowser&mode=selected&anchor=%7B%22vertical%22") == g_uri);
   CHECK(strstr(g_uri, "&param=%7B%22url%22%3A%22http%3A%2F%2F127.0.0.1%3A8190%2F%3Ft%3D12%22%2C%22size%22%3A%22m%22%2C%22enableSplitScreen%22%3Atrue%2C%22hideHeader%22%3Afalse%7D"));
   CHECK(g_changes == 1 && g_links == 1);
-  CHECK(g_switches < 8);                                        /* the app's identity changes a few times, not with every read */
+  CHECK(g_switches < 16);                                       /* the app's identity changes a few times for each of the two searches, not with every read */
   CLEAN();
 
   /* the whole TV: large while the link is taken, back when the page is there; what is changed already is not written again */
-  const int reads = g_reads;
   CHECK(webfull_open("http://127.0.0.1:8190/?t=13", 13, 1) == 0);
   CHECK(g_link_w == 1920 && g_link_h == 1080 && width() == 1920 && height() == 1080);
   CHECK(strstr(g_uri, "enableSplitScreen%22%3Atrue%2C%22hideHeader%22%3Atrue%7D"));
-  CHECK(g_reads - reads < 40);                                  /* no search again */
+  CHECK(g_changes == 2);                                        /* searched anew, only the sizes written */
   CHECK(webfull_open("http://127.0.0.1:8190/?t=14", 14, 1) == -EBUSY);
   webfull_page_seen("t=1");
   webfull_page_seen("t=130");
@@ -469,22 +497,97 @@ main(int argc, char **argv) {
   webfull_test_reset();
   g_changes = 0;
   CHECK(webfull_open("http://127.0.0.1:8190/?t=16", 16, 0) == 0 && g_changes == 0 && strstr(g_uri, "enableSplitScreen%22%3Atrue"));
+  page(16);
+  CHECK(g_changes == 0);
 
   /* the menu was started again: another process, everything as delivered */
   memcpy(g_mem, g_before, (size_t)STEP * STEPS);
   g_pid = 77;
   CHECK(webfull_open("http://127.0.0.1:8190/?t=17", 17, 0) == 0 && g_changes == 1 && *g_both == 6);
+  page(17);
 
   /* the same process, its scripts somewhere else */
   memset(g_mem, 0, (size_t)STEP * STEPS);
   link_script(12, 0x3333);
   browser_script(14, 0x4001);
   CHECK(webfull_open("http://127.0.0.1:8190/?t=18", 18, 0) == 0 && g_changes == 2 && !memcmp(g_toggle, g_want, sizeof(g_want)));
+  page(18);
+
+  /* the menu loads the card's script anew when it opens the card, at the same place: changed again once the page is there, the button
+     works as this app wants it. In the window and over the whole TV */
+  for(int full = 0; full < 2; full++) {
+    menu_fresh();
+    CHECK(webfull_open("http://127.0.0.1:8190/?t=50", 50, full) == 0 && toggle_done());
+    page(50);
+    g_on_link = reload_here;
+    const int changes = g_changes;
+    CHECK(webfull_open("http://127.0.0.1:8190/?t=51", 51, full) == 0 && strstr(g_uri, "enableSplitScreen%22%3Atrue"));
+    CHECK(!memcmp(g_toggle, g_before + (g_toggle - g_mem), 121));
+    page(51);
+    CHECK(toggle_done() && width() == 1540 && height() == 810 && g_changes == changes + (full ? 3 : 1));
+    square(g_mem + 9 * STEP + 0x4080, g_before + (g_toggle - g_mem), g_toggle);
+    CLEAN();
+  }
+
+  /* ... at another place, while the old copy stays: both are changed, the one in use too */
+  menu_fresh();
+  CHECK(webfull_open("http://127.0.0.1:8190/?t=52", 52, 1) == 0);
+  page(52);
+  g_on_link = reload_elsewhere;
+  CHECK(webfull_open("http://127.0.0.1:8190/?t=53", 53, 1) == 0 && strstr(g_uri, "enableSplitScreen%22%3Atrue%2C%22hideHeader%22%3Atrue"));
+  CHECK(g_toggle != g_old_toggle && !memcmp(g_toggle, g_before + (g_toggle - g_mem), 121));
+  page(53);
+  CHECK(!memcmp(g_toggle, g_want, sizeof(g_want)) && !memcmp(g_old_toggle, g_want, sizeof(g_want)) && width() == 1540);
+  square(g_mem + 20 * STEP + 0x4080, g_before + (g_toggle - g_mem), g_toggle);
+  g_on_link = NULL;                                             /* and the next opening finds two copies and leaves both as they are */
+  const int changes = g_changes;
+  CHECK(webfull_open("http://127.0.0.1:8190/?t=54", 54, 0) == 0 && strstr(g_uri, "enableSplitScreen%22%3Atrue"));
+  page(54);
+  CHECK(g_changes == changes);
+  CLEAN();
+
+  /* no copy of the card's script at the opening: it comes with the card. Known from an earlier opening in this menu: the button is offered
+     and the copy changed once the page is there */
+  menu_fresh();
+  CHECK(webfull_open("http://127.0.0.1:8190/?t=55", 55, 0) == 0);
+  page(55);
+  memset(g_mem + 9 * STEP, 0, STEP);
+  g_on_link = load_with_card;
+  CHECK(webfull_open("http://127.0.0.1:8190/?t=56", 56, 1) == 0 && strstr(g_uri, "enableSplitScreen%22%3Atrue%2C%22hideHeader%22%3Atrue"));
+  page(56);
+  CHECK(toggle_done() && width() == 1540 && height() == 810);
+  CLEAN();
+  /* not known (a new run of the app, or another menu): as before, without the button */
+  webfull_test_reset();
+  memset(g_mem + 9 * STEP, 0, STEP);
+  g_on_link = NULL;
+  CHECK(webfull_open("http://127.0.0.1:8190/?t=57", 57, 0) == -ENOTSUP);
+  CHECK(webfull_open("http://127.0.0.1:8190/?t=58", 58, 1) == 0 && strstr(g_uri, "enableSplitScreen%22%3Afalse%2C%22hideHeader%22%3Atrue"));
+  page(58);
+  CHECK(width() == 1540 && height() == 810);
+  CLEAN();
+
+  /* two copies of the link script: both large while the link is taken, both back afterwards */
+  menu_fresh();
+  uint8_t *w1 = g_w, *h1 = g_h, *both1 = g_both;
+  link_script(30, 0x2000);
+  memcpy(g_before, g_mem, (size_t)STEP * STEPS);
+  CHECK(webfull_open("http://127.0.0.1:8190/?t=59", 59, 1) == 0 && width() == 1920 && height() == 1080);
+  CHECK((w1[0] | w1[1] << 8) == 1920 && (h1[0] | h1[1] << 8) == 1080 && *both1 == 6 && *g_both == 6);
+  page(59);
+  CHECK(width() == 1540 && height() == 810 && (w1[0] | w1[1] << 8) == 1540 && (h1[0] | h1[1] << 8) == 810);
+  /* one of them gone in the meantime (its memory used for something else): the other one goes back all the same */
+  CHECK(webfull_open("http://127.0.0.1:8190/?t=60", 60, 1) == 0 && width() == 1920);
+  memset(g_mem + 5 * STEP, 0x55, STEP);
+  page(60);
+  CHECK(width() == 1540 && height() == 810);
+  CLEAN();
 
   /* what BFpilot or an earlier run left: the size of a link still large, its limits changed */
   menu_fresh();
   put(g_w, 2, 0x80, 7); put(g_h, 2, 0x38, 4);
   CHECK(webfull_open("http://127.0.0.1:8190/?t=19", 19, 0) == 0 && width() == 1540 && height() == 810);
+  page(19);
 
   /* a place twice: nothing is written, nothing opened */
   menu_fresh();
@@ -563,6 +666,7 @@ main(int argc, char **argv) {
   menu_fresh();
   g_firsts = 2; g_first[0] = 30; g_first[1] = 14; g_continue_fails = 3; g_detach_fails = 4; g_stop_after = 5;
   CHECK(webfull_open("http://127.0.0.1:8190/?t=41", 41, 0) == 0 && g_changes == 1 && toggle_done());
+  page(41);
   CLEAN();
 
   /* it stands still only after the time for it: nothing is changed, and it is let go all the same */
@@ -690,6 +794,7 @@ main(int argc, char **argv) {
     const int rc = webfull_open("http://127.0.0.1:8190/?t=30", 30, 0);
     printf("%d Skripte: Fenster mit Quadrat-Taste %d, %zu Bytes geändert, %llu ms\n", n, rc, changed(), (unsigned long long)(mono_ms() - t0));
     CHECK(rc == 0);
+    page(30);
     char out[300];
     for(int i = 0; i < n; i++)                                  /* and the button works with the real words and constants */
       for(long k = 0; k + 121 < f[i].size; k++)

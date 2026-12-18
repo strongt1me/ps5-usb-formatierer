@@ -53,8 +53,8 @@
  *   sonst die Systemsprache der PS5, sonst Accept-Language, sonst Englisch. Ein Auftrag meldet sich in der Sprache
  *   der Anfrage, die ihn gestartet hat.
  *   POST /api/diag       Darstellungsbericht der Seite ablegen; GET liefert {"tv":"...","pc":"..."} sowie "quits"
- *                         (letzte Stopp-Befehle ohne Adresse), "ends" (wie Läufe ohne Stopp-Befehl endeten) und "klog"
- *                         (auffällige Kernel-Log-Zeilen, null ohne klogsrv)
+ *                         (letzte Stopp-Befehle ohne Adresse), "ends" (wie Läufe ohne Stopp-Befehl endeten), "webfull" (die
+ *                         letzten Meldungen zum Umstellen des PS5-Menüs) und "klog" (auffällige Kernel-Log-Zeilen, null ohne klogsrv)
  *   POST /api/quit       Server beenden
  */
 #include <ctype.h>
@@ -2406,7 +2406,11 @@ static void diag_logs(sbuf_t *b) {
         if (!first) sb_add(b, ",");
         sb_str(b, ends[i % 5]);
     }
-    sb_add(b, "],\"klog\":");
+    sb_add(b, "],\"webfull\":");   /* was das Umstellen des PS5-Menüs zuletzt meldete (webfull.c): die Ausgabe eines vom PC gesendeten Formatierers liest sonst niemand */
+    char wf[1300];
+    webfull_report(wf, sizeof(wf));
+    sb_str(b, wf);
+    sb_add(b, ",\"klog\":");
     char *k = malloc(DIAG_KLOG);
     size_t kl = k ? plat_kernel_log(k, DIAG_KLOG) : 0;
     if (!kl) { sb_add(b, "null"); free(k); return; }
@@ -2519,8 +2523,8 @@ static void api_open(int c) {
     pthread_mutex_lock(&lock);
     const int full = fullscreen;
     pthread_mutex_unlock(&lock);
-    /* auch im Fenster über das Menü der PS5: Nur so steht die Quadrat-Taste (Vollbild/Fenster) unten in der Leiste. Geändert wird das Menü
-     * dabei nur beim ersten Mal nach seinem Start. Lässt es das nicht zu oder läuft ein Auftrag, öffnet die Seite wie sonst */
+    /* auch im Fenster über das Menü der PS5: Nur so steht die Quadrat-Taste (Vollbild/Fenster) unten in der Leiste. Gesucht und, wo nötig,
+     * geändert wird im Menü bei jedem Öffnen. Lässt es das nicht zu oder läuft ein Auftrag, öffnet die Seite wie sonst */
     const int rc = open_webfull(full);
     if (rc == 0 || rc == -EBUSY || open_browser(c) == 0) respond_ok(c, 200);   /* -EBUSY: zweites Antippen, sie kommt schon */
 }
@@ -8121,21 +8125,27 @@ out:
 
 int server_port = SERVER_PORT;
 
-int server_listen(int port) {
+int server_socket(int port) {
     int s = socket(AF_INET, SOCK_STREAM, 0), one = 1;
     struct sockaddr_in addr = {0};
-
-    saves_set_game_check(game_running);   /* schon für saves_import_recover beim Start (main): nie unter einem laufenden Spiel umbenennen */
-
     if (s < 0) return -1;
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     addr.sin_family = AF_INET;
     addr.sin_port = htons((uint16_t)port);
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(s, 8) != 0) {
+        const int e = errno;
         close(s);
+        errno = e;
         return -1;
     }
+    return s;
+}
+
+int server_listen(int port) {
+    saves_set_game_check(game_running);   /* schon für saves_import_recover beim Start (main): nie unter einem laufenden Spiel umbenennen */
+    const int s = server_socket(port);
+    if (s < 0) return -1;
     settings_load();
     system_lang = plat_system_lang();
     if (lang_setting >= 0) i18n_default(lang_setting);   /* sonst bleibt die Systemsprache aus main.c */
@@ -8192,25 +8202,103 @@ static void *conn_thread(void *arg) {
 
 void server_stop(void) { __atomic_store_n(&quit_requested, 1, __ATOMIC_RELAXED); }
 
-void server_serve(int s) {
+int server_job_running(void) {
+    pthread_mutex_lock(&lock);
+    const int busy = st.busy || g_save_download;
+    pthread_mutex_unlock(&lock);
+    return busy;
+}
+
+/* Nimmt der Socket noch Verbindungen an? Nach einem Netzwerkwechsel verwirft die PS5 wartende Sockets, ohne dass poll() etwas
+ * meldet (so beobachtet im Cooling Center). Abgewiesen an der eigenen Adresse heißt: weg. Zeitüberschreitung oder ein anderer
+ * Fehler sagt nichts darüber. Die Verbindung schließt gleich wieder, handle() liest eine leere Anfrage und verwirft sie. */
+static int listener_refused(int s) {
+    struct sockaddr_in sa;
+    socklen_t sl = sizeof(sa);
+    if (getsockname(s, (struct sockaddr *)&sa, &sl) != 0 || sa.sin_family != AF_INET) return 0;
+    if (sa.sin_addr.s_addr == htonl(INADDR_ANY)) sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    const int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return 0;
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+    int refused = 0;
+    if (connect(fd, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
+        if (errno == ECONNREFUSED) refused = 1;
+        else if (errno == EINPROGRESS) {
+            struct pollfd pfd = {fd, POLLOUT, 0};
+            int err = 0;
+            socklen_t el = sizeof(err);
+            if (poll(&pfd, 1, 2000) == 1 && getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &el) == 0) refused = err == ECONNREFUSED;
+        }
+    }
+    close(fd);
+    return refused;
+}
+
+/* Test (Host): USBFMT_DROP_LISTENER=<ms>[:<ms>] - nach der ersten Zeit fällt der Socket weg wie auf der PS5 im Ruhemodus, und
+ * neu geöffnet wird erst nach der zweiten (so lange könnte ein anderer Formatierer den Port nehmen) */
+static long drop_after = -1, drop_hold;
+
+int server_serve(int s, int (*reopen)(void)) {
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, CONN_STACK);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (getenv("USBFMT_DROP_LISTENER")) {
+        char *e;
+        drop_after = strtol(getenv("USBFMT_DROP_LISTENER"), &e, 10);
+        drop_hold = *e == ':' ? strtol(e + 1, NULL, 10) : 0;
+    }
+    struct timespec t0;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    int idle = 0, replaced = 0;
     while (!__atomic_load_n(&quit_requested, __ATOMIC_RELAXED)) {
+        if (drop_after >= 0) {
+            struct timespec now;
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            if ((now.tv_sec - t0.tv_sec) * 1000 + (now.tv_nsec - t0.tv_nsec) / 1000000 >= drop_after) {
+                shutdown(s, SHUT_RDWR);
+                drop_after = -1;
+            }
+        }
         /* mit Zeitlimit warten, damit "Beenden" (aus einem Verbindungs-Thread) sofort wirkt */
         struct pollfd pfd = {s, POLLIN, 0};
-        if (poll(&pfd, 1, 500) <= 0) continue;
+        const int pr = poll(&pfd, 1, 500);
+        int lost = 0, c = -1;
         struct sockaddr_in peer;
         socklen_t plen = sizeof(peer);
         memset(&peer, 0, sizeof(peer));
-        int c = accept(s, (struct sockaddr *)&peer, &plen);
-        if (c < 0) {
-            /* Nie wegen eines einzelnen Fehlers aufhören (z. B. ECONNABORTED, wenn ein Client abbricht): das beendete
-             * sonst den Formatierer - auch mitten in einem laufenden Auftrag. Bei Mangel an Ressourcen kurz warten. */
-            if (errno != EINTR && errno != ECONNABORTED && errno != EAGAIN) usleep(100 * 1000);
+        if (pr < 0) lost = errno == EINTR ? 0 : errno;
+        else if (pr == 0) {
+            if (++idle >= 20) {   /* alle 10 s ohne Anfrage: nimmt der Socket überhaupt noch an? */
+                idle = 0;
+                if (listener_refused(s)) lost = ECONNREFUSED;
+            }
+        } else if (!(pfd.revents & POLLIN)) lost = EPIPE;   /* nur POLLERR, POLLHUP oder POLLNVAL */
+        else if ((c = accept(s, (struct sockaddr *)&peer, &plen)) < 0) {
+            /* Ein Client, der zwischen poll und accept aufgibt, sagt nichts über den Socket. Mangel an Deskriptoren oder
+             * Speicher betrifft das ganze System: kurz warten, der Socket bleibt. Alles andere heißt, er ist weg - nach
+             * dem Ruhemodus meldet die PS5 hier Fehler 163, und es kommt nie wieder jemand herein */
+            const int e = errno;
+            if (e == EMFILE || e == ENFILE || e == ENOBUFS || e == ENOMEM) usleep(100 * 1000);
+            else if (e != EINTR && e != ECONNABORTED && e != EAGAIN && e != EWOULDBLOCK) lost = e;
+        }
+        if (lost) {
+            /* Ohne neuen Socket liefe der Formatierer taub weiter, und die Kachel startete einen zweiten (Slim, 18.12.2026) */
+            printf("[usbfmt] Port %d nimmt keine Verbindungen mehr an (Fehler %d) - wird neu geöffnet\n", server_port, lost);   /* nicht übersetzt */
+            fflush(stdout);
+            close(s);
+            if (drop_hold > 0) { usleep((useconds_t)drop_hold * 1000); drop_hold = 0; }
+            if ((s = reopen ? reopen() : -1) < 0) {
+                replaced = !__atomic_load_n(&quit_requested, __ATOMIC_RELAXED);
+                break;
+            }
+            printf("[usbfmt] wieder bereit auf Port %d\n", server_port);   /* nicht übersetzt */
+            fflush(stdout);
+            idle = 0;
             continue;
         }
+        if (c < 0) continue;
+        idle = 0;
         struct timeval tv = {5, 0};
         setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
         setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
@@ -8251,5 +8339,6 @@ void server_serve(int s) {
     quitting = 1;
     pthread_mutex_unlock(&lock);
     for (int i = 0; i < 50 && __atomic_load_n(&active_conns, __ATOMIC_RELAXED) > 0; i++) usleep(100 * 1000);   /* laufende Antworten noch zu Ende senden */
-    close(s);
+    if (s >= 0) close(s);
+    return replaced;
 }

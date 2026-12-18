@@ -183,9 +183,36 @@ static int listen_somewhere(char *msg, size_t n) {
     return -1;
 }
 
+/* Nach dem Ruhemodus (oder einem Netzwerkwechsel) verwirft die PS5 den Socket, auf dem der Formatierer wartet. Ohne neuen
+ * lief er taub weiter, und die Kachel startete einen zweiten (Slim, 18.12.2026). Am liebsten wieder derselbe Port. Läuft
+ * inzwischen ein anderer Formatierer, endet dieser hier: -1. Mitten in einem Auftrag erst, wenn der fertig ist. */
+static volatile sig_atomic_t g_stopped;
+static int reopen_listener(void) {
+    for (int round = 0; !g_stopped; round++) {
+        int other = 0;
+        for (int port = SERVER_PORT; port <= SERVER_PORT_LAST && !other; port++) other = port_owner(port) > 0;
+        if (other && !server_job_running()) {
+            printf("[usbfmt] %s\n", "Ein anderer Formatierer hat inzwischen übernommen - dieser endet.");   /* nicht übersetzt */
+            fflush(stdout);
+            return -1;
+        }
+        if (!other) {
+            int s = server_socket(server_port);
+            for (int port = SERVER_PORT; s < 0 && port <= SERVER_PORT_LAST; port++)
+                if (port != server_port && port_owner(port) == 0 && (s = server_socket(port)) >= 0) server_port = port;
+            if (s >= 0) return s;
+        }
+        if (round % 30 == 0) {
+            printf("[usbfmt] Port %d lässt sich noch nicht wieder öffnen (%d) - neuer Versuch\n", server_port, errno);   /* nicht übersetzt */
+            fflush(stdout);
+        }
+        sleep(1);
+    }
+    return -1;
+}
+
 /* SIGTERM/SIGINT: Das Menü der PS5 endet mit einem Programm, das es gerade festhält (webfull.c, einige Millisekunden lang). Deshalb
  * nur den Server beenden und in main() darauf warten. Ein zweites Signal beendet sofort, außer das Menü steht gerade. */
-static volatile sig_atomic_t g_stopped;
 static void on_stop(int sig) {
     if (g_stopped) {
         webfull_forbid();   /* erst verbieten, dann fragen: sonst nähme es ein anderer Thread genau dazwischen */
@@ -236,12 +263,13 @@ int main(void) {
 
     signal(SIGTERM, on_stop);
     signal(SIGINT, on_stop);
-    server_serve(s);
+    const int replaced = server_serve(s, reopen_listener);
     webfull_shutdown();      /* vor jedem weiteren Schritt: das Menü der PS5 muss frei laufen, wenn der Prozess endet */
     /* Endete der Prozess mitten im Ein- oder Aushängen eines Spielstands, behielte er die fremde Kennung und, wenn er sie umstellen
      * musste, ein Wurzelverzeichnis ohne eigenen Verweis. Das dauert Sekunden; hängt der Dienst, geht es nach 30 s trotzdem weiter */
     (void)plat_identity_hold(30 * 1000);
     if (g_stopped) return 0; /* von außen beendet: "running" bleibt liegen, der nächste Start hält es fest (note_last_end) */
+    if (replaced) return 0;  /* "running" gehört jetzt dem anderen Formatierer */
     mark_running(0);
     server_quit_message(msg, sizeof(msg));
     plat_notify(msg);

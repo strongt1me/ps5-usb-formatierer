@@ -34,6 +34,7 @@
 
 #include <errno.h>
 #include <pthread.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,8 +43,42 @@
 
 #include "webfull.h"
 
-/* as the other messages of the formatter: standard output, which ends up in the kernel log */
-#define SAY(...) do { printf("[usbfmt] " __VA_ARGS__); putchar('\n'); fflush(stdout); } while(0)
+/* as the other messages of the formatter: standard output, which ends up in the kernel log. The last few are kept for the diagnosis
+   (webfull_report): from a formatter sent by the PC, its output goes nowhere one can read */
+#define SAID_MAX 6
+static char g_said[SAID_MAX][200];
+static int g_says;
+static pthread_mutex_t g_said_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void __attribute__((format(printf, 1, 2)))
+SAY(const char *fmt, ...) {
+  char line[180], when[16] = "";
+  va_list a;
+  va_start(a, fmt);
+  vsnprintf(line, sizeof(line), fmt, a);
+  va_end(a);
+  printf("[usbfmt] %s\n", line);
+  fflush(stdout);
+  const time_t now = time(NULL);
+  struct tm tm;
+  if(localtime_r(&now, &tm)) strftime(when, sizeof(when), "%H:%M:%S", &tm);
+  pthread_mutex_lock(&g_said_lock);
+  snprintf(g_said[g_says++ % SAID_MAX], sizeof(g_said[0]), "%s %s", when, line);
+  pthread_mutex_unlock(&g_said_lock);
+}
+
+void
+webfull_report(char *out, size_t n) {
+  size_t used = 0;
+  out[0] = 0;
+  pthread_mutex_lock(&g_said_lock);
+  for(int i = g_says > SAID_MAX ? g_says - SAID_MAX : 0; i < g_says && used + 1 < n; i++) {
+    const int w = snprintf(out + used, n - used, "%s%s", used ? "\n" : "", g_said[i % SAID_MAX]);
+    if(w < 0) break;
+    used += (size_t)w < n - used ? (size_t)w : n - used - 1;
+  }
+  pthread_mutex_unlock(&g_said_lock);
+}
 
 #define BUNDLE_STEP      0x100000u           /* the menu loads each script 16 KiB into a 1 MiB step of its heap */
 #define BUNDLE_OFFSET    0x4000u
@@ -132,17 +167,28 @@ static const uint8_t g_toggle_same[][3] = {             /* new place, old place,
 #define AT_VALUES      90
 #define WORDS_NEAR     0x4000u               /* the browser card's other functions lie within so many bytes behind this one */
 
-/* The places: in the link script (L_), in the browser script (B_). */
-enum { L_WIDTH, L_HEIGHT, L_MAX_W, L_MAX_H, L_BOTH, B_MAX_W, B_MAX_H, B_TOGGLE, PLACES };
-#define TEMPORARY(i)  ((i) == L_WIDTH || (i) == L_HEIGHT)
-#define FOR_SQUARE(i) ((i) == L_BOTH || (i) >= B_MAX_W)
-static const uint8_t g_place_pattern[B_TOGGLE] = {WIDTH, HEIGHT, MAX_W, MAX_H, BOTH, MAX_W, MAX_H};
+/* The places: in each copy of the link script WIDTH, HEIGHT, MAX_W, MAX_H and BOTH, in each copy of the browser script MAX_W, MAX_H and the
+   square button's function. Usually there is one copy of each. The menu loads the browser card's script anew from time to time, with the
+   card: at the same place, or at another one while the old copy stays in its memory (Slim, FW 12.00, 18.12.2026: the second opening after a
+   start of the app had the console's own square button again). So every opening searches anew, every copy found is changed, and once the
+   page is open the search is made once more. */
+#define COPIES_MAX 4
+#define PLACES_MAX (COPIES_MAX * 8)
+enum { TEMPORARY, ALWAYS, FOR_SQUARE };      /* when a place is changed: while a page opens large, always, only with the square button */
+typedef struct {
+  webfull_edit_t e;
+  int8_t  pattern;                           /* g_pattern, or -1 for the square button's function */
+  uint8_t when;
+} place_t;
 
 static struct {
   int pid;                                   /* 0: nothing found yet */
-  int square;                                /* the places for the square button were found too */
-  webfull_edit_t place[PLACES];
+  int square;                                /* the square button can switch */
+  int count, links, browsers;                /* places, and the copies of the two scripts they lie in */
+  place_t place[PLACES_MAX];
 } g_found;                                   /* only the one who holds g_busy touches it */
+static int g_square_pid;                     /* the menu whose browser card was changed: when it has no copy of the card's script at the
+                                                moment, it loads one with the card, and that one is changed once the page is open */
 
 static int g_busy;                           /* a page is being opened, or its sizes are still to be put back */
 static int g_attached;                       /* the menu is held, or about to be: the app must not end now */
@@ -416,7 +462,16 @@ number_edit(webfull_edit_t *e, const pattern_t *s, uint64_t at) {
   e->to[0]   = (uint8_t)s->to;   e->to[1]   = (uint8_t)(s->to >> 8);
 }
 
-/* Looks through the scripts of the menu. 0 when the page can fill the TV; g_found.square says whether the button can switch, too. */
+static void
+add_place(place_t *list, int *count, int pattern, uint64_t at, int when) {
+  place_t *p = &list[(*count)++];
+  number_edit(&p->e, &g_pattern[pattern], at);
+  p->pattern = (int8_t)pattern;
+  p->when = (uint8_t)when;
+}
+
+/* Looks through the scripts of the menu. 0 when the page can fill the TV; g_found.square says whether the button can switch, too. Every copy
+   of a script must fit: which one the menu uses cannot be told. */
 static int
 find_places(int pid) {
   uint64_t start = 0, end = 0;
@@ -428,9 +483,9 @@ find_places(int pid) {
   if(rc) return rc;
   uint8_t *buf = malloc(READ_BYTES);
   if(!buf) return -ENOMEM;
-  webfull_edit_t place[PLACES];
+  place_t place[PLACES_MAX];
   memset(place, 0, sizeof(place));
-  int scripts = 0, empty = 0, links = 0, sizes = 0, browsers = 0;
+  int count = 0, scripts = 0, empty = 0, links = 0, sizes = 1, both = 1, browsers = 0, toggles = 1;
   const uint64_t t0 = mono_ms();
   for(uint64_t step = (start + BUNDLE_STEP - 1) & ~(uint64_t)(BUNDLE_STEP - 1);
       step + BUNDLE_STEP <= end && empty < EMPTY_STEPS && scripts < BUNDLES_MAX; step += BUNDLE_STEP) {
@@ -446,29 +501,41 @@ find_places(int pid) {
     hits_t h;
     if((rc = search_script(pid, script, size, buf, &h)) != 0) break;
     if(h.count[WIDTH]) {                                  /* only the link script has this one */
-      links++;
-      sizes = h.count[WIDTH] == 1 && h.count[HEIGHT] == 1 && h.count[MAX_W] == 1 && h.count[MAX_H] == 1;
-      for(int s = WIDTH; s <= MAX_H; s++) number_edit(&place[L_WIDTH + s], &g_pattern[s], h.at[s]);
-      if(h.count[BOTH] == 1) number_edit(&place[L_BOTH], &g_pattern[BOTH], h.at[BOTH]);
+      if(++links > COPIES_MAX || h.count[WIDTH] != 1 || h.count[HEIGHT] != 1 || h.count[MAX_W] != 1 || h.count[MAX_H] != 1) sizes = 0;
+      else {
+        for(int s = WIDTH; s <= MAX_H; s++) add_place(place, &count, s, h.at[s], s <= HEIGHT ? TEMPORARY : ALWAYS);
+        if(h.count[BOTH] == 1) add_place(place, &count, BOTH, h.at[BOTH], FOR_SQUARE);
+        else both = 0;
+      }
     }
     if(h.toggles) {                                       /* and only the browser script this one */
-      browsers++;
-      if(h.toggles == 1 && h.count[MAX_W] == 1 && h.count[MAX_H] == 1 &&
-         toggle_edit(pid, script, size, h.toggle, buf, &place[B_TOGGLE]) == 0) {
-        number_edit(&place[B_MAX_W], &g_pattern[MAX_W], h.at[MAX_W]);
-        number_edit(&place[B_MAX_H], &g_pattern[MAX_H], h.at[MAX_H]);
+      place_t *t = &place[count];
+      if(++browsers > COPIES_MAX || h.toggles != 1 || h.count[MAX_W] != 1 || h.count[MAX_H] != 1 ||
+         toggle_edit(pid, script, size, h.toggle, buf, &t->e) != 0)
+        toggles = 0;
+      else {
+        t->pattern = -1;
+        t->when = FOR_SQUARE;
+        count++;
+        add_place(place, &count, MAX_W, h.at[MAX_W], FOR_SQUARE);
+        add_place(place, &count, MAX_H, h.at[MAX_H], FOR_SQUARE);
       }
     }
   }
   free(buf);
-  if(rc == 0 && (links != 1 || !sizes)) rc = -ENOTSUP;
-  const int square = rc == 0 && browsers == 1 && place[L_BOTH].at && place[B_MAX_W].at;
-  SAY("Vollbild im Browser: %d Skripte des Menüs in %llu ms durchsucht, Fenstergröße %s, Quadrat-Taste %s.", scripts,   /* nicht übersetzt */
-             (unsigned long long)(mono_ms() - t0), rc == 0 ? "gefunden" : "nicht gefunden", square ? "gefunden" : "nicht gefunden");
+  if(rc == 0 && (!links || !sizes)) rc = -ENOTSUP;
+  /* without a copy of the card's script now, it is enough that this menu had one that could be changed: it loads it with the card */
+  const int square = rc == 0 && both && toggles && (browsers || g_square_pid == pid);
+  SAY("Vollbild im Browser: %d Skripte des Menüs in %llu ms durchsucht (Fensterlink %d, Browserkarte %d), Fenstergröße %s, Quadrat-Taste %s.",   /* nicht übersetzt */
+      scripts, (unsigned long long)(mono_ms() - t0), links, browsers, rc == 0 ? "gefunden" : "nicht gefunden", square ? "gefunden" : "nicht gefunden");
   if(rc) return rc;
   memcpy(g_found.place, place, sizeof(place));
+  g_found.count = count;
+  g_found.links = links;
+  g_found.browsers = browsers;
   g_found.square = square;
   g_found.pid = pid;
+  if(square && browsers) g_square_pid = pid;
   return 0;
 }
 
@@ -477,33 +544,34 @@ find_places(int pid) {
 
 /* Reads the place with everything around it: an address that the menu uses for something else by now is never written. now: its bytes. */
 static int
-place_now(int i, uint8_t *now) {
+place_now(const place_t *p, uint8_t *now) {
   uint8_t c[TOGGLE_SIZE];
-  const webfull_edit_t *e = &g_found.place[i];
-  const pattern_t *s = i == B_TOGGLE ? NULL : &g_pattern[g_place_pattern[i]];
+  const pattern_t *s = p->pattern < 0 ? NULL : &g_pattern[p->pattern];
   const unsigned at = s ? s->at : 0, size = s ? s->size : TOGGLE_SIZE;
-  int rc = webfull_menu_read(g_found.pid, e->at - at, c, size);
+  int rc = webfull_menu_read(g_found.pid, p->e.at - at, c, size);
   if(rc) return rc;
   if(s ? !pattern_fits(s, c) : !toggle_fits(c)) return -ESTALE;
-  memcpy(now, c + at, e->len);
-  return memcmp(now, e->from, e->len) && memcmp(now, e->to, e->len) ? -ESTALE : 0;
+  memcpy(now, c + at, p->e.len);
+  return memcmp(now, p->e.from, p->e.len) && memcmp(now, p->e.to, p->e.len) ? -ESTALE : 0;
 }
 
-/* Brings the menu into the state wanted: the sizes a link opens with (large when full), and unless only_sizes everything else changed. */
+/* Brings the menu into the state wanted: the sizes a link opens with (large when full), and unless only_sizes everything else changed. How
+   many places were written, or below 0. */
 static int
 set_places(int full, int only_sizes) {
-  webfull_edit_t list[PLACES];
+  webfull_edit_t list[PLACES_MAX];
   uint8_t now[sizeof(list[0].from)];
   int count = 0, rc;
-  for(int i = 0; i < PLACES; i++) {
-    if((only_sizes && !TEMPORARY(i)) || (FOR_SQUARE(i) && !g_found.square)) continue;
-    const webfull_edit_t *e = &g_found.place[i];
-    const uint8_t *want = TEMPORARY(i) && !full ? e->from : e->to;
-    if((rc = place_now(i, now)) != 0) return rc;
-    if(!memcmp(now, want, e->len)) continue;
-    list[count] = *e;
-    memcpy(list[count].from, now, e->len);
-    memcpy(list[count].to, want, e->len);
+  for(int i = 0; i < g_found.count; i++) {
+    const place_t *p = &g_found.place[i];
+    if((only_sizes && p->when != TEMPORARY) || (p->when == FOR_SQUARE && !g_found.square)) continue;
+    const uint8_t *want = p->when == TEMPORARY && !full ? p->e.from : p->e.to;
+    if((rc = place_now(p, now)) == -ESTALE && only_sizes) continue;      /* that copy was loaded anew or is gone: as delivered */
+    if(rc) return rc;
+    if(!memcmp(now, want, p->e.len)) continue;
+    list[count] = p->e;
+    memcpy(list[count].from, now, p->e.len);
+    memcpy(list[count].to, want, p->e.len);
     count++;
   }
   if(full) g_large = 1;
@@ -513,7 +581,7 @@ set_places(int full, int only_sizes) {
     if((rc = webfull_menu_read(g_found.pid, list[i].at, now, list[i].len)) != 0) return rc;
     if(memcmp(now, list[i].to, list[i].len)) return -EIO;
   }
-  return 0;
+  return count;
 }
 
 /* The sizes a link opens with as delivered again. Other links of the menu would open too large otherwise, so it is tried for a while. */
@@ -530,7 +598,7 @@ put_sizes_back(void) {
       if(rc == 0) rc = set_places(0, 1);
       release_identity();
     }
-    if(rc == 0 || (rc == -ESTALE && i > 1)) return 0;                        /* the menu has loaded its scripts anew, as delivered */
+    if(rc >= 0) return 0;
     if(closing && i) break;
     usleep(closing ? 20 * 1000 : BACK_PAUSE_MS * 1000);
   }
@@ -538,20 +606,44 @@ put_sizes_back(void) {
   return rc;
 }
 
-/* Under the lock: the places found and changed as the page needs them. */
+/* Under the lock: the places found and changed as the page needs them. Searched anew for every opening (0.2 s on the Slim): what was
+   found the last time may be a copy that the menu does not use any more. */
 static int
 prepare_locked(int pid, int full) {
   int rc = webfull_identity(WEBFULL_READER);
   if(rc) return rc;
-  for(int again = g_found.pid == pid;; again = 0) {
-    if(!again && (rc = find_places(pid)) != 0) return rc;
+  for(int tries = 0;; tries++) {
+    if((rc = find_places(pid)) != 0) return rc;
     if(!full && !g_found.square) {
       (void)set_places(0, 1);                             /* nothing is written unless an earlier run left the sizes large */
       return -ENOTSUP;                                    /* nothing to gain over the console's own way to open the browser */
     }
     rc = set_places(full, 0);
-    if(rc != -ESTALE || !again) return rc;                /* -ESTALE: the menu has loaded its scripts anew */
+    if(rc != -ESTALE || tries) return rc < 0 ? rc : 0;    /* -ESTALE: the menu loaded a script anew between the search and the change */
   }
+}
+
+/* Once the page is open: the card's script as the menu has it now. If it loaded it anew with the card, its square button is the console's own
+   (to a small card, the title bar stays away); the search finds that copy too, and what is not changed yet is changed. How many places were
+   written, or below 0. */
+static int
+square_again(void) {
+  int rc = 0;
+  for(int i = 0; i < 3; i++) {
+    if(__atomic_load_n(&g_closing, __ATOMIC_ACQUIRE)) return -ECANCELED;
+    const int pid = webfull_menu_pid();
+    if(pid >= 0 && pid != g_found.pid) return 0;                             /* another menu: it is changed at the next opening */
+    if(pid < 0) rc = -EAGAIN;
+    else if((rc = webfull_lock(LOCK_WAIT_MS)) == 0) {
+      rc = webfull_identity(WEBFULL_READER);
+      if(rc == 0) rc = find_places(pid);
+      if(rc == 0) rc = g_found.square ? set_places(0, 0) : -ENOTSUP;
+      release_identity();
+    }
+    if(rc >= 0 || rc == -ENOTSUP) return rc;
+    usleep(BACK_PAUSE_MS * 1000);
+  }
+  return rc;
 }
 
 static int
@@ -597,7 +689,7 @@ open_link(const char *url, int full, int square) {
   return webfull_open_link(uri) == 0 ? 0 : -ECONNREFUSED;
 }
 
-/* Waits for the page, then puts the sizes back. Without a page (arg) only the latter. */
+/* Waits for the page, then puts the sizes back and looks at the card's script once more. Without a page (arg) only the sizes. */
 static void *
 back_thread(void *arg) {
   int waited = 0;
@@ -610,10 +702,14 @@ back_thread(void *arg) {
     usleep(50 * 1000);
     waited += 50;
   }
-  const int seen = __atomic_load_n(&g_seen, __ATOMIC_ACQUIRE);
-  const int rc = put_sizes_back();
-  if(seen) SAY("Vollbild im Browser: Seite nach %d ms geöffnet, Fenstergröße zurückgestellt (%d).", waited, rc);   /* nicht übersetzt */
-  else SAY("Vollbild im Browser: Die Seite hat sich nach %d ms noch nicht gemeldet, Fenstergröße zurückgestellt (%d).", waited, rc);   /* nicht übersetzt */
+  const int seen = __atomic_load_n(&g_seen, __ATOMIC_ACQUIRE), large = g_large, square = g_found.square;
+  const int rc = large ? put_sizes_back() : 0;
+  if(large && seen) SAY("Vollbild im Browser: Seite nach %d ms geöffnet, Fenstergröße zurückgestellt (%d).", waited, rc);   /* nicht übersetzt */
+  else if(large) SAY("Vollbild im Browser: Die Seite hat sich nach %d ms noch nicht gemeldet, Fenstergröße zurückgestellt (%d).", waited, rc);   /* nicht übersetzt */
+  if(seen && square) {
+    const int again = square_again();
+    SAY("Vollbild im Browser: Quadrat-Taste nach dem Öffnen geprüft, Browserkarte %d, %d Stellen neu umgestellt.", g_found.browsers, again);   /* nicht übersetzt */
+  }
   __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE);
   return NULL;
 }
@@ -628,7 +724,8 @@ webfull_open(const char *url, unsigned long long token, int full) {
   int rc = prepare(full);
   if(rc == 0) rc = open_link(url, full, g_found.square);
   if(rc) SAY("Vollbild im Browser: Das Menü der Konsole ließ sich nicht umstellen (%d).", rc);   /* nicht übersetzt */
-  if(!g_large) {
+  /* afterwards: sizes to put back, or a page with the square button whose card is looked at once it is open */
+  if(!g_large && (rc || !g_found.square)) {
     __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE);
     return rc;
   }
@@ -693,6 +790,7 @@ void
 webfull_test_reset(void) {
   webfull_test_wait();
   memset(&g_found, 0, sizeof(g_found));
+  g_square_pid = 0;
   g_closing = g_no_attach = g_seen = 0;
   g_token = 0;
 }
