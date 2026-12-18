@@ -13,7 +13,7 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 ### Fixed
 
 - PS5 browser: when the page was opened again without restarting the formatter, the □ button sometimes behaved like the console's own button: first to the normal size without the title bar, then to a small card. The console's menu reloads the browser card from time to time, and the formatter kept changing the old copy. It now searches again at every opening and once more after the page has opened, and changes every copy it finds.
-- After rest mode the formatter no longer accepted any connections but kept running in the background. The home screen tile then started a second one. It now opens its port again. If another formatter has taken over in the meantime, it ends itself.
+- After rest mode the formatter no longer accepted any connections but kept running in the background. The home screen tile then started a second one. It now checks its port right after waking up and opens it again. If another formatter has taken over in the meantime, it ends itself and notes this in the diagnosis report.
 
 ## [2.6.83] – 2026-12-18
 

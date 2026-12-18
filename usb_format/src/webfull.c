@@ -88,8 +88,11 @@ webfull_report(char *out, size_t n) {
 #define READ_BYTES       (256u * 1024u)
 #define READ_OVERLAP     128u                /* more than the longest pattern */
 #ifndef PAGE_WAIT_MS
-#define PAGE_WAIT_MS     8000                /* the page asks for itself after 0.85 s (measured) */
+#define PAGE_WAIT_MS     8000                /* the page asks for itself after 0.5 to 0.85 s (measured) */
 #endif
+/* In the window nothing is large that must go back, only the card is looked at once more: no reason to hold up the next opening, a job or the
+   button in the header for long when the page does not come (the card closed at once) */
+#define WINDOW_WAIT_MS   (PAGE_WAIT_MS < 3000 ? PAGE_WAIT_MS : 3000)
 #ifndef STOP_WAIT_MS
 #define STOP_WAIT_MS     2000                /* the menu stands still within a few ms of being asked */
 #define STOP_LATE_MS     30000               /* if not: so long it is still waited for, only to let it go again */
@@ -172,7 +175,7 @@ static const uint8_t g_toggle_same[][3] = {             /* new place, old place,
    card: at the same place, or at another one while the old copy stays in its memory (Slim, FW 12.00, 18.12.2026: the second opening after a
    start of the app had the console's own square button again). So every opening searches anew, every copy found is changed, and once the
    page is open the search is made once more. */
-#define COPIES_MAX 4
+#define COPIES_MAX 8                         /* more: it cannot be told which one is used, nothing is changed */
 #define PLACES_MAX (COPIES_MAX * 8)
 enum { TEMPORARY, ALWAYS, FOR_SQUARE };      /* when a place is changed: while a page opens large, always, only with the square button */
 typedef struct {
@@ -628,11 +631,12 @@ prepare_locked(int pid, int full) {
    written, or below 0. */
 static int
 square_again(void) {
+  const int menu = g_found.pid;                                              /* a failed search sets g_found.pid to 0 */
   int rc = 0;
   for(int i = 0; i < 3; i++) {
     if(__atomic_load_n(&g_closing, __ATOMIC_ACQUIRE)) return -ECANCELED;
     const int pid = webfull_menu_pid();
-    if(pid >= 0 && pid != g_found.pid) return 0;                             /* another menu: it is changed at the next opening */
+    if(pid >= 0 && pid != menu) return 0;                                    /* another menu: it is changed at the next opening */
     if(pid < 0) rc = -EAGAIN;
     else if((rc = webfull_lock(LOCK_WAIT_MS)) == 0) {
       rc = webfull_identity(WEBFULL_READER);
@@ -698,7 +702,8 @@ back_thread(void *arg) {
     __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE);
     return NULL;
   }
-  while(!__atomic_load_n(&g_seen, __ATOMIC_ACQUIRE) && !__atomic_load_n(&g_closing, __ATOMIC_ACQUIRE) && waited < PAGE_WAIT_MS) {
+  const int limit = g_large ? PAGE_WAIT_MS : WINDOW_WAIT_MS;
+  while(!__atomic_load_n(&g_seen, __ATOMIC_ACQUIRE) && !__atomic_load_n(&g_closing, __ATOMIC_ACQUIRE) && waited < limit) {
     usleep(50 * 1000);
     waited += 50;
   }

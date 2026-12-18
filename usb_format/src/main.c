@@ -24,6 +24,9 @@
 #include "webfull.h"
 
 #define ENDS_LOG_MAX (16 * 1024)
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
 
 static void stamp(time_t t, char *out, size_t n) {
     struct tm tm;
@@ -101,6 +104,8 @@ static void note_last_end(void) {
 /* <datenordner>/running: liegt da, solange der Formatierer läuft (Startzeit, Version, Startzeit der PS5,
  * Prozessnummer). Ist sein Port zu und die Datei noch da, beendet er sich gerade oder ist abgestürzt - quit.log sagt,
  * welches (tools/ps5_deploy.py status); beim nächsten Start hält note_last_end() fest, wie er endete. */
+static char g_started[32];   /* Startzeit dieses Laufs, wie in running */
+
 static void mark_running(int on) {
     char path[256];
     snprintf(path, sizeof(path), "%s/running", plat_data_dir());
@@ -110,9 +115,23 @@ static void mark_running(int on) {
     if (!f) return;
     char when[32];
     stamp(time(NULL), when, sizeof(when));
+    snprintf(g_started, sizeof(g_started), "%s", when);
     long long boot = plat_boot_time();
     if (boot) fprintf(f, "%s  %s  boot %lld  pid %ld\n", when, USBFMT_VERSION, boot, (long)getpid());
     else fprintf(f, "%s  %s  pid %ld\n", when, USBFMT_VERSION, (long)getpid());
+    fclose(f);
+}
+
+/* Ein anderer Formatierer hat übernommen, während dieser nach dem Ruhemodus taub war. Der hat beim Start "crashed or killed" nach
+ * ends.log geschrieben - dieser Lauf lief aber noch und endet erst jetzt, von selbst: dazuschreiben. */
+static void note_gave_way(void) {
+    char path[256], now[32];
+    snprintf(path, sizeof(path), "%s/ends.log", plat_data_dir());
+    stamp(time(NULL), now, sizeof(now));
+    FILE *f = fopen(path, "a");
+    if (!f) return;
+    fprintf(f, "%s  %s  ended: still running, gave way to the newer start (port lost in rest mode)  (noticed %s)\n",
+            g_started[0] ? g_started : "?", USBFMT_VERSION, now);
     fclose(f);
 }
 
@@ -138,7 +157,8 @@ static int port_owner(int port) {
     static const char req[] = "GET /api/info HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
     char buf[2048];
     size_t got = 0;
-    if (send(s, req, sizeof(req) - 1, 0) == (ssize_t)(sizeof(req) - 1)) {
+    /* MSG_NOSIGNAL: läuft gerade ein Auftrag, kann savemnt.c SIGPIPE kurz wieder scharf geschaltet haben (reopen_listener) */
+    if (send(s, req, sizeof(req) - 1, MSG_NOSIGNAL) == (ssize_t)(sizeof(req) - 1)) {
         ssize_t r;
         while (got + 1 < sizeof(buf) && (r = recv(s, buf + got, sizeof(buf) - 1 - got, 0)) > 0) got += (size_t)r;
     }
@@ -187,23 +207,43 @@ static int listen_somewhere(char *msg, size_t n) {
  * lief er taub weiter, und die Kachel startete einen zweiten (Slim, 18.12.2026). Am liebsten wieder derselbe Port. Läuft
  * inzwischen ein anderer Formatierer, endet dieser hier: -1. Mitten in einem Auftrag erst, wenn der fertig ist. */
 static volatile sig_atomic_t g_stopped;
+static int g_gave_way;   /* reopen_listener hat einem anderen Formatierer Platz gemacht: "running" gehört ihm */
 static int reopen_listener(void) {
+    int err = 0;   /* warum sich der Port zuletzt nicht öffnen ließ (errno von server_socket) */
     for (int round = 0; !g_stopped; round++) {
         int other = 0;
         for (int port = SERVER_PORT; port <= SERVER_PORT_LAST && !other; port++) other = port_owner(port) > 0;
+        if (!other) {
+            /* Wie listen_somewhere: Lässt sich der Port nicht binden, erst fragen, wer ihn hat. Ein Formatierer, der ihn eben
+             * genommen hat (die Kachel startete ihn, während dieser taub war), zählt wie oben. Ausweichen nur vor einem fremden
+             * Programm - sonst liefen zwei Formatierer nebeneinander, auf 8190 und 8191, an denselben Laufwerken. */
+            int s = server_socket(server_port);
+            if (s >= 0) return s;
+            err = errno;
+            const int who = port_owner(server_port);
+            if (who > 0) other = 1;
+            else if (who < 0) {
+                for (int port = SERVER_PORT; port <= SERVER_PORT_LAST && !other; port++) {
+                    if (port == server_port || port_owner(port) != 0 || (s = server_socket(port)) < 0) continue;
+                    for (int p = SERVER_PORT; p <= SERVER_PORT_LAST && !other; p++)   /* derweil einer gestartet? */
+                        other = p != port && port_owner(p) > 0;
+                    if (!other) {
+                        server_port = port;
+                        return s;
+                    }
+                    close(s);
+                }
+            }
+        }
         if (other && !server_job_running()) {
             printf("[usbfmt] %s\n", "Ein anderer Formatierer hat inzwischen übernommen - dieser endet.");   /* nicht übersetzt */
             fflush(stdout);
+            g_gave_way = 1;
             return -1;
         }
-        if (!other) {
-            int s = server_socket(server_port);
-            for (int port = SERVER_PORT; s < 0 && port <= SERVER_PORT_LAST; port++)
-                if (port != server_port && port_owner(port) == 0 && (s = server_socket(port)) >= 0) server_port = port;
-            if (s >= 0) return s;
-        }
         if (round % 30 == 0) {
-            printf("[usbfmt] Port %d lässt sich noch nicht wieder öffnen (%d) - neuer Versuch\n", server_port, errno);   /* nicht übersetzt */
+            if (other) printf("[usbfmt] Ein anderer Formatierer hat übernommen - dieser endet, sobald sein Auftrag fertig ist\n");   /* nicht übersetzt */
+            else printf("[usbfmt] Port %d lässt sich noch nicht wieder öffnen (Fehler %d) - neuer Versuch\n", server_port, err);   /* nicht übersetzt */
             fflush(stdout);
         }
         sleep(1);
@@ -269,7 +309,10 @@ int main(void) {
      * musste, ein Wurzelverzeichnis ohne eigenen Verweis. Das dauert Sekunden; hängt der Dienst, geht es nach 30 s trotzdem weiter */
     (void)plat_identity_hold(30 * 1000);
     if (g_stopped) return 0; /* von außen beendet: "running" bleibt liegen, der nächste Start hält es fest (note_last_end) */
-    if (replaced) return 0;  /* "running" gehört jetzt dem anderen Formatierer */
+    if (replaced || g_gave_way) {   /* "running" gehört jetzt dem anderen Formatierer - auch wenn derweil /api/quit kam */
+        note_gave_way();
+        return 0;
+    }
     mark_running(0);
     server_quit_message(msg, sizeof(msg));
     plat_notify(msg);

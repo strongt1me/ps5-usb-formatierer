@@ -37,10 +37,12 @@ static uint8_t *g_w, *g_h;                     /* the two sizes in the played me
 int webfull_menu_pid(void) { return g_pid; }
 int webfull_menu_heap(int pid, uint64_t *s, uint64_t *e) { (void)pid; CHECK(g_locked == 1 && g_who == OWN); *s = BASE + 0x3000; *e = BASE + STEP * STEPS; return 0; }
 
+static int g_read_fails;                       /* so many reads fail from now on (the menu frees or loads memory meanwhile) */
 int
 webfull_menu_read(int pid, uint64_t at, void *out, size_t len) {
   g_reads++;
   CHECK(g_locked == 1 && g_who == READER);
+  if(g_read_fails > 0) { g_read_fails--; return -EIO; }
   if(pid != g_pid || at < BASE || at + len > BASE + (uint64_t)STEP * STEPS) return -EFAULT;
   memcpy(out, g_mem + (at - BASE), len);
   return 0;
@@ -220,7 +222,7 @@ menu_fresh(void) {
   browser_script(9, 0x4000);
   memcpy(g_before, g_mem, (size_t)STEP * STEPS);
   g_change_rc = g_link_rc = g_changes = g_reads = g_links = g_lock_rc = g_switches = 0;
-  g_held = g_firsts = g_stop_after = g_detach_fails = g_continue_fails = g_write_fails = 0;
+  g_held = g_firsts = g_stop_after = g_detach_fails = g_continue_fails = g_write_fails = g_read_fails = 0;
   g_uri[0] = 0;
   g_link_w = g_link_h = 0;
   g_on_link = NULL;
@@ -528,6 +530,18 @@ main(int argc, char **argv) {
     square(g_mem + 9 * STEP + 0x4080, g_before + (g_toggle - g_mem), g_toggle);
     CLEAN();
   }
+
+  /* the search once the page is open fails the first time (the menu was busy with the card): it is made again */
+  menu_fresh();
+  CHECK(webfull_open("http://127.0.0.1:8190/?t=61", 61, 0) == 0);
+  page(61);
+  g_on_link = reload_here;
+  CHECK(webfull_open("http://127.0.0.1:8190/?t=62", 62, 0) == 0 && !memcmp(g_toggle, g_before + (g_toggle - g_mem), 121));
+  g_read_fails = 1;
+  page(62);
+  CHECK(g_read_fails == 0 && toggle_done());
+  g_on_link = NULL;
+  CLEAN();
 
   /* ... at another place, while the old copy stays: both are changed, the one in use too */
   menu_fresh();

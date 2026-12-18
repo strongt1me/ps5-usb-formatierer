@@ -8210,54 +8210,97 @@ int server_job_running(void) {
 }
 
 /* Nimmt der Socket noch Verbindungen an? Nach einem Netzwerkwechsel verwirft die PS5 wartende Sockets, ohne dass poll() etwas
- * meldet (so beobachtet im Cooling Center). Abgewiesen an der eigenen Adresse heißt: weg. Zeitüberschreitung oder ein anderer
- * Fehler sagt nichts darüber. Die Verbindung schließt gleich wieder, handle() liest eine leere Anfrage und verwirft sie. */
-static int listener_refused(int s) {
+ * meldet (so beobachtet im Cooling Center). Fehler, wenn er weg ist, sonst 0:
+ *  - abgewiesen an der eigenen Adresse: Niemand lauscht dort mehr (ECONNREFUSED).
+ *  - angenommen, aber nicht von diesem Socket: Den Port hat inzwischen ein anderer, etwa ein von der Kachel gestarteter zweiter
+ *    Formatierer (EADDRINUSE). Ohne diese Probe liefe dieser hier für immer taub weiter.
+ * Zeitüberschreitung oder ein anderer Fehler sagt nichts darüber. Eine angenommene Verbindung schließt gleich wieder, handle()
+ * liest eine leere Anfrage und verwirft sie. */
+static int listener_lost(int s) {
     struct sockaddr_in sa;
     socklen_t sl = sizeof(sa);
-    if (getsockname(s, (struct sockaddr *)&sa, &sl) != 0 || sa.sin_family != AF_INET) return 0;
+    /* den Port sagt der Socket selbst; einer, den die PS5 verworfen hat, vielleicht nicht mehr: dann der zuletzt geöffnete */
+    if (getsockname(s, (struct sockaddr *)&sa, &sl) != 0 || sa.sin_family != AF_INET || !sa.sin_port) {
+        memset(&sa, 0, sizeof(sa));
+        sa.sin_family = AF_INET;
+        sa.sin_port = htons((uint16_t)server_port);
+    }
     if (sa.sin_addr.s_addr == htonl(INADDR_ANY)) sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     const int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return 0;
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
-    int refused = 0;
-    if (connect(fd, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
-        if (errno == ECONNREFUSED) refused = 1;
-        else if (errno == EINPROGRESS) {
-            struct pollfd pfd = {fd, POLLOUT, 0};
-            int err = 0;
-            socklen_t el = sizeof(err);
-            if (poll(&pfd, 1, 2000) == 1 && getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &el) == 0) refused = err == ECONNREFUSED;
+    int lost = 0, made = connect(fd, (struct sockaddr *)&sa, sizeof(sa)) == 0;
+    if (!made && errno == ECONNREFUSED) lost = ECONNREFUSED;
+    else if (!made && errno == EINPROGRESS) {
+        struct pollfd pfd = {fd, POLLOUT, 0};
+        int err = 0;
+        socklen_t el = sizeof(err);
+        if (poll(&pfd, 1, 2000) == 1 && getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &el) == 0) {
+            if (err == ECONNREFUSED) lost = ECONNREFUSED;
+            made = err == 0;
         }
     }
+    if (made) {   /* über die eigene Adresse geht sie sofort durch: kommt sie hier nicht an, hat sie ein anderer */
+        struct pollfd pfd = {s, POLLIN, 0};
+        if (poll(&pfd, 1, 1000) == 0) lost = EADDRINUSE;
+    }
     close(fd);
-    return refused;
+    return lost;
 }
 
-/* Test (Host): USBFMT_DROP_LISTENER=<ms>[:<ms>] - nach der ersten Zeit fällt der Socket weg wie auf der PS5 im Ruhemodus, und
- * neu geöffnet wird erst nach der zweiten (so lange könnte ein anderer Formatierer den Port nehmen) */
+static long long wall_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static long long mono_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+/* Test (Host): USBFMT_DROP_LISTENER=[still:]<ms>[:<ms>] - nach der ersten Zeit fällt der Socket weg wie auf der PS5 im Ruhemodus,
+ * und neu geöffnet wird erst nach der zweiten (so lange könnte ein anderer Formatierer den Port nehmen). Mit "still:" merkt poll()
+ * nichts davon: An seine Stelle tritt ein UDP-Socket am selben Port, und nur die Probe (listener_lost) findet es heraus. */
 static long drop_after = -1, drop_hold;
+static int drop_still;
 
 int server_serve(int s, int (*reopen)(void)) {
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, CONN_STACK);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-    if (getenv("USBFMT_DROP_LISTENER")) {
+#ifdef USBFMT_HOST
+    const char *drop = getenv("USBFMT_DROP_LISTENER");
+#else
+    const char *drop = NULL;   /* nur im Test */
+#endif
+    if (drop) {
         char *e;
-        drop_after = strtol(getenv("USBFMT_DROP_LISTENER"), &e, 10);
+        if ((drop_still = !strncmp(drop, "still:", 6))) drop += 6;
+        drop_after = strtol(drop, &e, 10);
         drop_hold = *e == ':' ? strtol(e + 1, NULL, 10) : 0;
     }
-    struct timespec t0;
-    clock_gettime(CLOCK_MONOTONIC, &t0);
+    const long long t0 = mono_ms();
+    long long last_wall = wall_ms(), last_mono = t0;
     int idle = 0, replaced = 0;
     while (!__atomic_load_n(&quit_requested, __ATOMIC_RELAXED)) {
-        if (drop_after >= 0) {
-            struct timespec now;
-            clock_gettime(CLOCK_MONOTONIC, &now);
-            if ((now.tv_sec - t0.tv_sec) * 1000 + (now.tv_nsec - t0.tv_nsec) / 1000000 >= drop_after) {
-                shutdown(s, SHUT_RDWR);
-                drop_after = -1;
+        const long long now_mono = mono_ms(), now_wall = wall_ms();
+        /* Die Wanduhr läuft im Ruhemodus weiter, die monotone nicht (wie im Cooling Center): danach gleich nachsehen, ob der Socket
+         * noch da ist, nicht erst nach 10 s - sonst startet die Kachel derweil einen zweiten Formatierer */
+        if ((now_wall - last_wall) - (now_mono - last_mono) > 4000) idle = 20;
+        last_wall = now_wall;
+        last_mono = now_mono;
+        if (drop_after >= 0 && now_mono - t0 >= drop_after) {
+            drop_after = -1;
+            if (!drop_still) shutdown(s, SHUT_RDWR);
+            else {
+                struct sockaddr_in sa;
+                socklen_t sl = sizeof(sa);
+                const int u = socket(AF_INET, SOCK_DGRAM, 0);
+                if (u >= 0 && getsockname(s, (struct sockaddr *)&sa, &sl) == 0 && bind(u, (struct sockaddr *)&sa, sl) == 0) dup2(u, s);
+                if (u >= 0) close(u);
             }
         }
         /* mit Zeitlimit warten, damit "Beenden" (aus einem Verbindungs-Thread) sofort wirkt */
@@ -8271,7 +8314,7 @@ int server_serve(int s, int (*reopen)(void)) {
         else if (pr == 0) {
             if (++idle >= 20) {   /* alle 10 s ohne Anfrage: nimmt der Socket überhaupt noch an? */
                 idle = 0;
-                if (listener_refused(s)) lost = ECONNREFUSED;
+                lost = listener_lost(s);
             }
         } else if (!(pfd.revents & POLLIN)) lost = EPIPE;   /* nur POLLERR, POLLHUP oder POLLNVAL */
         else if ((c = accept(s, (struct sockaddr *)&peer, &plen)) < 0) {
@@ -8295,6 +8338,8 @@ int server_serve(int s, int (*reopen)(void)) {
             printf("[usbfmt] wieder bereit auf Port %d\n", server_port);   /* nicht übersetzt */
             fflush(stdout);
             idle = 0;
+            last_wall = wall_ms();
+            last_mono = mono_ms();
             continue;
         }
         if (c < 0) continue;

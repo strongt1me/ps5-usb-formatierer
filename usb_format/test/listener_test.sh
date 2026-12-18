@@ -50,8 +50,60 @@ chk "der erste endet ohne Fehler" "$?" 0
 chk "der erste sagt, warum" "$(grep -c "Ein anderer Formatierer hat inzwischen übernommen" "$W/b.log")" 1
 chk "der zweite antwortet weiter" "$(code $P)" 200
 chk "running gehört dem zweiten" "$(grep -o 'pid [0-9]*' "$W/data/running")" "pid $C"
+chk "ends.log: der erste lief noch" "$(grep -c "still running, gave way to the newer start" "$W/data/ends.log")" 1
 kill -TERM $C
 wait $C 2>/dev/null
+
+# 3. Still weg (poll meldet nichts, wie im Cooling Center beobachtet): Die Probe im Leerlauf findet es, derselbe Port wieder
+rm -f "$W/data/running"
+USBFMT_DROP_LISTENER=still:1000 "$W/srv" >"$W/d.log" 2>&1 &
+D=$!
+PIDS="$D"
+up $P
+sleep 1.5
+chk "still weg: Port zu" "$(code $P)" 000
+for _ in $(seq 140); do grep -q "wieder bereit auf Port $P" "$W/d.log" && break; sleep 0.1; done
+chk "still weg: innerhalb von 14 s bemerkt" "$(grep -c "nimmt keine Verbindungen mehr an (Fehler $(python3 -c 'import errno; print(errno.ECONNREFUSED)'))" "$W/d.log")" 1
+chk "still weg: wieder erreichbar" "$(code $P)" 200
+kill -TERM $D
+wait $D 2>/dev/null
+
+# 4. Still weg, und ein zweiter Formatierer nimmt den Port: Die Probe kommt bei ihm an statt hier - der erste endet trotzdem
+rm -f "$W/data/running"
+USBFMT_DROP_LISTENER=still:1000 "$W/srv" >"$W/e.log" 2>&1 &
+E=$!
+PIDS="$E"
+up $P
+sleep 1.5
+"$W/srv" >"$W/f.log" 2>&1 &
+F=$!
+PIDS="$E $F"
+up $P
+chk "still weg, zweiter übernimmt den Port" "$(code $P)" 200
+for _ in $(seq 160); do kill -0 $E 2>/dev/null || break; sleep 0.1; done
+chk "der stille erste ist beendet" "$(kill -0 $E 2>/dev/null && echo läuft || echo beendet)" beendet
+chk "er erkannte den fremden Besitzer" "$(grep -c "nimmt keine Verbindungen mehr an (Fehler $(python3 -c 'import errno; print(errno.EADDRINUSE)'))" "$W/e.log")" 1
+chk "der zweite antwortet weiter" "$(code $P)" 200
+kill -TERM $F
+wait $F 2>/dev/null
+
+# 5. Während der Socket weg ist, nimmt ein fremdes, stummes Programm den Port: ausweichen auf den nächsten, kein Ende
+rm -f "$W/data/running"
+USBFMT_DROP_LISTENER=1000:3000 "$W/srv" >"$W/g.log" 2>&1 &
+G=$!
+PIDS="$G"
+up $P
+sleep 1.6
+python3 -c "import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(('0.0.0.0', $P)); s.listen(8); time.sleep(40)" &
+X=$!
+PIDS="$G $X"
+for _ in $(seq 250); do grep -q "wieder bereit auf Port" "$W/g.log" && break; sleep 0.1; done
+chk "fremdes Programm: ausgewichen auf $((P + 1))" "$(grep -c "wieder bereit auf Port $((P + 1))" "$W/g.log")" 1
+chk "fremdes Programm: dort erreichbar" "$(code $((P + 1)))" 200
+chk "fremdes Programm: läuft weiter" "$(kill -0 $G 2>/dev/null && echo ja)" ja
+kill $X 2>/dev/null
+kill -TERM $G
+wait $G 2>/dev/null
 echo
 [ $fails -eq 0 ] && echo "Alle Tests bestanden." || echo "$fails Test(s) fehlgeschlagen."
 exit $((fails > 0))

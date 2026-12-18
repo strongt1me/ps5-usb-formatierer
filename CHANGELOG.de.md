@@ -13,7 +13,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 ### Behoben
 
 - PS5-Browser: Wurde die Seite erneut geöffnet, ohne den Formatierer neu zu starten, verhielt sich die □-Taste manchmal wie die der Konsole: erst normale Größe ohne Titelleiste, dann eine kleine Karte. Das Menü der Konsole lädt die Browserkarte ab und zu neu, und der Formatierer änderte weiter die alte Kopie. Jetzt sucht er bei jedem Öffnen neu und noch einmal, wenn die Seite offen ist, und ändert jede Kopie, die er findet.
-- Nach dem Ruhemodus nahm der Formatierer keine Verbindungen mehr an, lief aber im Hintergrund weiter. Die Kachel startete dann einen zweiten. Jetzt öffnet er seinen Port neu. Hat inzwischen ein anderer Formatierer übernommen, beendet er sich.
+- Nach dem Ruhemodus nahm der Formatierer keine Verbindungen mehr an, lief aber im Hintergrund weiter. Die Kachel startete dann einen zweiten. Jetzt prüft er seinen Port gleich nach dem Aufwachen und öffnet ihn neu. Hat inzwischen ein anderer Formatierer übernommen, beendet er sich und vermerkt das im Diagnosebericht.
 
 ## [2.6.83] – 2026-12-18
 
