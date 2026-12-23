@@ -12,7 +12,7 @@ Con test di autenticità e velocità, backup immagine, gestione dei giochi, tutt
 [![Versione](https://img.shields.io/badge/Versione-2.6.84-185fa5?style=for-the-badge)](../../releases/latest)
 [![Licenza](https://img.shields.io/badge/Licenza-GPL--3.0-6e7781?style=for-the-badge)](LICENSE)
 [![Piattaforma](https://img.shields.io/badge/Piattaforma-PS5%20%7C%20Windows%20%7C%20Linux-0070d1?style=for-the-badge)](#-download)
-[![Firmware](https://img.shields.io/badge/Firmware-1.00%20%E2%80%93%2014.22-8250df?style=for-the-badge)](#-download)
+[![Firmware](https://img.shields.io/badge/Firmware-1.00%20%E2%80%93%2014.40-8250df?style=for-the-badge)](#-download)
 [![Lingue](https://img.shields.io/badge/Lingue-DE%20%7C%20EN%20%7C%20IT%20%7C%20ES%20%7C%20FR-3b6d11?style=for-the-badge)](#-funzioni)
 
 [Funzioni](#-funzioni) · [Download](#-download) · [Avvio rapido](#-avvio-rapido) · [Schermate](#-schermate) · [Compilazione](#-compilazione) · [Licenze](#-licenze)
@@ -167,7 +167,7 @@ Tutti i file sono nell'[ultima release](../../releases/latest). Le novità di og
 | `USB-Formatierer-Guide-it.pdf`<br>(anche `-de`, `-en`, `-es`, `-fr`) | **La guida in PDF** in tutte e cinque le lingue – con la risoluzione dei problemi. |
 | `SHA256SUMS` | **Checksum di tutti i file** per controllare i download: `sha256sum -c --ignore-missing SHA256SUMS` (Windows: `certutil -hashfile <file> SHA256`). |
 
-**Requisiti:** una PS5 con jailbreak attivo ed ELF loader (firmware da 1.00 a 14.22 grazie al PS5 Payload SDK 0.50, testato con 12.00); ShadowMountPlus per il riquadro app e per eliminare i giochi. Windows 10 o 11 (64 bit); per formattare sul PC, Windows chiede una volta i diritti di amministratore. Linux (x86_64 o ARM64): per formattare, il sistema chiede la password di amministratore (pkexec/polkit); NTFS, FAT16 ed ext li scrivono gli strumenti di sistema di `ntfs-3g`, `dosfstools` ed `e2fsprogs`.
+**Requisiti:** una PS5 con jailbreak attivo ed ELF loader (firmware da 1.00 a 14.40 grazie al PS5 Payload SDK 0.52, testato con 12.00); ShadowMountPlus per il riquadro app e per eliminare i giochi. Windows 10 o 11 (64 bit); per formattare sul PC, Windows chiede una volta i diritti di amministratore. Linux (x86_64 o ARM64): per formattare, il sistema chiede la password di amministratore (pkexec/polkit); NTFS, FAT16 ed ext li scrivono gli strumenti di sistema di `ntfs-3g`, `dosfstools` ed `e2fsprogs`.
 
 ## 🚀 Avvio rapido
 
