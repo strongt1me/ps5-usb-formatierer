@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.86] – 2026-12-23
+
 ### Changed
 
 - Web page and PS5 app: after 2 minutes without any input, the page asks the formatter for its status only every 15 seconds instead of every 3. The next input asks again right away.
@@ -1100,7 +1102,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.85...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.86...HEAD
+[2.6.86]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.86
 [2.6.85]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.85
 [2.6.84]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.84
 [2.6.83]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.83

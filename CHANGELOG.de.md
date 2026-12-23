@@ -6,6 +6,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+## [2.6.86] – 2026-12-23
+
 ### Geändert
 
 - Webseite und PS5-App: Nach 2 Minuten ohne Eingabe fragt die Seite den Status des Formatierers nur noch alle 15 statt alle 3 Sekunden ab. Die nächste Eingabe fragt sofort wieder ab.
@@ -1100,7 +1102,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 - App-Starter baut die Sandbox sauber ab.
 
-[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.85...HEAD
+[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.86...HEAD
+[2.6.86]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.86
 [2.6.85]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.85
 [2.6.84]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.84
 [2.6.83]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.83
