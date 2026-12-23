@@ -32,6 +32,9 @@ typedef struct {
 } usbdev_t;
 
 int  plat_scan(usbdev_t *out, int max);
+/* Kennung des Laufwerksstands: ändert sich, sobald ein Laufwerk dazukommt, weggeht oder ein- bzw. ausgehängt wird. Fasst die
+ * Laufwerke selbst nicht an - die Weboberfläche fragt sie alle paar Sekunden mit dem Status ab. */
+uint32_t plat_drives_sig(void);
 int  plat_open_rw(const usbdev_t *d, char *err, size_t errlen);   /* fd oder -1 */
 int  plat_open_ro(const usbdev_t *d, char *err, size_t errlen);   /* nur lesen, auch eingebunden; fd oder -1 */
 

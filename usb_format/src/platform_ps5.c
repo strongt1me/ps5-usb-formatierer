@@ -482,6 +482,31 @@ static int mounts_get(struct statfs **out) {
     return 0;
 }
 
+/* FNV-1a über beide Texte; die Summe über alle Einträge hängt nicht von deren Reihenfolge ab */
+static uint32_t sig_of(const char *a, const char *b) {
+    uint32_t h = 2166136261u;
+    for (; *a; a++) h = (h ^ (unsigned char)*a) * 16777619u;
+    h = (h ^ '|') * 16777619u;
+    for (; *b; b++) h = (h ^ (unsigned char)*b) * 16777619u;
+    return h;
+}
+
+uint32_t plat_drives_sig(void) {
+    uint32_t sum = 0;
+    struct statfs *mnt = NULL;
+    int n = mounts_get(&mnt);
+    for (int i = 0; i < n; i++)
+        if (!strncmp(mnt[i].f_mntonname, "/mnt/usb", 8) || !strncmp(mnt[i].f_mntonname, "/mnt/ext", 8))
+            sum += sig_of(mnt[i].f_mntfromname, mnt[i].f_mntonname);
+    free(mnt);
+    DIR *dir = opendir("/dev");   /* auch Laufwerke, die die PS5 nicht einbindet (z. B. NTFS), samt Partitionen (da1s1) */
+    struct dirent *e;
+    while (dir && (e = readdir(dir)))
+        if (e->d_name[0] == 'd' && e->d_name[1] == 'a' && e->d_name[2] >= '0' && e->d_name[2] <= '9') sum += sig_of(e->d_name, "");
+    if (dir) closedir(dir);
+    return sum;
+}
+
 int plat_scan(usbdev_t *out, int max) {
     struct statfs *mnt = NULL;
     int nmnt = mounts_get(&mnt);

@@ -6,8 +6,13 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Webseite und PS5-App: Nach 2 Minuten ohne Eingabe fragt die Seite den Status des Formatierers nur noch alle 15 statt alle 3 Sekunden ab. Die nächste Eingabe fragt sofort wieder ab.
+
 ### Behoben
 
+- Webseite und PS5-App: Nach dem Formatieren zeigte die Seite das Laufwerk weiter als nicht eingebunden, und „Spiele kopieren …“ und „Spiele verschieben …“ fehlten. Die PS5 bindet ein Laufwerk erst einige Sekunden später wieder ein; die Seite merkt jetzt von selbst, wenn ein Laufwerk eingebunden, angesteckt oder entfernt wird, und lädt Laufwerke und Spiele neu. Beide Knöpfe sind jetzt immer zu sehen: ohne ein weiteres eingebundenes Laufwerk grau, mit einem Hinweis, was fehlt.
 - PS5: Der Startcode des PS5-Payload-SDK las beim Ende des Formatierers und seiner Werkzeuge für NTFS und ext4 aus schon freigegebenem Speicher. Sie sind jetzt mit der Korrektur aus dem Original-SDK gebaut (dazu zwei Puffer-Korrekturen, die der Formatierer nicht nutzt); der Vorabversion SDK 0.52 fehlten sie noch.
 
 ## [2.6.85] – 2026-12-23

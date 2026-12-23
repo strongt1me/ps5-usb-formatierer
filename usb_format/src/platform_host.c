@@ -32,7 +32,30 @@ void plat_throttle(void) {
     }
 }
 
+/* USBFMT_MOUNTED=1,0: pro Image, ob es als eingehängt gilt (Standard: nicht eingehängt); @datei: steht in der Datei und
+ * lässt sich im laufenden Test ändern (die PS5 bindet ein Laufwerk später ein) */
+static const char *mounted_list(char *buf, size_t n) {
+    const char *env = getenv("USBFMT_MOUNTED");
+    if (!env || env[0] != '@') return env;
+    FILE *f = fopen(env + 1, "r");
+    if (!f || !fgets(buf, (int)n, f)) buf[0] = 0;
+    if (f) fclose(f);
+    return buf;
+}
+
+uint32_t plat_drives_sig(void) {
+    usbdev_t d[16];
+    uint32_t h = 2166136261u;
+    int n = plat_scan(d, 16);
+    for (int i = 0; i < n; i++) {
+        for (const char *p = d[i].name; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+        for (const char *p = d[i].nmounts ? d[i].mounts[0].path : "-"; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+    }
+    return h;
+}
+
 int plat_scan(usbdev_t *out, int max) {
+    char mbuf[64];
     const char *env = getenv("USBFMT_IMAGES");
     char list[2048];
     int n = 0;
@@ -71,8 +94,7 @@ int plat_scan(usbdev_t *out, int max) {
             if (models) models++;
         }
         if (models) snprintf(d->model, sizeof(d->model), "%.*s", (int)strcspn(models, "|"), models);
-        /* USBFMT_MOUNTED=1,0: pro Image, ob es als eingehängt gilt (Standard: nicht eingehängt) */
-        const char *mounted = getenv("USBFMT_MOUNTED");
+        const char *mounted = mounted_list(mbuf, sizeof(mbuf));
         for (int k = 0; mounted && k < n; k++) {
             mounted = strchr(mounted, ',');
             if (mounted) mounted++;

@@ -3520,5 +3520,11 @@
   "it": "È possibile non appena l'operazione è terminata.",
   "es": "Es posible en cuanto termine la tarea.",
   "fr": "Ce sera possible dès que la tâche sera terminée."
+ },
+ "Zum Kopieren und Verschieben braucht es ein weiteres Laufwerk, das die PS5 eingebunden hat (exFAT oder FAT32).": {
+  "en": "Copying and moving need another drive that the PS5 has mounted (exFAT or FAT32).",
+  "it": "Per copiare e spostare serve un'altra unità montata dalla PS5 (exFAT o FAT32).",
+  "es": "Para copiar y mover hace falta otra unidad montada por la PS5 (exFAT o FAT32).",
+  "fr": "Pour copier et déplacer, il faut un autre lecteur monté par la PS5 (exFAT ou FAT32)."
  }
 }

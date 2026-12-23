@@ -109,11 +109,21 @@ for n in ("a", "b"):
     with open("%s/%s.img" % (W, n), "wb") as f:
         f.truncate(64 << 20)
 
-env = dict(os.environ, USBFMT_IMAGES="%s/a.img:%s/b.img" % (W, W), USBFMT_MOUNTED="1,1", USBFMT_MOUNTROOT=W + "/mnt",
+env = dict(os.environ, USBFMT_IMAGES="%s/a.img:%s/b.img" % (W, W), USBFMT_MOUNTED="@%s/mounted" % W, USBFMT_MOUNTROOT=W + "/mnt",
            USBFMT_DATA=W + "/cfg", USBFMT_FW="8.20", USBFMT_TARGET_FAT32="1", USBFMT_SAVES=W + "/home",
            USBFMT_SYSDATA=W + "/sys", USBFMT_SAVEMNT_STORE=W + "/store", USBFMT_ACCOUNTS="Alex=1122334455667788;Sam=aabbccdd00112233",
            USBFMT_INTERNAL=W + "/data/homebrew", USBFMT_INTERNAL_BASE=W + "/data")
 os.makedirs(W + "/data/homebrew", exist_ok=True)
+
+
+def mounted(v):
+    """welche Laufwerke die PS5 eingebunden hat (je Abbild 1 oder 0) - auch im laufenden Test"""
+    with open(W + "/mounted.neu", "w") as fh:
+        fh.write(v)
+    os.replace(W + "/mounted.neu", W + "/mounted")
+
+
+mounted("1,1")
 srv = subprocess.Popen([SERVER], env=env, stdout=open(W + "/log", "w"), stderr=subprocess.STDOUT)
 try:
     for _ in range(60):
@@ -641,6 +651,73 @@ try:
         check(pg.url.rstrip("/") == URL and pg.evaluate("history.length") == n0 + 1,
               "PS5-Browser: „Zurück zum Formatierer“ geht im Verlauf zurück (kein neuer Eintrag)", [pg.url, n0, pg.evaluate("history.length")])
         c4.close()
+
+        # Die PS5 bindet ein Laufwerk erst einige Sekunden nach dem Formatieren wieder ein. Die Seite muss das ohne "Aktualisieren"
+        # merken - sonst fehlt es als Ziel zum Kopieren und Verschieben (gemeldet mit 2.6.85)
+        game(W + "/data/homebrew/Intern", "PPSA00009", "Internes Spiel", "01.000.000")
+        mounted("0,0")
+        for i in range(60):
+            lib = json.load(urllib.request.urlopen(URL + "/api/library" + ("" if i else "?refresh=1")))
+            if not lib["scanning"]:
+                break
+            time.sleep(0.2)
+        c5 = browser.new_context(locale="de-DE", viewport={"width": 1100, "height": 1000}, user_agent=PS5_UA)
+        pg = c5.new_page()
+        pg.on("pageerror", lambda e: errors.append("pageerror: %s" % e))
+        asked = []
+        pg.on("request", lambda r: asked.append(r.url) if "/api/devices" in r.url else None)
+        pg.goto(URL)
+        pg.wait_for_selector("#devs .dev", timeout=15000)
+        pg.locator("#devs .dev", has_text="Interner PS5-Speicher").first.click()
+        pg.wait_for_selector("#content .game", timeout=10000)
+        copy, move = (pg.locator('#content button[data-key="%s"]' % k) for k in ("__copy", "__move"))
+        HINT = "ein weiteres Laufwerk"
+        check(copy.count() == 1 and move.count() == 1 and copy.is_disabled() and move.is_disabled() and HINT in pg.inner_text("#content"),
+              "ohne zweites Laufwerk: Kopieren und Verschieben sichtbar, aber gesperrt, mit Hinweis", pg.inner_text("#content")[-300:])
+
+        def by_itself(sel, good):
+            try:
+                pg.wait_for_selector(sel, timeout=12000)
+                check((HINT in pg.inner_text("#content")) == (":disabled" in sel), good, pg.inner_text("#content")[-300:])
+            except Exception:
+                bad(good, pg.inner_text("#content")[-300:])
+
+        pg.evaluate("""() => { const d = devices[0]; runJob("/api/speed", { device: d.name, size: d.size, ident: d.ident }); }""")
+        pg.wait_for_function("() => busy", timeout=5000)
+        pg.wait_for_function("() => !busy && !pollSettling", timeout=30000)
+        pg.wait_for_timeout(1500)   # die Seite hat ihre Abfrage gleich nach dem Auftrag hinter sich
+        mounted("1,1")              # erst jetzt bindet die PS5 die Laufwerke ein
+        by_itself('#content button[data-key="__copy"]:enabled', "nach dem Auftrag eingebunden: Kopieren und Verschieben gehen ohne „Aktualisieren“")
+        check(pg.locator("#devs .dev", has_text="eingebunden").count() >= 2, "nach dem Einbinden: Laufwerksliste zeigt „eingebunden“ von selbst",
+              pg.inner_text("#devs")[:300])
+        pg.wait_for_timeout(1000)
+        n = len(asked)
+        pg.wait_for_timeout(7000)
+        check(len(asked) == n, "ohne Änderung fragt die Seite die Laufwerke nicht laufend ab", asked[n:])
+        # ohne Eingabe seltener nachsehen, die nächste Eingabe fragt sofort
+        polls = []
+        pg.on("request", lambda r: polls.append(time.time()) if "/api/status" in r.url else None)
+        pg.wait_for_timeout(7500)
+        busy_n = len(polls)
+        pg.evaluate("() => { lastActive = Date.now() - IDLE_AFTER - 1000; lastWatch = Date.now(); }")
+        del polls[:]
+        pg.wait_for_timeout(10000)
+        idle_n = len(polls)
+        pg.wait_for_timeout(8500)
+        idle_late = len(polls)
+        pg.evaluate("() => { lastActive = Date.now() - IDLE_AFTER - 1000; lastWatch = Date.now(); }")
+        del polls[:]
+        t0 = time.time()
+        pg.mouse.move(300, 300)
+        pg.wait_for_timeout(1000)
+        woke = polls[0] - t0 if polls else None
+        pg.wait_for_timeout(6500)
+        check(busy_n >= 2 and idle_n == 0 and idle_late == 1 and woke is not None and woke < 1 and len(polls) >= 3,
+              "Statusabfrage: bei Benutzung alle 3 s, ohne Eingabe alle 15 s, nach einer Eingabe sofort",
+              [busy_n, idle_n, idle_late, woke, len(polls)])
+        mounted("0,0")              # ohne Auftrag wieder weg
+        by_itself('#content button[data-key="__copy"]:disabled', "Laufwerk weg: Kopieren und Verschieben von selbst wieder gesperrt, mit Hinweis")
+        c5.close()
         browser.close()
 
     if errors:

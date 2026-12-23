@@ -1,7 +1,8 @@
 /*
  * Minimaler HTTP-Server: liefert die Weboberflaeche und eine JSON-API.
  *   GET  /               Weboberflaeche
- *   GET  /api/devices    USB-Geräte mit Format, Bezeichnung, Partitionstabelle und Belegung der Einbindungen
+ *   GET  /api/devices    USB-Geräte mit Format, Bezeichnung, Partitionstabelle und Belegung der Einbindungen;
+ *                         "drives": Kennung des Laufwerksstands - meldet /api/status eine andere, hat sich etwas geändert
  *   GET  /api/library    Spiele auf allen Laufwerken (Hintergrundsuche, wie ShadowMountPlus); ?refresh=1 sucht neu
  *                         während der Suche "progress": {done, total, root} (durchsuchte Ordner)
  *   POST /api/format     {"device":"da0","fs":"exfat|fat32|ntfs|ext4","label":"...","size":<bytes>,
@@ -1715,6 +1716,7 @@ static int origin_ok(const char *hdrs, const char *host) {
 
 static void api_devices(int c) {
     usbdev_t devs[MAX_DEVS];
+    const uint32_t sig = plat_drives_sig();   /* vor dem Einlesen: ändert sich dabei etwas, lädt die Seite noch einmal */
     int n = scan_devs(devs, MAX_DEVS);
     sbuf_t b = {0};
 
@@ -1722,7 +1724,7 @@ static void api_devices(int c) {
     int busy = st.busy;
     pthread_mutex_unlock(&lock);
 
-    sb_add(&b, "{\"busy\":%s,\"devices\":[", busy ? "true" : "false");
+    sb_add(&b, "{\"busy\":%s,\"drives\":\"%08x\",\"devices\":[", busy ? "true" : "false", (unsigned)sig);
     for (int i = 0; i < n; i++) {
         usbdev_t *d = &devs[i];
         sb_add(&b, "%s{\"name\":", i ? "," : "");
@@ -2562,6 +2564,7 @@ static void api_fullscreen(int c, const char *body) {
 
 static void api_status(int c) {
     sbuf_t b = {0};
+    const uint32_t sig = plat_drives_sig();
     pthread_mutex_lock(&lock);
     sb_add(&b, "{\"busy\":%s,\"done\":%s,\"ok\":%s,\"percent\":%d,\"job\":%u,\"kind\":",
            st.busy ? "true" : "false", st.done ? "true" : "false", st.ok ? "true" : "false", st.percent, job_seq);
@@ -2578,7 +2581,7 @@ static void api_status(int c) {
            st.replug ? "true" : "false", st.cancelled ? "true" : "false");
     sb_add(&b, ",\"result\":%s,\"settings\":", st.result[0] ? st.result : "null");
     settings_json(&b);   /* eine Abfrage statt zwei: die Weboberfläche gleicht damit auch die Einstellungen ab */
-    sb_add(&b, "}");
+    sb_add(&b, ",\"drives\":\"%08x\"}", (unsigned)sig);
     pthread_mutex_unlock(&lock);
     respond_json(c, 200, &b);
     free(b.p);
