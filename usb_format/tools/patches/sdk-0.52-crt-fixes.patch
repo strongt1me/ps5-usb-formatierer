@@ -1,0 +1,59 @@
+Three fixes from the original SDK (github.com/ps5-payload-dev/sdk, 2026-12-16) that the 0.52 pre-release
+(github.com/EchoStretch/sdk, 2026-12-07) does not have yet. Applied by tools/build_sdk_fix.sh.
+
+- 1af8c2c kernel_proc_copyin: fix potential buffer overflow
+- d7782fc kernel_proc_copyout: fix potential buffer overflow
+- c733146 crt: fix dangling list entries when closing libraries
+  (__rtld_lib_close read it->prev after the entry was freed; the start code closes all libraries
+  at every normal end of a payload)
+
+--- a/crt/kernel_procio.c
++++ b/crt/kernel_procio.c
+@@ -104,8 +104,8 @@
+       return -1;
+     }
+
+-    if(plen > len) {
+-      plen = len;
++    if(plen > len - i) {
++      plen = len - i;
+     }
+
+     if(kernel_copyin(((unsigned char*)buf) + i,
+@@ -134,8 +134,8 @@
+       return -1;
+     }
+
+-    if(plen > len) {
+-      plen = len;
++    if(plen > len - i) {
++      plen = len - i;
+     }
+
+     if(kernel_copyout(KERNEL_ADDRESS_DMAP_BASE + paddr,
+--- a/crt/rtld.c
++++ b/crt/rtld.c
+@@ -356,9 +356,13 @@
+
+     if(it->prev) {
+       it->prev->next = it->next;
++    } else {
++      ctx->children.head = it->next;
+     }
+     if(it->next) {
+       it->next->prev = it->prev;
++    } else {
++      ctx->children.tail = it->prev;
+     }
+
+     free(it);
+@@ -490,7 +494,8 @@
+     return 0;
+   }
+
+-  for(rtld_lib_seq_t* it=ctx->children.tail; it; it=it->prev) {
++  for(rtld_lib_seq_t* it=ctx->children.tail, *prev; it; it=prev) {
++    prev = it->prev;
+     if((err=__rtld_lib_close(it->lib))) {
+       return err;
+     }

@@ -6,6 +6,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- PS5: Der Startcode des PS5-Payload-SDK las beim Ende des Formatierers und seiner Werkzeuge für NTFS und ext4 aus schon freigegebenem Speicher. Sie sind jetzt mit der Korrektur aus dem Original-SDK gebaut (dazu zwei Puffer-Korrekturen, die der Formatierer nicht nutzt); der Vorabversion SDK 0.52 fehlten sie noch.
+
 ## [2.6.85] – 2026-12-23
 
 ### Geändert

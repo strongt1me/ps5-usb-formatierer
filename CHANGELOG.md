@@ -6,6 +6,10 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Fixed
+
+- PS5: the start code of the PS5 Payload SDK read memory that had already been freed whenever the formatter or its tools for NTFS and ext4 ended. They are now built with the fix from the original SDK (also two buffer fixes there that the formatter does not use); the SDK 0.52 pre-release did not have them yet.
+
 ## [2.6.85] – 2026-12-23
 
 ### Changed
