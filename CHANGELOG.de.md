@@ -6,6 +6,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+## [2.6.85] – 2026-12-23
+
 ### Geändert
 
 - Gebaut mit dem PS5-Payload-SDK 0.52: Der Formatierer läuft jetzt auch auf Firmware 14.23 und 14.40 (vom SDK unterstützt: 1.00 bis 14.40). Die mitgelieferten Werkzeuge für NTFS und ext4 (mkntfs, mke2fs) sind damit neu gebaut, sodass auch das Formatieren mit diesen Dateisystemen dort klappt.
@@ -1089,7 +1091,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 - App-Starter baut die Sandbox sauber ab.
 
-[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.84...HEAD
+[Unveröffentlicht]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.85...HEAD
+[2.6.85]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.85
 [2.6.84]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.84
 [2.6.83]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.83
 [2.6.82]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.82
