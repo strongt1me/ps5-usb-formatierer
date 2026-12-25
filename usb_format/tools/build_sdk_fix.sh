@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Baut eine Kopie des PS5-Payload-SDK 0.52 mit korrigiertem Startcode (target/lib/crt1.o): drei Korrekturen aus dem
-# Original-SDK, die der Vorabversion 0.52 noch fehlen (patches/sdk-0.52-crt-fixes.patch). Die wichtigste: Beim normalen
+# Baut eine Kopie des PS5-Payload-SDK 0.52 mit dem Startcode (target/lib/crt1.o) des Original-SDK vom 18.12.2026 (dfcd88c):
+# Firmware 14.42 und drei Korrekturen, die 0.52 noch fehlen (patches/sdk-0.52-crt-fixes.patch). Die wichtigste: Beim normalen
 # Ende jedes Payloads las der Startcode beim Schließen der Bibliotheken aus schon freigegebenem Speicher.
 #
 # Aufruf in WSL/Linux:
 #   tools/build_sdk_fix.sh <sdk-0.52.zip (Quellen)> <ps5-payload-sdk 0.52 (fertiges SDK)> <Zielordner>
-#   z. B. tools/build_sdk_fix.sh sdk-0.52.zip ~/ps5-build/sdk052/ps5-payload-sdk ~/ps5-build/sdk052fix/ps5-payload-sdk
+#   z. B. tools/build_sdk_fix.sh sdk-0.52.zip ~/ps5-build/sdk052/ps5-payload-sdk ~/ps5-build/sdk1442/ps5-payload-sdk
 #
 # Zur Kontrolle wird der Startcode zuerst unverändert gebaut: Er muss bytegleich mit dem des fertigen SDK sein (gebaut mit
 # Ubuntu clang 22.1.2 - in WSL: apt-get install --no-install-recommends clang-22 lld-22; ohne llvm-22, damit
-# prospero-clang weiter das bisherige LLVM nimmt). So unterscheidet sich das Ergebnis nur durch die drei Korrekturen.
+# prospero-clang weiter das bisherige LLVM nimmt). So unterscheidet sich das Ergebnis nur durch diese vier Änderungen.
 set -euo pipefail
 [ $# -eq 3 ] || { sed -n '2,9p' "$0"; exit 2; }
 SRC_ZIP=$(readlink -f "$1"); BIN=$(readlink -f "$2"); OUT=$3

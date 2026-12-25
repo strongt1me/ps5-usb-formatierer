@@ -1,12 +1,24 @@
-Three fixes from the original SDK (github.com/ps5-payload-dev/sdk, 2026-12-16) that the 0.52 pre-release
-(github.com/EchoStretch/sdk, 2026-12-07) does not have yet. Applied by tools/build_sdk_fix.sh.
+Firmware 14.42 and three fixes from the original SDK (github.com/ps5-payload-dev/sdk, 2026-12-18) that the 0.52
+pre-release (github.com/EchoStretch/sdk, 2026-12-07) does not have yet. Applied by tools/build_sdk_fix.sh; the result
+has the same sources as dfcd88c of the original SDK.
 
 - 1af8c2c kernel_proc_copyin: fix potential buffer overflow
 - d7782fc kernel_proc_copyout: fix potential buffer overflow
 - c733146 crt: fix dangling list entries when closing libraries
   (__rtld_lib_close read it->prev after the entry was freed; the start code closes all libraries
   at every normal end of a payload)
+- dfcd88c Added 14.42 Support (same as e34ab4e in EchoStretch/sdk; same kernel offsets as 14.40)
 
+--- a/crt/kernel.c
++++ b/crt/kernel.c
+@@ -570,6 +570,7 @@
+   case 0x14220000:
+   case 0x14230000:
+   case 0x14400000:
++  case 0x14420000:
+     KERNEL_ADDRESS_TEXT_BASE        = KERNEL_ADDRESS_DATA_BASE - 0x0CE0000;
+     KERNEL_ADDRESS_ALLPROC          = KERNEL_ADDRESS_DATA_BASE + 0x28D9EA0;
+     KERNEL_ADDRESS_SECURITY_FLAGS   = KERNEL_ADDRESS_DATA_BASE + 0x0DA4064;
 --- a/crt/kernel_procio.c
 +++ b/crt/kernel_procio.c
 @@ -104,8 +104,8 @@

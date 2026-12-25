@@ -6,6 +6,10 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+### Changed
+
+- Built with the PS5 Payload SDK as of 2026-12-18: the formatter now also supports firmware 14.42 (SDK support: 1.00 to 14.42). The bundled tools for NTFS and ext4 (mkntfs, mke2fs) were rebuilt with it, so they support it too.
+
 ## [2.6.86] – 2026-12-23
 
 ### Changed

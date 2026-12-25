@@ -6,6 +6,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/). D
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Gebaut mit dem PS5-Payload-SDK, Stand 18.12.2026: Der Formatierer unterstützt jetzt auch Firmware 14.42 (vom SDK unterstützt: 1.00 bis 14.42). Die mitgelieferten Werkzeuge für NTFS und ext4 (mkntfs, mke2fs) sind damit neu gebaut und unterstützen sie ebenfalls.
+
 ## [2.6.86] – 2026-12-23
 
 ### Geändert
