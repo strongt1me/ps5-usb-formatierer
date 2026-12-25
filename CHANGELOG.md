@@ -6,6 +6,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 ## [Unreleased]
 
+## [2.6.87] – 2026-12-25
+
 ### Changed
 
 - Built with the PS5 Payload SDK as of 2026-12-18: the formatter now also supports firmware 14.42 (SDK support: 1.00 to 14.42). The bundled tools for NTFS and ext4 (mkntfs, mke2fs) were rebuilt with it, so they support it too.
@@ -1106,7 +1108,8 @@ version numbers follow [Semantic Versioning](https://semver.org/). The files for
 
 - The app launcher tears down the sandbox cleanly.
 
-[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.86...HEAD
+[Unreleased]: https://github.com/strongt1me/ps5-usb-formatierer/compare/v2.6.87...HEAD
+[2.6.87]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.87
 [2.6.86]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.86
 [2.6.85]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.85
 [2.6.84]: https://github.com/strongt1me/ps5-usb-formatierer/releases/tag/v2.6.84
